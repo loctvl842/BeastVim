@@ -386,8 +386,8 @@ function M:relayout()
 
 	render.hint(self)
 
-	-- Separator rows are as wide as the list window, so redraw them at the new width
-	if self.view.list._separators then
+	-- Rows (cut text, right-aligned columns) and separator rows are built for the list width, so redraw them at the new one
+	if self.view.list:is_valid() then
 		render.render(self)
 	end
 end
