@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795624798661,
+  "lastUpdate": 1796058101136,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -3869,6 +3869,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) max",
             "value": 59.627351000000004,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "loctvl842",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "loclepnvx@gmail.com",
+            "name": "loctvl842",
+            "username": "loctvl842"
+          },
+          "distinct": true,
+          "id": "dbc4cbaa802954e712cd7cb63779b15e5c01c6f0",
+          "message": "docs(finder): pm and dev spec for list reflow on terminal resize",
+          "timestamp": "2026-12-01T00:01:11+07:00",
+          "tree_id": "8afa371fdfcb01af2f0192fbf5536cfe5089d7a3",
+          "url": "https://github.com/loctvl842/BeastVim/commit/dbc4cbaa802954e712cd7cb63779b15e5c01c6f0"
+        },
+        "date": 1796058100386,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 53.494515250000006,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) stddev",
+            "value": 0.5637706105486585,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 52.043553,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) max",
+            "value": 54.45206,
             "unit": "ms"
           }
         ]
