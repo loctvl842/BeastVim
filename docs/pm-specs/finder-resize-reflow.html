@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: Finder resize reflow</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --term:#2a2927; --termfg:#ece8df; --termdim:#8d887d; --sel:#3d3b37; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --term:#0f0e0d; --sel:#2e2c29; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section, header { margin:32px 0; }
+  h1 { margin:0 0 8px; } h2 { margin:0 0 10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  .label { font-size:13px; color:var(--muted); margin:14px 0 4px; }
+  .term { background:var(--term); color:var(--termfg); border-radius:8px; padding:8px 0; font:13px/1.6 ui-monospace, Menlo, monospace; overflow:hidden; }
+  .row { display:flex; gap:12px; padding:0 12px; white-space:pre; }
+  .row.sel { background:var(--sel); box-shadow:inset 3px 0 var(--accent); }
+  .row .id { color:var(--termdim); } .row .msg { flex:1; overflow:hidden; } .row .meta { color:var(--termdim); }
+  .w-narrow { max-width:480px; }
+  .gap { outline:1px dashed var(--accent); outline-offset:-1px; }
+  ul { padding-left:22px; } li { margin:4px 0; }
+  .step { display:grid; grid-template-columns:90px 1fr; gap:8px; margin:8px 0; }
+  .step b { color:var(--accent); }
+  .muted { color:var(--muted); }
+  code { font-family:ui-monospace, Menlo, monospace; }
+</style>
+</head>
+<body>
+<main>
+<header data-spec="summary">
+  <h1>Finder resize reflow</h1>
+  <p>When the terminal is resized while the finder is open, every result row is laid out again for the new list width. Text cut to "..." in a narrow window shows in full once it fits, and rows are cut cleanly when the window shrinks. Results, cursor and search stay as they are.</p>
+</header>
+
+<section data-spec="problem">
+  <h2>Problem</h2>
+  <p>Expand the terminal and the finder frame grows, but the rows keep the text cut for the old width. A wide gap opens before the author and age, and the text you want is still hidden behind "...". The only fix today is to close and reopen the finder, which loses the search and position.</p>
+  <p class="muted"><b>Why now:</b> terminals are resized constantly (laptop to monitor, tmux splits, maximize), and each time the finder looks half updated.</p>
+</section>
+
+<section data-spec="target-behavior">
+  <h2>Target behavior</h2>
+  <div data-spec="target-state-1">
+    <div class="label">State 1 - narrow terminal (rows cut to fit)</div>
+    <div class="term w-narrow">
+      <div class="row sel"><span class="id">7eee2ad</span><span class="msg">feat(sessions): name and pl...</span><span class="meta">loctvl842  just now</span></div>
+      <div class="row"><span class="id">90973fa</span><span class="msg">feat(finder): group sessio...</span><span class="meta">loctvl842  just now</span></div>
+      <div class="row"><span class="id">dce145f</span><span class="msg">feat(claude): copy to the ...</span><span class="meta">loctvl842  just now</span></div>
+    </div>
+  </div>
+  <div data-spec="target-state-2">
+    <div class="label">State 2 - terminal expanded, same rows laid out again</div>
+    <div class="term">
+      <div class="row sel"><span class="id">7eee2ad</span><span class="msg">feat(sessions): name and place sessions by their folder</span><span class="meta">loctvl842  just now</span></div>
+      <div class="row"><span class="id">90973fa</span><span class="msg">feat(finder): group sessions by folder</span><span class="meta">loctvl842  just now</span></div>
+      <div class="row"><span class="id">dce145f</span><span class="msg">feat(claude): copy to the system clipboard</span><span class="meta">loctvl842  just now</span></div>
+    </div>
+    <p class="muted">Text that fits shows in full. Longer text keeps "..." but is cut later. Author and age stay at the right edge.</p>
+  </div>
+  <div data-spec="target-state-3">
+    <div class="label">State 3 - narrowed again: back to the State 1 look, nothing runs past the right edge</div>
+  </div>
+</section>
+
+<section data-spec="scenarios">
+  <h2>Scenarios</h2>
+  <div class="card" data-spec="scenario-1">
+    <b>1 - Expand the terminal</b>
+    <div class="step"><b>Step 1</b><span>Open git log in a small terminal. Long subjects end in "...".</span></div>
+    <div class="step"><b>Step 2</b><span>Drag wider or maximize. All rows redraw at once: more text, no leftover gap before author and age.</span></div>
+  </div>
+  <div class="card" data-spec="scenario-2">
+    <b>2 - Narrow the terminal</b>
+    <div class="step"><b>Step 1</b><span>Shrink the terminal with the finder open.</span></div>
+    <div class="step"><b>Step 2</b><span>Subjects are cut with "...". Nothing wraps, overlaps the author or passes the right edge.</span></div>
+  </div>
+  <div class="card" data-spec="scenario-3">
+    <b>3 - Resize in the middle of a search</b>
+    <div class="step"><b>Step 1</b><span>Type "finder", move to the 5th result.</span></div>
+    <div class="step"><b>Step 2</b><span>Resize. Same filtered results, 5th row still selected, highlights on the same letters, search box still "finder".</span></div>
+  </div>
+  <div class="card" data-spec="scenario-4">
+    <b>4 - Other kinds of lists</b>
+    <div class="step"><b>Step 1</b><span>Files, buffers, pull request commits and a grouped list: rows fit the new width in each. Group headers and separator lines are as wide as the list.</span></div>
+  </div>
+  <div class="card" data-spec="scenario-5">
+    <b>5 - Preview shown</b>
+    <div class="step"><b>Step 1</b><span>List and preview take their new sizes; list rows fit; preview content and inline image are redrawn.</span></div>
+  </div>
+  <div class="card" data-spec="scenario-6">
+    <b>6 - Very small terminal (edge)</b>
+    <div class="step"><b>Step 1</b><span>Rows cut down to a minimal "..." with no error.</span></div>
+    <div class="step"><b>Step 2</b><span>Make it wide again and the full text returns.</span></div>
+  </div>
+  <div class="card" data-spec="scenario-7">
+    <b>7 - Resize while results load (edge)</b>
+    <div class="step"><b>Step 1</b><span>Rows already shown and rows that arrive later are both laid out for the new width.</span></div>
+  </div>
+</section>
+
+<section data-spec="behavior-rules">
+  <h2>Behavior rules</h2>
+  <ul>
+    <li>A resize never changes which results are listed, their order, the selected row or the search text.</li>
+    <li>The selected row does not jump; the first visible row stays where it still fits.</li>
+    <li>Rows fit the width after the resize, whether it grew or shrank.</li>
+    <li>Cut text always ends in "..." and author and age keep their place at the right edge.</li>
+    <li>Search highlights stay on the matched letters while those letters are visible.</li>
+    <li>No flicker, blank list or message during a resize.</li>
+    <li>A height-only resize leaves the rows as they are.</li>
+    <li>Same behavior for every list the finder shows, not only git log.</li>
+  </ul>
+</section>
+
+<section data-spec="success-criteria">
+  <h2>Success criteria</h2>
+  <ul style="list-style:none;padding-left:0">
+    <li>☐ Expanding shows full text for rows that were cut and fit now</li>
+    <li>☐ Longer text is cut later and no gap is left before author and age</li>
+    <li>☐ Narrowing cuts rows cleanly inside the window</li>
+    <li>☐ Selected row, scroll position and search text are unchanged</li>
+    <li>☐ Search highlights remain correct</li>
+    <li>☐ Group headers and separator lines match the new width</li>
+    <li>☐ Same for files, buffers, git log, PR commits, project search</li>
+    <li>☐ Preview pane and inline image drawn correctly</li>
+    <li>☐ No error or flicker at very small or very large sizes</li>
+  </ul>
+</section>
+
+<section data-spec="out-of-scope">
+  <h2>Out of scope</h2>
+  <ul>
+    <li>Changing how wide the finder is for a given terminal size.</li>
+    <li>Changing the length at which a subject is cut for a given width.</li>
+    <li>Reflowing rows of other windows (explorer, statusline).</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>
