@@ -9,15 +9,18 @@
 
 ---@class Beast.Messages.Config
 local defaults = {
-	-- Options passed to vim._core.ui2.enable().
+	-- Options passed to vim._core.ui2.enable(), in the 0.13 shape (`init.lua`
+	-- translates them for 0.12).
 	ui2 = {
 		msg = {
-			-- Ephemeral message window (made for cmdheight = 0) instead of the cmdline.
-			target = "msg",
-			targets = { list_cmd = "pager" },
-			msg = { timeout = 4000 },
+			-- `default` is the ephemeral message window (made for cmdheight = 0)
+			-- instead of the cmdline.
+			targets = { default = "msg", list_cmd = "pager" },
 		},
 	},
+
+	-- How long (ms) a message stays in the message window.
+	timeout = 4000,
 
 	-- Ordered; the first matching route wins. Anything not matched is shown by ui2.
 	---@type Beast.Messages.Route[]
