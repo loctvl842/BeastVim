@@ -414,7 +414,7 @@ function M.setup(opts)
 	-- Mirror `may_show_intro()` — any state change that would suppress the
 	-- native intro (text typed, buffer named, buffer split, different buffer
 	-- shown, etc.) also clears our overlay.
-	vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI", "InsertEnter", "BufModifiedSet" }, {
+	vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI", "InsertEnter" }, {
 		group = augroup,
 		callback = function(args)
 			if args.buf == active_buf then
@@ -422,6 +422,11 @@ function M.setup(opts)
 			end
 		end,
 	})
+	Util.modified.on_change(augroup, function(buf)
+		if buf == active_buf then
+			dispose()
+		end
+	end)
 	vim.api.nvim_create_autocmd({ "BufFilePost", "BufNew", "BufWinLeave", "BufDelete" }, {
 		group = augroup,
 		callback = function(args)

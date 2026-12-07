@@ -85,6 +85,12 @@ local function ensure_autocmds()
 	})
 
 	-- Layout-changing events (ColorScheme invalidates so icon highlights rebuild with new palette)
+	local function on_layout_change()
+		invalidate()
+		vim.schedule(function()
+			vim.cmd("redrawtabline")
+		end)
+	end
 	vim.api.nvim_create_autocmd({
 		"BufWinEnter",
 		"BufWinLeave",
@@ -92,20 +98,15 @@ local function ensure_autocmds()
 		"WinClosed",
 		"BufAdd",
 		"BufDelete",
-		"BufModifiedSet",
 		"BufFilePost",
 		"VimResized",
 		"TabEnter",
 		"ColorScheme",
 	}, {
 		group = state.augroup,
-		callback = function()
-			invalidate()
-			vim.schedule(function()
-				vim.cmd("redrawtabline")
-			end)
-		end,
+		callback = on_layout_change,
 	})
+	Util.modified.on_change(state.augroup, on_layout_change)
 
 	-- Redraw the visibility toggle buttons on change, whether toggled from
 	-- here, Explorer, Finder, or the global keymaps — single refresh path
