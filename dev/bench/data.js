@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796058101136,
+  "lastUpdate": 1796623560548,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -3913,6 +3913,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) max",
             "value": 54.45206,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "loctvl842",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "loclepnvx@gmail.com",
+            "name": "loctvl842",
+            "username": "loctvl842"
+          },
+          "distinct": true,
+          "id": "40708c00a4c7fa7212dbe214529b9d432d65f708",
+          "message": "docs(nvim-0.13): research reports and migration checklist for nvim 0.13\n\nEleven topic reports (multicursor, vim.ui.img, vim.async, vim.pack\nmanifest, LSP, treesitter, ui2, options, breaking-changes audit, Lua\nstdlib, editor events) plus a README index with priorities, apply-now\nitems and open decisions, and the upstream news/deprecated sources.",
+          "timestamp": "2026-12-07T13:05:10+07:00",
+          "tree_id": "6c970e03d3226e0f94291b605099ce0520f6fe3a",
+          "url": "https://github.com/loctvl842/BeastVim/commit/40708c00a4c7fa7212dbe214529b9d432d65f708"
+        },
+        "date": 1796623560259,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 34.02870419999999,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) stddev",
+            "value": 0.5089675928329503,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 33.277839,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) max",
+            "value": 35.150073000000006,
             "unit": "ms"
           }
         ]
