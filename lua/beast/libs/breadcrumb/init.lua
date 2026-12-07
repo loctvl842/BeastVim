@@ -144,15 +144,19 @@ local function ensure_autocmds()
 	})
 
 	-- Modified / rename / delete: invalidate windows showing this buffer
-	vim.api.nvim_create_autocmd({ "BufModifiedSet", "BufWritePost", "BufFilePost", "BufDelete" }, {
+	local function on_buf_changed(buf)
+		invalidate_buf(buf)
+		vim.schedule(function()
+			vim.cmd("redrawstatus")
+		end)
+	end
+	vim.api.nvim_create_autocmd({ "BufWritePost", "BufFilePost", "BufDelete" }, {
 		group = state.augroup,
 		callback = function(args)
-			invalidate_buf(args.buf)
-			vim.schedule(function()
-				vim.cmd("redrawstatus")
-			end)
+			on_buf_changed(args.buf)
 		end,
 	})
+	Util.modified.on_change(state.augroup, on_buf_changed)
 
 	-- Clean up cache for closed windows; invalidate all on resize
 	vim.api.nvim_create_autocmd("WinClosed", {

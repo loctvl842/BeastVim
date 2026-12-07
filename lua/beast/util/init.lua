@@ -3,6 +3,7 @@
 ---@field colors beast.util.colors
 ---@field debounce fun(ms: integer, fn: function): Beast.Util.Debouncer
 ---@field lsp beast.util.lsp
+---@field modified beast.util.modified
 local M = {}
 
 setmetatable(M, {
