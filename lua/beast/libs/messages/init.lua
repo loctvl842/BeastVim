@@ -60,6 +60,21 @@ local function route(kind, content)
 	return true
 end
 
+-- ui2 reshaped its options in 0.13: `msg.target` became `msg.targets.default` and
+-- `msg.msg.timeout` moved to 'messagesopt' (ui2.enable() errors on the old key).
+-- config.ui2 is in the 0.13 shape; translate it for 0.12.
+local function enable_ui2()
+	local ui2_opts = vim.deepcopy(config.ui2)
+	if vim.fn.has("nvim-0.13") == 1 then
+		vim.opt.messagesopt:append("timeout:" .. config.timeout)
+	else
+		local msg = ui2_opts.msg
+		msg.target, msg.targets.default = msg.targets.default, nil
+		msg.msg = { timeout = config.timeout }
+	end
+	require("vim._core.ui2").enable(ui2_opts)
+end
+
 function M.setup(opts)
 	config.setup(opts)
 	-- stylua: ignore
@@ -67,7 +82,9 @@ function M.setup(opts)
 
 	require("beast").apply_highlights("beast.libs.messages.highlights")
 
-	require("vim._core.ui2").enable(vim.deepcopy(config.ui2))
+	-- ui2 is private and experimental: if its options change again, keep the
+	-- default message UI instead of failing startup.
+	if not pcall(enable_ui2) then return end
 
 	-- ui2 fires FileType (with the window current) whenever it creates the message
 	-- window; by default it gets the grey NormalFloat background.
