@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: Log lib (v0.13.0)</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --code:#f3f0e8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --code:#26231f; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:32px 0; }
+  h1 { margin:0 0 6px; } h2 { margin:0 0 10px; border-bottom:1px solid var(--line); padding-bottom:4px; }
+  h3 { margin:18px 0 6px; font-size:1rem; color:var(--accent); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:10px 0; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow-x:auto; font:13px/1.45 ui-monospace, Menlo, monospace; margin:8px 0; }
+  .muted { color:var(--muted); }
+  ul { padding-left:20px; } li { margin:3px 0; }
+  .tag { font:12px ui-monospace, monospace; color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>Log lib <span class="tag">v0.13.0</span></h1>
+    <p>A new Log lib, available everywhere as the global <code>Log</code>, that any BeastVim lib uses to record what is worth knowing after the fact. All libs write to one log file with UTC timestamps, pid and the lib's name. Size-limited, gzip-rotated, kept for a configurable time (one week by default). This spec covers the Log lib only; log calls inside each lib come in later specs, one lib at a time.</p>
+  </header>
+
+  <section data-spec="problem">
+    <h2>Problem</h2>
+    <p>Today the only evidence of a bug is a toast that disappears. If you were not looking, or cannot reproduce it, there is nothing to investigate. Caught-and-ignored errors leave no trace. Debugging means adding temporary toasts.</p>
+    <p class="muted">Why now: Neovim 0.13 has a built-in file logger, but no rotation, pid, per-lib levels or viewer. One lib that wraps it makes every lib log the same way before later specs add calls.</p>
+  </section>
+
+  <section data-spec="target-behavior">
+    <h2>Target behavior</h2>
+    <h3>Files</h3>
+<pre>~/.local/state/BeastVim/logs/
+  beast.log          live, always appended to
+  beast.log-1.gz     newest archive
+  beast.log-2.gz
+  ...
+  beast.log-7.gz     oldest archive kept</pre>
+    <h3>A log line</h3>
+<pre>2026-12-10T08:12:03.412Z pid=8123 W finder  picker.lua:88  source failed  src=git_files code=128
+2026-12-10T08:12:03.980Z pid=8123 E git     status.lua:41  parse error  err="bad porcelain line"
+2026-12-10T08:12:04.015Z pid=8123 I session restore done  files=7 ms=31</pre>
+    <p class="muted">UTC time (ISO 8601, ms), pid, level (T D I W E), lib, file:line, message, key=value details.</p>
+    <h3>Start of every session</h3>
+<pre>2026-12-10T08:10:00.101Z pid=8123 I beast   start  nvim=0.13.0 sha=40708c0 cwd=/Users/me/project</pre>
+    <h3>State 1 - using Log from a lib</h3>
+<pre>local log = Log.get("finder")          -- once, at the top of the lib
+
+log.info("picker opened", { source = "git_files", n = 120 })
+log.warn("source failed", { src = "git_files", code = 128 })
+log.debug("query", { text = "init" })   -- only written if finder is at debug
+</pre>
+    <p class="muted"><code>Log</code> is a global, like <code>Toast</code>; no require. The name given to <code>Log.get</code> is what appears in the line and what <code>:BeastLog</code> and <code>BEAST_LOG</code> filter on.</p>
+    <h3 data-spec="settings">State 2 - settings</h3>
+<pre>Log setup options (all optional):
+  level        = "info"                    default level for every lib
+  levels       = { finder = "debug" }      per-lib override
+  rotate_size  = 5 * 1024 * 1024           rotate at startup when beast.log is bigger
+  keep_days    = 7                         delete archives older than this
+  keep_max     = 7                         never keep more archives than this
+  compress     = true                      gzip archives
+  max_entry    = 256 * 1024                longest entry kept whole; longer is cut with a marker
+  spam         = { burst = 5, window_ms = 1000 }   repeats from one place are collapsed (burst = 0 turns it off)</pre>
+    <h3>State 3 - viewing with :BeastLog</h3>
+<pre>:BeastLog              open beast.log in a split, cursor at the end
+:BeastLog finder       only lines from the finder lib
+:BeastLog level=W      only warnings and errors
+:BeastLog pid=8123     only one nvim instance
+:BeastLog archives     pick an archive (.gz) and open it
+:BeastLog set finder debug     change a lib's level now (until restart)</pre>
+    <h3>State 4 - levels at startup</h3>
+<pre>BEAST_LOG=finder=debug,*=info nvim</pre>
+    <p class="muted">Default INFO for every lib; <code>*</code> sets all. Levels: trace, debug, info, warn, error, off.</p>
+  </section>
+
+  <section data-spec="scenarios">
+    <h2>Scenarios</h2>
+    <details open data-spec="scenario-1" class="card"><summary><b>1 - A bug happened and you did not see it</b></summary>
+<pre>1. Earlier today something silently failed in git status.
+2. You run :BeastLog level=E -> the error line with time, file:line, reason.
+3. :BeastLog pid=8123 -> everything that instance did around that time.</pre></details>
+    <details data-spec="scenario-2" class="card"><summary><b>2 - A lib writes a line with details</b></summary>
+<pre>1. A lib calls log.warn("source failed", { src = "git_files", code = 128 }).
+2. beast.log gets one line: time, pid, W, lib name, file:line, message, src=git_files code=128.
+3. A log.debug call from the same lib writes nothing while the lib is at info.</pre></details>
+    <details data-spec="scenario-3" class="card"><summary><b>3 - A caught failure is recorded explicitly</b></summary>
+<pre>1. A lib catches an error with its own pcall and calls log.error("fn failed", { err = err }).
+2. beast.log gets an ERROR line: time, pid, E, lib name, file:line of that log.error call,
+   message, err=...</pre></details>
+    <details data-spec="scenario-4" class="card"><summary><b>4 - Turn up detail for one lib</b></summary>
+<pre>1. Start with BEAST_LOG=finder=debug: finder writes debug, others stay at info.
+2. :BeastLog set finder trace -> trace lines now. After restart: back to debug.</pre></details>
+    <details data-spec="scenario-5" class="card"><summary><b>5 - Two nvim instances at once</b></summary>
+<pre>1. Both append to beast.log; lines carry different pid values.
+2. :BeastLog pid=&lt;one&gt; shows only that instance.</pre></details>
+    <details data-spec="scenario-6" class="card"><summary><b>6 - The log grows past 5 MB (rotation)</b></summary>
+<pre>1. You start nvim and beast.log is 6 MB.
+2. Shortly after startup, in the background (the editor stays responsive):
+   - archives older than keep_days (7), and any beyond keep_max (7), are deleted
+   - beast.log-N.gz -> beast.log-(N+1).gz
+   - beast.log content saved as beast.log-1.gz (compressed in background)
+   - beast.log emptied; fresh session begins
+3. An already-open nvim keeps logging into the same beast.log, no lines lost.</pre></details>
+    <details data-spec="scenario-7" class="card"><summary><b>7 - Compression unavailable or fails</b></summary>
+<pre>1. gzip is missing or fails.
+2. beast.log is still emptied and its content kept uncompressed,
+   an ERROR line says why, next startup retries.</pre></details>
+    <details data-spec="scenario-8" class="card"><summary><b>8 - Opening an archive</b></summary>
+<pre>1. :BeastLog archives lists beast.log-1.gz ... with sizes and dates.
+2. Selecting one opens it as readable text (read-only).</pre></details>
+    <details data-spec="scenario-9a" class="card"><summary><b>9 - A very long error is kept</b></summary>
+<pre>1. A lib logs an error whose message with traceback is 100 KB.
+2. beast.log contains the whole entry on one record, byte for byte,
+   even while another nvim writes to the same file.</pre></details>
+    <details data-spec="scenario-9b" class="card"><summary><b>10 - Something spams the log</b></summary>
+<pre>1. A bug makes one place log the same error 1000 times in a second.
+2. beast.log has the first 5 entries in full, then one line:
+   suppressed  key=finder:picker.lua:88 dropped=995
+3. Errors from other places are not affected.</pre></details>
+    <details data-spec="scenario-9" class="card"><summary><b>11 - Log file cannot be written</b></summary>
+<pre>1. Log folder is read-only or disk is full.
+2. Neovim keeps working. One toast says logging is disabled for this session. No repeats.</pre></details>
+  </section>
+
+  <section data-spec="behavior-rules">
+    <h2>Behavior rules</h2>
+    <ul>
+      <li>ERROR = caught and ignored failure, WARN = fallback/degraded, INFO = lifecycle, DEBUG = inputs and decisions (non-hot paths), TRACE = noisy detail.</li>
+      <li>Default level is INFO for every lib; TRACE and DEBUG are opt-in.</li>
+      <li>Toasts stay for user-facing messages; diagnostics go to the log. Log does not itself capture toasts, notifications or neovim messages; those libs opt in via their own specs.</li>
+      <li>Hot paths (statusline, scrolling, key-to-paint) never log. Benchmarks and specs run with logging off.</li>
+      <li>Rotation is checked at startup only; a long-lived session can pass 5 MB until the next start.</li>
+      <li>Retention is configurable: keep_days (default 7, by file modified time) and keep_max (default 7). The 5 MB size is rotate_size. Settings are read once at startup.</li>
+      <li>Each lib's logger writes its own "logging initiated" line on first write: one per active lib per session.</li>
+      <li>Lines are appended whole; different nvims never merge into one line, whatever the size.</li>
+      <li>Long entries (an error with a traceback, even 100 KB) are written in full. Only beyond max_entry (256 KB) is an entry cut, ending with <code>...[truncated]</code>.</li>
+      <li>If one place keeps logging the same thing, only the first few entries per second (5) are kept; the rest are dropped and counted in one <code>suppressed ... dropped=N</code> line. Repeats from a spamming source may be lost; first occurrences never are.</li>
+      <li>All times are UTC. Exception: neovim's own "logging initiated" line uses local time.</li>
+      <li>Timestamps are in every line, so archives need no dates in their names; 1 is newest.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success-criteria">
+    <h2>Success criteria</h2>
+    <ul style="list-style:none;padding-left:0">
+      <li>&#9744; Every line shows UTC time (ms, ISO 8601 with Z), pid, level, lib, file:line, message, details</li>
+      <li>&#9744; Two nvim instances write to one file without corrupted lines, including entries of 100 KB or more</li>
+      <li>&#9744; A 100 KB error message is stored whole</li>
+      <li>&#9744; 1000 identical entries from one place produce 5 lines and one suppressed summary; other places are unaffected</li>
+      <li>&#9744; <code>Log</code> is a global available to every lib without a require</li>
+      <li>&#9744; <code>Log.get(name)</code> returns a logger (trace, debug, info, warn, error); each lib has its own level</li>
+      <li>&#9744; An explicit <code>log.error(...)</code> after a lib's own pcall appears as an ERROR line pointing at the calling line</li>
+      <li>&#9744; keep_days, keep_max, rotate_size, compress, level and levels are settings</li>
+      <li>&#9744; Start line records nvim version, BeastVim version, pid, folder</li>
+      <li>&#9744; BEAST_LOG sets levels per lib at startup; <code>*</code> sets all</li>
+      <li>&#9744; :BeastLog opens, filters by lib/level/pid, changes levels, opens archives</li>
+      <li>&#9744; Start with file over 5 MB gives beast.log-1.gz and empty beast.log, older archives shifted</li>
+      <li>&#9744; Archives older than 7 days or beyond 7 files are gone after startup</li>
+      <li>&#9744; Rotation does not noticeably delay startup</li>
+      <li>&#9744; No log calls in statusline, scroll or key-to-paint code</li>
+      <li>&#9744; Benchmarks run with logging off, no regression</li>
+      <li>&#9744; Read-only log folder does not break neovim, at most one toast</li>
+    </ul>
+  </section>
+
+  <section data-spec="out-of-scope">
+    <h2>Out of scope</h2>
+    <ul>
+      <li>Log calls inside each lib: done one lib at a time in later specs</li>
+      <li>Mirroring toasts, notifications and neovim error messages into the log: belongs to the toast, notify and messages libs, each in its own spec</li>
+      <li>In-memory recent-debug buffer dumped on error (a later spec)</li>
+      <li>Rotation of a long-running session (size checked at startup only)</li>
+      <li>Neovim's own nvim.log and the LSP log; they stay separate</li>
+      <li>Sending logs off the machine</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

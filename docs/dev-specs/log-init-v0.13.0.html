@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: Log lib (v0.13.0)</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --code:#f3f0e8; --box:#f3f0e8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --code:#26231f; --box:#26231f; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:32px 0; }
+  h1 { margin:0 0 6px; } h2 { margin:0 0 10px; border-bottom:1px solid var(--line); padding-bottom:4px; }
+  h3 { margin:14px 0 6px; font-size:1rem; color:var(--accent); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:10px 0; }
+  pre, code { font:13px/1.45 ui-monospace, Menlo, monospace; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow-x:auto; }
+  code { background:var(--code); padding:0 4px; border-radius:4px; }
+  .muted { color:var(--muted); }
+  table { width:100%; border-collapse:collapse; font-size:14px; display:block; overflow-x:auto; }
+  th, td { text-align:left; border-bottom:1px solid var(--line); padding:6px 8px; vertical-align:top; }
+  svg { width:100%; height:auto; color:var(--fg); }
+  .b { fill:var(--box); stroke:var(--line); } .a { stroke:var(--accent); fill:none; } .t { fill:currentColor; font:12px ui-monospace, Menlo, monospace; }
+  .rec { border-left:3px solid var(--accent); padding-left:10px; }
+  .tag { font:12px ui-monospace, monospace; color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>Log lib <span class="tag">v0.13.0 dev spec</span></h1>
+    <p>New lib <code>lua/beast/libs/log/</code> wrapping nvim 0.13 <code>vim.log</code>. <code>Log.get(name)</code> gives each lib its own logger (own level, own formatter) that all append to one <code>beast.log</code>. Startup rotates by size into numbered gzip archives, prunes by age and count, and a lazy <code>:BeastLog</code> views and filters. <code>_G.Log</code> is published from <code>lua/beast/init.lua</code>.</p>
+    <p class="muted">PM spec: <code>docs/pm-specs/log-init-v0.13.0.md</code>. Spike done: same-name loggers append cleanly from two processes, call-site line numbers correct, levels independent.</p>
+  </header>
+
+  <section data-spec="context">
+    <h2>Context</h2>
+    <p><b>Problem.</b> No durable diagnostics: toasts vanish, 380 <code>pcall</code>s swallow errors, and bare <code>vim.log</code> has no rotation, pid, UTC, per-lib levels or viewer.</p>
+    <p><b>Solution.</b> A self-contained lib with a small public API, a pure formatter, an async rotation module and a lazily loaded command. Outside the lib only one eager setup line and docs change.</p>
+  </section>
+
+  <section data-spec="research">
+    <h2>Research</h2>
+    <div class="card"><b>Repo:</b> no logger exists; 87 <code>vim.notify</code>, 380 <code>pcall</code>. Mirror <code>bigfile</code> (meta, read-only config, health) and the <code>_G.Toast</code> publish at <code>lua/beast/init.lua:79</code>. User commands are registered inside lib setup (<code>lsp</code>, <code>starter</code>). gzip plugin is enabled, so <code>.gz</code> opens as text.</div>
+    <div class="card"><b>Built-ins:</b> <code>vim.log</code> covers lazy O_APPEND open, level filter, format hook. Missing: rotation, pid, UTC, scoping, UI. Git lib not reused for the sha (would load it at startup); read <code>.git/HEAD</code> instead.<br><b>Decision:</b> Use <code>vim.log</code>; Reuse lib conventions, <code>vim.ui.select</code>, <code>Toast</code>; Build formatter, rotation, command, env parsing.</div>
+  </section>
+
+  <section data-spec="architecture-changes">
+    <h2>How it fits together</h2>
+    <svg viewBox="0 0 760 250" role="img" aria-label="Log flow">
+      <title>Libs call Log.get; each lib gets its own vim.log logger; all append to beast.log; startup rotation</title>
+      <rect class="b" id="n-lib" x="10" y="20" width="150" height="60" rx="8"/><text class="t" x="22" y="45">finder / git / ...</text><text class="t" x="22" y="63">Log.get("finder")</text>
+      <rect class="b" id="n-get" x="210" y="20" width="200" height="60" rx="8"/><text class="t" x="222" y="45">Log (init.lua)</text><text class="t" x="222" y="63">one logger per lib, cached</text>
+      <rect class="b" id="n-vl" x="460" y="20" width="150" height="60" rx="8"/><text class="t" x="472" y="45">vim.log.new</text><text class="t" x="472" y="63">name="beast", level</text>
+      <rect class="b" id="n-fmt" x="460" y="110" width="150" height="50" rx="8"/><text class="t" x="472" y="132">format.lua</text><text class="t" x="472" y="148">UTC pid lib file:line</text>
+      <rect class="b" id="n-file" x="650" y="20" width="100" height="60" rx="8"/><text class="t" x="662" y="45">beast.log</text><text class="t" x="662" y="63">O_APPEND</text>
+      <path class="a" d="M160 50H210M410 50H460M610 50H650"/><path class="a" d="M535 80V110"/>
+      <rect class="b" id="n-rot" x="210" y="180" width="330" height="60" rx="8"/><text class="t" x="222" y="203">rotate.lua (startup only, lock dir)</text><text class="t" x="222" y="221">prune, shift -N, copy+truncate, gzip</text>
+      <path class="a" d="M540 210H700V80"/>
+      <rect class="b" id="n-cmd" x="10" y="180" width="150" height="60" rx="8"/><text class="t" x="22" y="203">:BeastLog (lazy)</text><text class="t" x="22" y="221">cmd.lua</text>
+    </svg>
+    <table>
+      <tr><th>Path</th><th>New/Mod</th><th>What</th></tr>
+      <tr><td><code>libs/log/init.lua</code></td><td>new</td><td>meta, setup, get, set_level, enabled, no-op logger</td></tr>
+      <tr><td><code>libs/log/config.lua</code></td><td>new</td><td>defaults, read-only proxy, BEAST_LOG parsing</td></tr>
+      <tr><td><code>libs/log/format.lua</code></td><td>new</td><td>format_func per lib name</td></tr>
+      <tr><td><code>libs/log/rotate.lua</code></td><td>new</td><td>async rotation and pruning (off the main thread)</td></tr>
+      <tr><td><code>libs/log/cmd.lua</code></td><td>new</td><td>:BeastLog, loaded on first use</td></tr>
+      <tr><td><code>libs/log/health.lua</code></td><td>new</td><td>:checkhealth</td></tr>
+      <tr><td><code>lua/beast/init.lua</code></td><td>mod</td><td><code>_G.Log</code> + <code>Log.setup</code> before notify/toast</td></tr>
+      <tr><td><code>test/libs/log/*_spec.lua</code>, <code>scripts/bench-log.lua</code></td><td>new</td><td>specs and bench</td></tr>
+      <tr><td>CODEMAP libraries, lib-conventions, benchmarking, <code>DEVELOPMENT.md</code></td><td>mod</td><td>docs</td></tr>
+    </table>
+  </section>
+
+  <section data-spec="key-decisions">
+    <h2>Key design decisions</h2>
+    <details open data-spec="design-shared-file" class="card"><summary><b>1 - One logger per lib, all name="beast"</b></summary>
+      <p><code>vim.log.new</code> derives the path from <code>name</code> only, so all loggers share <code>beast.log</code>. The display lib name lives in the <code>format_func</code> closure. No wrapper sits between caller and writer, so <code>debug.getinfo(3)</code> is the real call site.</p></details>
+        <details data-spec="design-format" class="card"><summary><b>2 - Line format</b></summary>
+<pre>2026-12-10T08:12:03.412Z pid=8123 W finder  picker.lua:88  message  k=v</pre>
+      <p>Time from <code>uv.gettimeofday</code> + <code>os.date("!...")</code>. Path relative to the config dir. First arg is the message, a following table renders as sorted <code>k=v</code> (strings with spaces quoted). Multi-line text (tracebacks) becomes tab-indented continuation lines that filters keep with their parent.</p>
+      <p><b>Entry size and spam control.</b> <code>vim.log</code> has no cross-process lock (<code>O_APPEND</code> + <code>write</code> + <code>flush</code>); an entry stays whole only if it leaves the 4096-byte stdio buffer in one <code>write()</code>. Measured, 4 nvims x 300 lines: 0/1200 corrupted at 4000 bytes or less, 1014/1200 at 4090, ~1120+/1200 at 8 KB and above. A single <code>uv.fs_write</code> on an <code>O_APPEND</code> fd has no such limit: 4 procs x 100 appends of 20 KB, 200 KB and 2 MB gave 0 corrupted lines.</p>
+      <ul>
+        <li><b>Up to 4000 bytes:</b> returned to <code>vim.log</code> as usual.</li>
+        <li><b>Longer (errors with tracebacks):</b> never cut. The formatter writes the whole entry with one <code>uv.fs_write</code> on a shared <code>O_APPEND</code> fd and returns <code>nil</code>. Safety cap <code>max_entry</code> (256 KB) truncates only beyond that.</li>
+        <li><b>Spam control (per process):</b> per <code>lib + file:line</code>, <code>spam.burst</code> (5) entries per <code>spam.window_ms</code> (1000 ms); repeats are dropped and counted. The next entry from that key, or <code>VimLeavePre</code>, first writes <code>suppressed  key=finder:picker.lua:88 dropped=57</code>. First occurrences of an error are always whole; only repeats of one spamming call site are lost. <code>burst = 0</code> disables.</li>
+      </ul></details>
+    <details data-spec="design-levels" class="card"><summary><b>3 - Level resolution</b></summary>
+      <p>Runtime override, <code>levels[name]</code>, <code>BEAST_LOG</code> name, <code>BEAST_LOG</code> <code>*</code>, <code>level</code> (default info). <code>BEAST_LOG</code> beats setup options; bad entries are ignored with one WARN.</p></details>
+    <details data-spec="design-rotation" class="card"><summary><b>4 - Rotation (async, off the main thread)</b></summary>
+<pre>setup: one sync fs_stat -> is rotation due?  (yes: schedule after VimEnter)
+async chain of vim.uv.fs_* callbacks (libuv threadpool); error = log + abort:
+  a lock         mkdir logs/beast.log.lock (atomic; fresh lock = stop)
+  b prune        scandir, delete archives older than keep_days
+  c shift        beast.log-N(.gz) -> -(N+1), highest first; drop beyond keep_max
+  d copy+trunc   re-stat; copyfile beast.log -> beast.log-1; ftruncate beast.log
+                 (safe: every writer is O_APPEND)
+  e gzip         vim.system gzip -f beast.log-1 (failure: ERROR, plain file stays)
+  f unlock       write "rotated" + repeat the start line into the new beast.log
+every startup also: prune by age, retry gzip of plain beast.log-N</pre>
+      <p><b>If nvim quits mid-chain:</b> numbering gap or missing old file after b/c; duplicate content after copy; plain <code>beast.log-1</code> after truncate (next startup compresses it); stale lock expires in 60 s. Lines written between copy and truncate are lost (ms). Lines this process writes before the chain ends land in the archive.</p>
+      <p><b>Limits:</b> headless <code>nvim -l</code> scripts exit before <code>VimEnter</code>, so benches never rotate; a session shorter than the chain leaves the safe states above and the next startup resumes.</p></details>
+    <details data-spec="design-disabled" class="card"><summary><b>5 - Unwritable log dir</b></summary>
+      <p>Setup probes an append open. On failure every <code>get</code> returns one shared no-op logger and a single scheduled <code>Toast</code> is shown (Toast is set up after Log).</p></details>
+    <details data-spec="design-header" class="card"><summary><b>6 - Start line</b></summary>
+      <p><code>start  nvim=0.13.0 sha=&lt;short&gt; cwd=...</code>; sha read from <code>.git/HEAD</code> and ref or <code>packed-refs</code>, else <code>unknown</code>.</p></details>
+    <details data-spec="design-beastlog" class="card"><summary><b>7 - :BeastLog</b></summary>
+      <p>Stub registered in setup; <code>cmd.lua</code> loads on first call. Bare: split the real file, cursor at end. Filters (<code>finder</code>, <code>level=W</code>, <code>pid=N</code>): scratch read-only buffer with continuation lines kept. <code>archives</code>: <code>vim.ui.select</code> then <code>:edit</code> (gzip plugin decodes). <code>set &lt;lib&gt; &lt;level&gt;</code>: <code>Log.set_level</code>.</p></details>
+  </section>
+
+  <section data-spec="pseudo-code">
+    <h2>Pseudo code</h2>
+    <h3 data-spec="pseudo-code-usage">A. What every lib does (applied one lib at a time in later specs)</h3>
+<pre>local log = Log.get(M.meta.name)            -- once; level from setup / BEAST_LOG
+
+-- lifecycle -> INFO (per user action, never per keystroke)
+log.info("picker opened", { source = src, cwd = cwd })
+log.info("job exit", { cmd = cmd[1], code = code, ms = elapsed })
+
+-- swallowed failure -> ERROR, written explicitly where the lib handles it
+local ok, err = pcall(fn)
+if not ok then log.error("fn failed", { err = err }) end
+
+log.warn("index stale, rebuilding", { files = n })      -- fallback / degraded
+log.debug("source resolved", { source = src })          -- decisions, off by default
+
+-- expensive context: guard so a suppressed call does no work
+if Log.enabled(log, vim.log.levels.DEBUG) then
+  log.debug("items", { sample = vim.inspect(items, { depth = 2 }) })
+end
+
+-- async callbacks are fine: the writer uses only io.write / os.date / vim.inspect
+vim.system(cmd, {}, function(out) log.info("git done", { code = out.code }) end)</pre>
+    <p class="muted">Rules: never log from statusline, scroll, decoration providers, <code>on_key</code> or per-redraw callbacks (benches run with <code>BEAST_LOG=*=off</code>). User-facing messages stay <code>Toast</code>. Messages are short constants; variable data goes in the <code>k=v</code> table so it is greppable. New API vs the PM spec: <code>Log.enabled(logger, level)</code>.</p>
+    <h3 data-spec="pseudo-code-per-lib">B. Illustrative instrumentation points (later specs, one lib each)</h3>
+<pre>finder   INFO  picker open/close, source start/exit(code, ms)   ERROR swallowed source/parse failures
+git      INFO  repo attach, blame job exit(code)                WARN  fallback to slow path; ERROR status parse
+lsp      INFO  server start/attach/exit(code)                   WARN  server missing, retry
+session  INFO  save/restore(files, ms)                          ERROR restore failure
+packer   INFO  install/update/clean per plugin(ms)              ERROR build failure with stderr tail
+review   INFO  agent adapter connect/disconnect                 ERROR protocol parse errors
+messages INFO  ui2 attach                                       (message mirroring is its own spec)</pre>
+    <h3 data-spec="pseudo-code-internals">C. Log lib internals</h3>
+<pre>-- Log.setup(opts)
+cfg = config.setup(opts)                  -- env BEAST_LOG overrides opts
+if rotate.due(cfg) then after_VimEnter(rotate.run, cfg) end   -- async, off the main thread
+if not probe_append(path) then
+  disabled = true; vim.schedule(function() Toast("Logging disabled: cannot write " .. path, "WARN") end)
+end
+Log.get("beast").info("start", { nvim = ver, sha = git_sha(), cwd = vim.uv.cwd() })
+
+-- Log.get(name)
+if disabled then return NOOP end
+return loggers[name] or create(name)
+create(name):
+  level  = runtime[name] or cfg.levels[name] or env[name] or env["*"] or cfg.level
+  logger = vim.log.new({ name = "beast", level = level, format_func = format.new(name) })
+
+-- format.new(name) returns
+function(min_level, level, msg, ctx, ...)
+  if level &lt; min_level then return nil end          -- cheap early exit
+  local info = debug.getinfo(3, "Sl")           -- format_func &lt;- writer &lt;- the lib's call
+  local key = name .. ":" .. rel(info.source) .. ":" .. info.currentline
+  local pending = spam.check(key)               -- nil = allowed; table = drop (counted)
+  if pending == DROP then return nil end
+  local line = fmt("%s pid=%d %s %-7s %s:%d  %s%s\n", utc_ms(), pid, LETTER[level], name, rel(info.source), info.currentline, text(msg), kv(ctx, ...))
+  line = spam.summary(key) .. line             -- "suppressed key=... dropped=N" when a window just ended
+  if #line > cfg.max_entry then line = line:sub(1, cfg.max_entry - 16) .. "...[truncated]\n" end
+  if #line &lt;= 4000 then return line end         -- vim.log writes it (single stdio write)
+  big_fd = big_fd or uv.fs_open(path, "a", 420) -- O_APPEND, shared by all scopes
+  if big_fd then uv.fs_write(big_fd, line, -1) end   -- one syscall, whole entry
+  return nil                                    -- vim.log writes nothing
+end
+-- VimLeavePre: spam.flush() writes pending "suppressed" summaries</pre>
+  </section>
+
+  <section data-spec="phases">
+    <h2>Phases</h2>
+    <div class="card" data-spec="phase-1"><h3>Phase 1 - Core API</h3>
+      <p>Goal: libs can log to <code>beast.log</code> with correct lines and levels. No rotation.</p>
+      <ol>
+        <li data-spec="phase-1-step-1"><code>config.lua</code>: defaults, read-only proxy, <code>parse_env</code>, <code>to_level</code>. Risk low.</li>
+        <li data-spec="phase-1-step-2"><code>format.lua</code>: <code>M.new(name)</code>, call site via <code>debug.getinfo(3)</code>, cached pid, long-entry path (single <code>uv.fs_write</code>, <code>max_entry</code> cap), per-call-site rate limit with <code>VimLeavePre</code> flush. Risk medium (stack depth; spec asserts <code>file:line</code>).</li>
+        <li data-spec="phase-1-step-3"><code>init.lua</code>: meta, setup (probe), get, set_level (<code>*</code>, pre-get overrides), no-op logger. Risk medium.</li>
+        <li data-spec="phase-1-step-4"><code>lua/beast/init.lua</code>: <code>_G.Log</code> + setup before notify/toast. Risk low.</li>
+        <li data-spec="phase-1-step-5">Specs: format, 4-process no-corruption test (3900 B, 20 KB, 200 KB, 1 MB entries byte-identical), 100 KB error written whole, <code>max_entry</code> marker, spam control (1000 identical calls: 5 lines + <code>suppressed dropped=995</code>; other call sites unaffected), levels/env (temp <code>XDG_STATE_HOME</code>).</li>
+      </ol></div>
+    <div class="card" data-spec="phase-2"><h3>Phase 2 - Rotation, retention, header</h3>
+      <p>Goal: size and age bounded log, with zero main-thread blocking. Independent of the viewer. Depends on phase 1.</p>
+      <ol>
+        <li data-spec="phase-2-step-1"><code>rotate.lua</code>: <code>M.due(config)</code> (one sync <code>fs_stat</code>) and <code>M.run(config, done?)</code> as an async <code>uv.fs_*</code> callback chain with a small step runner; not <code>beast.libs.async</code>. Risk <b>high</b> (concurrency, interruption mid-chain; lock, copy-truncate, ordered steps).</li>
+        <li data-spec="phase-2-step-2"><code>setup</code> probes and writes the start line synchronously; if rotation, pruning or compression is due, schedules <code>Rotate.run</code> after <code>VimEnter</code>, which re-writes the start line when done. Risk medium (startup: one <code>fs_stat</code> + one <code>fs_scandir</code>).</li>
+        <li data-spec="phase-2-step-3"><code>rotate_spec.lua</code> (await <code>done</code> with <code>vim.wait</code>): threshold, shift, caps, age prune (<code>fs_utime</code>), no-compress, no gzip + retry, lock, interruption at each step then resume, new file starts with rotated + start lines, main thread never blocked (1 ms timer ticks at least every 5 ms during a 6 MB rotation). Risk medium (async timing).</li>
+      </ol></div>
+    <div class="card" data-spec="phase-3"><h3>Phase 3 - :BeastLog and health</h3>
+      <p>Goal: view, filter, change levels, open archives. Depends on phase 1.</p>
+      <ol>
+        <li data-spec="phase-3-step-1"><code>cmd.lua</code> + stub and completion. Risk medium.</li>
+        <li data-spec="phase-3-step-2"><code>health.lua</code>: dir, size, gzip, archives, effective levels. Risk low.</li>
+        <li data-spec="phase-3-step-3"><code>cmd_spec.lua</code>: filters keep continuations, <code>set</code>, archive open.</li>
+      </ol></div>
+    <div class="card" data-spec="phase-4"><h3>Phase 4 - Bench and docs</h3>
+      <ol>
+        <li data-spec="phase-4-step-1"><code>scripts/bench-log.lua</code>: setup cost, suppressed call, written call, 6 MB rotation (longest main-loop stall via a 1 ms <code>uv</code> timer, target under 5 ms); <code>bench-startup.sh</code> before/after.</li>
+        <li data-spec="phase-4-step-2">CODEMAP entry, lib-conventions "Logging" section, benchmarking row, and <code>DEVELOPMENT.md</code> "Logging message convention" (already written): message shape, context keys, no secrets, errors passed whole, levels, efficiency.</li>
+      </ol></div>
+  </section>
+
+  <section data-spec="testing-strategy">
+    <h2>Testing strategy</h2>
+    <ul>
+      <li><b>Specs:</b> <code>make test TEST_FILE=test/libs/log</code>, then full <code>make test</code>.</li>
+      <li><b>Bench:</b> <code>bench-log.lua</code>; <code>bench-startup.sh</code> (hyperfine is authoritative).</li>
+      <li><b>Types:</b> <code>lua-language-server --check</code> at Warning.</li>
+      <li><b>Manual:</b> PM scenarios 1-9 with <code>NVIM_APPNAME=BeastVim</code>: lines and an explicit <code>log.error</code> after a failing pcall, <code>BEAST_LOG</code>, two instances, 6 MB pad and restart (also without gzip on PATH), <code>:BeastLog archives</code>, <code>chmod -w</code> dir, second nvim during rotation.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success-criteria">
+    <h2>Success criteria</h2>
+    <p>All criteria of the PM spec, plus:</p>
+    <ul style="list-style:none;padding-left:0">
+      <li>&#9744; <code>make test</code> passes; LuaLS clean at Warning</li>
+      <li>&#9744; <code>bench-log.lua</code> PASS; no measurable startup regression</li>
+      <li>&#9744; lib-conventions checklist met (meta, read-only config, health, docs)</li>
+      <li>&#9744; A suppressed log call does no I/O</li>
+    </ul>
+  </section>
+
+  <section data-spec="decisions">
+    <h2>Decisions for you</h2>
+        <div class="card rec"><b>1. Start line.</b> Recommended: write at setup (one open at startup); defer to <code>VimEnter</code> only if the bench shows it.</div>
+    <div class="card rec"><b>2. Filtered view.</b> Recommended: read-only scratch buffer (keeps continuations, <code>/</code> search). Alternative: quickfix for jump-to-source.</div>
+    <div class="card rec"><b>3. Gaps I filled in the PM spec:</b> lock directory for concurrent rotation; plain <code>beast.log-N</code> retried at next startup; <code>:BeastLog set</code> accepts <code>*</code>.</div>
+  </section>
+</main>
+</body>
+</html>

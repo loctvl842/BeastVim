@@ -15,6 +15,47 @@ A reference for benchmarking, profiling, and validating changes to BeastVim's li
 | How to write a new bench from scratch | [`docs/development/writing-benches.md`](docs/development/writing-benches.md) |
 | Term definitions (key-to-paint, growth indicator, marktree, …) | [`docs/development/glossary.md`](docs/development/glossary.md) |
 
+## Logging message convention
+
+Libs log through the `Log` global (`local log = Log.get(M.meta.name)`). Design: [`docs/dev-specs/log-init-v0.13.0.md`](docs/dev-specs/log-init-v0.13.0.md). Every entry is `log.<level>(message, context)`; time, pid, lib, `file:line` are added for you.
+
+**1. Message: short, constant, greppable**
+- A fixed phrase, lowercase, no trailing period, at most about 60 characters: `"source failed"`, `"picker opened"`, `"index stale, rebuilding"`.
+- Say what happened, not why or with what. Variable data never goes into the message (no `string.format`, no `..` concatenation); it goes into the context table.
+- One event, one entry, one line. No newlines in the message.
+
+**2. Context: one flat table of `key = value`**
+- Keys are `snake_case`, values are scalars or short strings. Reuse these names so logs can be grepped across libs:
+
+| Key | Meaning |
+|---|---|
+| `err` | the error, **whole** (see section 3) |
+| `code` | process exit code or errno |
+| `ms` | duration in milliseconds |
+| `n` | a count (or a specific one: `files`, `items`) |
+| `path` | absolute file path |
+| `src` | finder source, plugin or server name |
+| `cmd` | command name (first element only, never the full argv with secrets) |
+| `buf`, `win`, `tab` | handles |
+
+- Never log secrets: tokens, API keys, passwords, full environment, or full argv of authenticated commands (gitlab, github, review agents).
+
+**3. Errors: pass the whole error, never shorten it**
+- Log an error where you catch it, with the complete error value, so a bug that cannot be reproduced still has its traceback:
+  `local ok, err = pcall(fn); if not ok then log.error("fn failed", { err = err }) end`
+- **Do not truncate, summarize or `vim.inspect` an error down yourself.** Long error text is the most valuable thing in the log. `Log` stores entries of any realistic size whole (up to `max_entry`, 256 KB) and keeps them intact when several nvim processes write at once.
+- If one place spams the same error, `Log` keeps the first 5 per second per call site and collapses the rest into one `suppressed ... dropped=N` line. Do not add your own dedup, and do not log the same failure from a retry loop: log the episode once with a count.
+
+**4. Level**
+- ERROR = a failure you caught and swallowed. WARN = fallback or degraded path. INFO = lifecycle, once per user action. DEBUG = inputs and decisions, off by default. TRACE = noisy detail, off by default.
+- Diagnostics go to the log; Toast is only for messages meant for the user.
+
+**5. Efficiency**
+- Never log from hot paths: statusline, scroll, decoration providers, `on_key`, per-redraw callbacks. Benches run with `BEAST_LOG=*=off`.
+- A call below the current level must cost nothing: keep context small, and guard anything expensive: `if Log.enabled(log, vim.log.levels.DEBUG) then log.debug("items", { sample = vim.inspect(items, { depth = 2 }) }) end`.
+- Never log inside a loop over items; log once with a count.
+- Always go through `Log`. Writing to a raw `vim.log` logger corrupts long entries across processes: `vim.log` has no cross-process lock and an entry stays whole only below the 4096-byte stdio buffer (measured with 4 nvims x 300 lines: 0/1200 corrupted at 4000 bytes or less, 1014/1200 at 4090). `Log` writes longer entries with one `uv.fs_write` on an `O_APPEND` fd (measured atomic up to 2 MB).
+
 ## Prerequisites
 
 | Tool | Purpose | Install | Required? |
