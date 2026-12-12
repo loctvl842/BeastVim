@@ -1,0 +1,211 @@
+-- Builds the `format_func` of one lib's `vim.log` logger.
+--
+-- Entry shape: `2026-12-10T08:12:03.412Z pid=8123 W finder  picker.lua:88  message  k=v`.
+--
+-- Several nvim processes append to the same file, and `vim.log` takes no lock: it writes through
+-- C stdio, so an entry stays whole only while it fits the 4096-byte stdio buffer. Short entries are
+-- returned to `vim.log` as usual. Longer ones (errors with tracebacks) are never cut: they are
+-- written here, whole, with one `write()` on an O_APPEND fd, and `nil` is returned so `vim.log`
+-- writes nothing. Only `max_entry` is a hard limit.
+
+local config = require("beast.libs.log.config")
+
+local uv = vim.uv
+
+local M = {}
+
+local LETTER = { [0] = "T", "D", "I", "W", "E" }
+local SMALL = 4000 -- bytes `vim.log` is trusted with; above this the entry is written here
+local MARKER = "...[truncated]\n"
+local BARE = "^[%w_%.%-/:@,+]+$" -- values matching this are not quoted
+
+local pid = uv.os_getpid()
+
+local big_fd ---@type integer? shared O_APPEND fd for long entries
+local shown = {} ---@type table<string, string> chunk source -> path shown in the entry
+local windows = {} ---@type table<string, { start: number, count: integer, dropped: integer, name: string, level: integer, src: string, line: integer }>
+local stamp_sec, stamp_prefix ---@type integer?, string?
+
+---@param v any
+---@return string
+local function inline(v)
+	return vim.inspect(v, { newline = " ", indent = "" })
+end
+
+---Continuation lines (tracebacks) start with a tab, so a filter can keep them with their entry.
+---@param s string
+---@return string
+local function continued(s)
+	return (s:gsub("\n", "\n\t"))
+end
+
+---@param v any
+---@return string
+local function value(v)
+	local t = type(v)
+	if t == "string" then
+		return v:match(BARE) and v or ('"' .. continued((v:gsub('"', '\\"'))) .. '"')
+	elseif t == "table" then
+		return inline(v)
+	end
+	return tostring(v)
+end
+
+---@param ctx table
+---@return string
+local function pairs_text(ctx)
+	local keys = {}
+	for k in pairs(ctx) do
+		keys[#keys + 1] = k
+	end
+	table.sort(keys, function(a, b)
+		return tostring(a) < tostring(b)
+	end)
+	local parts = {}
+	for _, k in ipairs(keys) do
+		parts[#parts + 1] = tostring(k) .. "=" .. value(ctx[k])
+	end
+	return table.concat(parts, " ")
+end
+
+---@return string
+local function timestamp()
+	local sec, usec = uv.gettimeofday()
+	if sec ~= stamp_sec then
+		stamp_sec, stamp_prefix = sec, os.date("!%Y-%m-%dT%H:%M:%S", sec)
+	end
+	return string.format("%s.%03dZ", stamp_prefix, math.floor(usec / 1000))
+end
+
+---Path relative to the config directory, else the file name.
+---@param source string
+---@return string
+local function display(source)
+	local hit = shown[source]
+	if hit then
+		return hit
+	end
+	local path = source:match("^@(.*)") or source
+	local root = config.root
+	hit = path:sub(1, #root) == root and path:sub(#root + 1) or (path:match("[^/]+$") or path)
+	shown[source] = hit
+	return hit
+end
+
+---@return string
+local function build(level, name, src, line, msg, ctx, ...)
+	local out = string.format(
+		"%s pid=%d %s %-7s %s:%d  %s",
+		timestamp(),
+		pid,
+		LETTER[level],
+		name,
+		src,
+		line,
+		type(msg) == "string" and continued(msg) or inline(msg)
+	)
+	if type(ctx) == "table" then
+		local text = pairs_text(ctx)
+		if text ~= "" then
+			out = out .. "  " .. text
+		end
+	elseif ctx ~= nil then
+		out = out .. "  " .. inline(ctx)
+	end
+	for i = 1, select("#", ...) do
+		out = out .. "  " .. inline((select(i, ...)))
+	end
+	return out .. "\n"
+end
+
+---One write() on an O_APPEND fd: stays whole next to other processes appending.
+---@param entry string
+local function append(entry)
+	big_fd = big_fd or uv.fs_open(config.path, "a", 420)
+	if big_fd then
+		uv.fs_write(big_fd, entry, -1)
+	end
+end
+
+---Spam control: a call site may write `spam.burst` entries per `spam.window_ms`; the rest are
+---dropped and counted.
+---@return boolean admitted
+---@return integer? dropped dropped in the window that just ended, to be reported
+local function admit(key, name, level, src, line)
+	local spam = config.spam
+	if spam.burst <= 0 then
+		return true
+	end
+	local now = uv.hrtime() / 1e6
+	local w = windows[key]
+	if not w then
+		windows[key] = { start = now, count = 1, dropped = 0 }
+		return true
+	end
+	if now - w.start >= spam.window_ms then
+		local dropped = w.dropped
+		w.start, w.count, w.dropped = now, 1, 0
+		return true, dropped
+	end
+	if w.count < spam.burst then
+		w.count = w.count + 1
+		return true
+	end
+	if w.dropped == 0 then
+		w.name, w.level, w.src, w.line = name, level, src, line
+	end
+	w.dropped = w.dropped + 1
+	return false
+end
+
+---@param name string lib name shown in every entry
+---@return fun(min_level: integer, level: integer, ...): string?
+function M.new(name)
+	return function(min_level, level, msg, ctx, ...)
+		if level < min_level then
+			return nil
+		end
+		-- 1 = this function, 2 = the vim.log writer, 3 = the lib's call
+		local info = debug.getinfo(3, "Sl")
+		local src, line = display(info and info.source or "?"), info and info.currentline or 0
+		local key = name .. ":" .. src .. ":" .. line
+		local admitted, dropped = admit(key, name, level, src, line)
+		if not admitted then
+			return nil
+		end
+		local out = build(level, name, src, line, msg, ctx, ...)
+		if dropped and dropped > 0 then
+			out = build(level, name, src, line, "suppressed", { key = key, dropped = dropped }) .. out
+		end
+		if #out > config.max_entry then
+			out = out:sub(1, config.max_entry - #MARKER) .. MARKER
+		end
+		if #out <= SMALL then
+			return out
+		end
+		append(out)
+		return nil
+	end
+end
+
+---Write the "suppressed" summary of every call site still holding dropped entries (VimLeavePre).
+function M.flush()
+	for key, w in pairs(windows) do
+		if w.dropped > 0 then
+			append(build(w.level, w.name, w.src, w.line, "suppressed", { key = key, dropped = w.dropped }))
+			w.dropped = 0
+		end
+	end
+end
+
+---Forget all state: spam windows, display paths, the long-entry fd. Called by `Log.setup`.
+function M.reset()
+	if big_fd then
+		uv.fs_close(big_fd)
+		big_fd = nil
+	end
+	windows = {}
+	shown = {}
+end
+
+return M
