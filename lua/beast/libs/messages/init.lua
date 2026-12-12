@@ -84,7 +84,9 @@ function M.setup(opts)
 
 	-- ui2 is private and experimental: if its options change again, keep the
 	-- default message UI instead of failing startup.
-	if not pcall(enable_ui2) then return end
+	if not pcall(enable_ui2) then
+		return
+	end
 
 	-- ui2 fires FileType (with the window current) whenever it creates the message
 	-- window; by default it gets the grey NormalFloat background.
