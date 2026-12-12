@@ -1,0 +1,285 @@
+---
+name: log-init-v0.13.0
+description: Log lib - global Log over nvim 0.13 vim.log, one shared beast.log, per-lib levels, startup rotation with numbered gzip archives, :BeastLog viewer
+generated: 2026-12-10
+---
+
+> PM Spec: [docs/pm-specs/log-init-v0.13.0.md](../pm-specs/log-init-v0.13.0.md)
+
+# Summary
+
+Add `lua/beast/libs/log/`, a lib that wraps nvim 0.13's `vim.log`. `Log.get(name)` returns one `vim.log.new({ name = "beast" })` logger per lib name, each with its own level and a `format_func` closed over that name, so all libs append to `~/.local/state/BeastVim/logs/beast.log` (UTC, pid, level letter, lib, `file:line`, message, `k=v`). Startup rotates by size into numbered gzip archives using copy-then-truncate, prunes by age and count, and a lazy `:BeastLog` command views and filters the file. `_G.Log` is published from `lua/beast/init.lua` before the other libs.
+
+---
+
+# Context
+
+## Problem
+BeastVim has no durable diagnostics. Toasts vanish, caught errors (380 `pcall`s) leave nothing, and `vim.log` alone has no rotation, no pid, no per-lib levels, no viewer and uses local time. Libs need one shared way to log before they can be instrumented (later specs, one lib each).
+
+### Solution
+A self-contained `beast.libs.log` lib: public API (`get`, `set_level`, `enabled`, `setup`), a pure formatter, an async rotation module, and a lazily loaded command module. Nothing else in the repo changes except one eager `Log.setup` call and the `_G.Log` global in `lua/beast/init.lua`, plus docs.
+
+Verified by spike (2026-12-10): several loggers with the same `name` append cleanly to one file from two processes, `debug.getinfo(3)` in `format_func` reports the real call site, and `vim.log.set_level` on one logger leaves the others alone. Each logger writes its own `[START]` line (local time, written by nvim) on first write.
+
+---
+
+# Research
+
+### Repo Search
+- Searched for: `vim.log`, `stdpath("log")`, `stdpath('state')`, `nvim_create_user_command`, `_G.Toast`, `rev-parse`/git sha helpers, gzip handling, existing log/debug utilities, `loaded_gzip`.
+- Found: no logger exists. Only `vim.notify` calls (87) and `pcall`s (380). `lua/beast/init.lua:79` publishes `_G.Toast` eagerly (pattern to copy for `_G.Log`); `bigfile` is the closest small lib to mirror (`M.meta`, read-only `config.lua` proxy, `health.lua`). `lsp/init.lua:119` and `starter/init.lua:495` register `Beast*` user commands inside lib setup. gzip builtin plugin is not disabled, so `.gz` buffers open as text. `lua/beast/profile.lua` is a profiler, not a logger.
+- Reuse opportunity: Yes - lib layout (`init/config/health/meta`), read-only config proxy, `Util.mod` loading, `vim.ui.select` replacement lib for the archive picker, `Toast` for user notices.
+
+### Built-in / Existing Lib Check
+- Checked: nvim 0.13 `vim.log` (`runtime/lua/vim/log.lua`), `vim.uv` (`fs_stat`, `fs_copyfile`, `fs_rename`, `fs_unlink`, `fs_scandir`, `fs_utime`, `fs_mkdir`, `gettimeofday`, `os_getpid`), `vim.system`, `vim.fs`, `vim.fn.stdpath("log"|"config")`, `os.date("!...")`, `vim.ui.select`, git libs.
+- Found: `vim.log` covers file open (append, lazy), level filter, format hook, `[START]` marker. It does not cover rotation, pid, UTC, per-lib scoping, filtering UI. `vim.log` opens files with `io.open(..., "a")` (O_APPEND), which is what makes truncate-while-open safe. Git lib not reused for the sha: it would pull the git lib into startup; reading `.git/HEAD` is a few `io.open`s.
+- Decision: **Use** `vim.log` for writing; **Reuse** lib conventions, `vim.ui.select`, `Toast`; **Build** formatter, rotation, command, config/env parsing.
+
+---
+
+# Architecture Changes
+
+- `lua/beast/libs/log/init.lua` (new) - `M.meta`, `M.setup(opts)`, `M.get(name)`, `M.set_level(name, level)`, `M.enabled(logger, level)`; logger cache; no-op logger when the file is unwritable.
+- `lua/beast/libs/log/config.lua` (new) - defaults, `Beast.Log.Config`, read-only proxy, `BEAST_LOG` parsing, level-name to `vim.log.levels` mapping.
+- `lua/beast/libs/log/format.lua` (new) - builds the `format_func` for a lib name: UTC ms timestamp, pid, level letter, name, relative `file:line`, message, `k=v`.
+- `lua/beast/libs/log/rotate.lua` (new) - startup rotation: prune, shift, copy-then-truncate, async gzip, plain-archive retry, lock.
+- `lua/beast/libs/log/cmd.lua` (new) - `:BeastLog` implementation, loaded on first use only.
+- `lua/beast/libs/log/health.lua` (new) - `:checkhealth` for dir writable, gzip present, size, archives.
+- `lua/beast/init.lua` (modified) - `_G.Log = require("beast.libs.log")`, `Log.setup(cfg.log or {})` before notify/toast; add `log` to the config type if one exists.
+- `test/libs/log/*_spec.lua` (new) - format, levels/env, rotate, cmd, disabled.
+- `scripts/bench-log.lua` (new) - suppressed-call cost, written-call cost, setup cost.
+- `docs/CODEMAP/libraries.md`, `docs/development/lib-conventions.md`, `docs/development/benchmarking.md`, `DEVELOPMENT.md` (modified) - lib entry, logging section, bench row, logging rules (logging convention for libs).
+
+### Key design decisions
+
+1. **One logger per lib name, all `name = "beast"`.** `vim.log.new` derives the path from `name` only, so every logger shares `beast.log`. The display lib name lives in our `format_func` closure, not in `name`. No wrapper function sits between the caller and the writer, so `debug.getinfo(3)` in `format_func` is the real call site.
+2. **Format.** `2026-12-10T08:12:03.412Z pid=8123 W finder  picker.lua:88  message  k=v`. Time from `vim.uv.gettimeofday()` + `os.date("!%Y-%m-%dT%H:%M:%S")`. Source path relative to `stdpath("config")`, else basename. First arg is the message (strings as is, others `vim.inspect` single line); a following table is context rendered as `k=v` with sorted keys (strings containing spaces quoted); any other extra args appended via `vim.inspect`. Multi-line text (tracebacks) is written as continuation lines starting with a tab, so `:BeastLog` keeps them with their parent line. **Entry size and spam control.** `vim.log` takes no cross-process lock: it opens the file with `O_APPEND` and does `write` + `flush`. An entry stays whole across nvim processes only if it leaves the C stdio buffer (4096 bytes) in one `write()`. Measured 2026-12-12 with 4 nvims x 300 lines: 0/1200 corrupted at 4000 bytes or less, 1014/1200 at 4090, about 1120+/1200 at 8 KB and above. A single `uv.fs_write` on an `O_APPEND` fd has no such limit: 4 processes x 100 appends of 20 KB, 200 KB and 2 MB payloads gave 0 corrupted lines. So the formatter has two paths. (1) Entries up to 4000 bytes: return the string to `vim.log` as usual. (2) Longer entries (typically errors with tracebacks) are never cut: the formatter writes the whole entry itself with one `uv.fs_write` on a shared lazily opened `O_APPEND` fd and returns `nil` so `vim.log` writes nothing. A safety cap `max_entry` (default 256 KB) truncates with `...[truncated]` beyond that only. Spam control (per process): a key `lib + file:line` allows `spam.burst` (default 5) entries per `spam.window_ms` (default 1000); further entries from the same key are dropped and counted. When the window ends, the next entry from that key (or `VimLeavePre`) first writes one line `suppressed  key=finder:picker.lua:88 dropped=57`. The first entries of any error are therefore always kept in full; only the repeats of one spamming call site are lost. `spam.burst = 0` disables it.
+3. **Levels.** Names `trace|debug|info|warn|error|off`, default `info`. Resolution for a lib: runtime override, then `levels[name]`, then `BEAST_LOG` entry for the name, then `BEAST_LOG` `*`, then `level`. `BEAST_LOG` wins over setup options. Unknown names or levels in `BEAST_LOG` are ignored and reported with one WARN line.
+4. **Rotation is async, deferred and lock-guarded (off the main thread).** Setup does one synchronous `fs_stat` to decide if rotation is due; all filesystem work then runs as a chain of `vim.uv.fs_*` callbacks (libuv threadpool) started after `VimEnter` (immediately via `vim.schedule` if setup runs later). The main thread never waits. It is safe to run concurrently with writers because copy-then-truncate does not depend on write ordering (every writer opens with O_APPEND). Steps, each calling `next()` from its callback; any error is logged ERROR and aborts the chain:
+   (a) lock: `fs_mkdir(logs/beast.log.lock)` is atomic; if it exists and is younger than 60 s another instance is rotating, so stop;
+   (b) `fs_scandir` the log dir; prune archives older than `keep_days` by mtime;
+   (c) shift `beast.log-N(.gz)` to `-(N+1)` from the highest down (renames keep mtime), delete any beyond `keep_max`;
+   (d) `fs_stat` again (another instance may have rotated), then `fs_copyfile(beast.log, beast.log-1)`, then truncate with `fs_open("r+")` + `fs_ftruncate(fd, 0)`;
+   (e) if `compress` and `gzip` is executable, `vim.system({"gzip","-f","beast.log-1"})` (async); on failure log ERROR and leave the plain `beast.log-1`;
+   (f) remove the lock; write a `rotated` INFO line and repeat the start line (decision 6) so the new `beast.log` begins with this session's header.
+   Age pruning and a retry gzip of any plain `beast.log-N` also run on every startup when no rotation is due (same async chain, steps (b) and (e)).
+   **Interruption safety** (nvim quits or crashes mid-chain): after (b) or (c) only a numbering gap or an older file is missing; after (d) copy but before truncate, content exists in both files (duplicate, harmless); after truncate but before gzip, a plain `beast.log-1` remains and the next startup compresses it; a stale lock expires after 60 s. Lines written between copy and truncate are lost (milliseconds, accepted). Lines this process writes between startup and the end of the chain go to the archive, not the new file.
+   **Limits:** a headless `nvim -l` script exits before `VimEnter`, so benches and scripts never rotate; a session shorter than the chain (milliseconds after `VimEnter`) leaves the safe intermediate states above and the next startup resumes.
+5. **Unwritable log dir.** After rotation `setup` probes with `fs_open(path, "a")`. On failure `Log` swaps in a shared no-op logger for every `get`, and schedules one `Toast` (scheduled because Toast is set up after Log). Mid-session failures are left to `vim.log`'s own error notify.
+6. **Startup header.** After the probe, the `beast` logger writes `start  nvim=0.13.0 sha=<short> cwd=<cwd>`. The sha comes from reading `<config>/.git/HEAD` and the ref file or `packed-refs`; `unknown` on any failure.
+7. **`:BeastLog`.** Registered in `setup` with a tiny stub (completion data is static: lib names come from the loaded loggers, plus `archives`, `set`, `level=`, `pid=`); `cmd.lua` is required on first invocation. No arguments: `:split` the real `beast.log` read-only, cursor at the end. With filters: read the file, keep lines matching lib/level/pid plus their tab continuation lines, show in a scratch read-only buffer (`filetype=beastlog`, `nofile`). `archives` lists `beast.log-N(.gz)` with size and mtime through `vim.ui.select` and `:edit`s the choice (gzip plugin decodes). `set <lib> <level>` calls `Log.set_level` (`*` for all).
+
+---
+
+---
+
+## Pseudo code
+
+### A. What every lib does (usage, applied one lib at a time in later specs)
+
+```lua
+-- top of lib/init.lua (or the submodule that logs); no require, Log is global
+local log = Log.get(M.meta.name)            -- "finder", cached; level from setup/BEAST_LOG
+
+-- 1. lifecycle -> INFO (a few lines per user action, never per keystroke)
+log.info("picker opened", { source = src, cwd = cwd })
+log.info("job exit", { cmd = cmd[1], code = code, ms = elapsed })
+
+-- 2. swallowed failure -> ERROR, written explicitly where the lib handles it
+local ok, err = pcall(fn)
+if not ok then log.error("fn failed", { err = err }) end
+
+-- 3. fallback / degraded -> WARN
+log.warn("index stale, rebuilding", { files = n })
+
+-- 4. decisions and inputs, non-hot path -> DEBUG (off by default)
+log.debug("source resolved", { source = src, reason = "cwd is git root" })
+
+-- 5. expensive context: guard so a suppressed call does no work
+if Log.enabled(log, vim.log.levels.DEBUG) then
+  log.debug("items", { sample = vim.inspect(items, { depth = 2 }) })
+end
+
+-- 6. async callbacks (uv callbacks, vim.system on_exit) are fine:
+--    the writer only uses io.write/os.date/vim.inspect, no vim.api calls
+vim.system(cmd, {}, function(out) log.info("git done", { code = out.code }) end)
+```
+
+Rules the lib follows: never log from statusline, scroll, decoration providers, `on_key`, per-redraw callbacks (benches run with `BEAST_LOG=*=off`); user-facing messages stay `Toast`; a message is a short constant string and variable data goes in the `k=v` table (greppable).
+
+### B. Illustrative per-lib instrumentation points (scope for the later specs, not this one)
+
+```text
+finder   INFO  picker open/close, source start/exit(code, ms)    ERROR swallowed source/parse failures
+git      INFO  repo attach, blame job exit(code)                 WARN  fallback to slow path; ERROR status parse
+lsp      INFO  server start/attach/exit(code)                    WARN  server missing, retry
+session  INFO  save/restore(files, ms)                           ERROR restore failure
+packer   INFO  install/update/clean per plugin(ms)               ERROR build failure with stderr tail
+review   INFO  agent adapter connect/disconnect                  ERROR protocol parse errors
+messages INFO  ui2 attach                                        (message mirroring is its own spec)
+```
+
+### C. Log lib internals
+
+```lua
+-- Log.setup(opts)
+cfg = config.setup(opts)                       -- env BEAST_LOG overrides opts
+if rotate.due(cfg) then after_VimEnter(rotate.run, cfg) end   -- async, off the main thread
+if not probe_append(path) then
+  disabled = true; vim.schedule(function() Toast("Logging disabled: cannot write " .. path, "WARN") end)
+end
+Log.get("beast").info("start", { nvim = ver, sha = git_sha(), cwd = vim.uv.cwd() })
+
+-- Log.get(name)
+if disabled then return NOOP end
+return loggers[name] or create(name)
+create(name):
+  level  = runtime[name] or cfg.levels[name] or env[name] or env["*"] or cfg.level
+  logger = vim.log.new({ name = "beast", level = level, format_func = format.new(name) })
+  loggers[name] = logger
+
+-- format.new(name) returns:
+function(min_level, level, msg, ctx, ...)
+  if level < min_level then return nil end     -- cheap early exit
+  local info = debug.getinfo(3, "Sl")           -- format_func <- writer <- the lib's call
+  local key = name .. ":" .. rel(info.source) .. ":" .. info.currentline
+  local pending = spam.check(key)               -- nil = allowed; table = drop (counted)
+  if pending == DROP then return nil end
+  local line = fmt("%s pid=%d %s %-7s %s:%d  %s%s\n", utc_ms(), pid, LETTER[level], name, rel(info.source), info.currentline, text(msg), kv(ctx, ...))
+  line = spam.summary(key) .. line             -- "suppressed key=... dropped=N" when a window just ended
+  if #line > cfg.max_entry then line = line:sub(1, cfg.max_entry - 16) .. "...[truncated]\n" end
+  if #line <= 4000 then return line end         -- vim.log writes it (single stdio write)
+  big_fd = big_fd or uv.fs_open(path, "a", 420) -- O_APPEND, shared by all scopes
+  if big_fd then uv.fs_write(big_fd, line, -1) end   -- one syscall, whole entry
+  return nil                                    -- vim.log writes nothing
+end
+-- VimLeavePre: spam.flush() writes pending "suppressed" summaries
+```
+
+## Implementation Phases
+
+## Phase 1: Core API - `Log.get`, formatter, levels, global
+Minimum slice: libs can log to `beast.log` with correct lines and levels. No rotation yet.
+
+1. **Config** (File: `lua/beast/libs/log/config.lua`)
+   - Action: defaults (`level="info"`, `levels={}`, `rotate_size=5*1024*1024`, `keep_days=7`, `keep_max=7`, `compress=true`, `max_entry=256*1024`, `spam={ burst=5, window_ms=1000 }`), `---@class Beast.Log.Config`, read-only proxy per lib-conventions, `parse_env(str)` returning `{ default?, levels }`, `to_level(name)`.
+   - Why: single source of truth; env parsing isolated and testable.
+   - Depends on: None
+   - Risk: Low
+
+2. **Formatter** (File: `lua/beast/libs/log/format.lua`)
+   - Action: `M.new(name)` returns `format_func`; implements decision 2; call site is `debug.getinfo(3)`; pid cached once; entries over 4000 bytes take the single-`uv.fs_write` path, `max_entry` cap, per-call-site rate limit with suppressed summary and `VimLeavePre` flush (decision 2).
+   - Why: pure, unit-testable; the only place that touches `debug.getinfo`.
+   - Depends on: None
+   - Risk: Medium (stack depth must stay at exactly one frame above the writer; covered by a spec that asserts `file:line`)
+
+3. **Public API** (File: `lua/beast/libs/log/init.lua`)
+   - Action: `M.meta`, `M.setup(opts)` (writes config, applies env, probes writability), `M.get(name)` (cached `vim.log.new{ name="beast", level=resolved, format_func=Format.new(name) }`, no-op logger when disabled), `M.set_level(name, level)` (`*` supported; stores override for loggers created later), `M.enabled(logger, level)` (`vim.log.get_level(logger) <= level`, so callers can skip building expensive context).
+   - Why: the lib's whole public surface.
+   - Depends on: Steps 1-2
+   - Risk: Medium (no-op logger must have the same surface as `vim.Log`)
+
+4. **Publish the global** (File: `lua/beast/init.lua`)
+   - Action: before the notify/toast block add `_G.Log = require("beast.libs.log")` and `Log.setup(cfg.log or {})`.
+   - Why: every lib can use `Log` with no require; set up before Toast so later specs can log from Toast.
+   - Depends on: Step 3
+   - Risk: Low
+
+5. **Specs** (File: `test/libs/log/format_spec.lua`, `levels_spec.lua`)
+   - Action: child nvim with `XDG_STATE_HOME` pointing to a temp dir. Assert line shape and UTC `Z`, correct `file:line` for direct calls, `k=v` rendering, continuation lines, per-lib level suppression, `BEAST_LOG` precedence and bad input, `set_level` before/after `get`, two loggers one file, entries over 4000 bytes truncated with the marker and ending in a newline, a multi-process test (4 child processes x 300 entries of 3900 bytes, plus 4 x 100 entries of 20 KB, 200 KB and 1 MB with a checksum per entry: zero corrupted lines and every long entry byte-identical), a long error (100 KB message) written whole, `max_entry` truncation marker, and spam control (1000 identical calls in a loop produce 5 lines plus one `suppressed ... dropped=995`; the same message from a different call site is unaffected; the first entry is always whole; `burst=0` disables).
+   - Depends on: Steps 1-4
+   - Risk: Low
+
+## Phase 2: Rotation, retention, startup header
+Independent of the viewer; mergeable on its own.
+
+1. **Rotation module** (File: `lua/beast/libs/log/rotate.lua`)
+   - Action: `M.due(config)` (the one synchronous `fs_stat`, returns boolean) and `M.run(config, done?)` implementing decision 4 as an async chain of `vim.uv.fs_*` callbacks with a tiny sequential step runner (each step calls `next(err)`); never throws on the main thread, failures go to the `beast` logger as ERROR; optional `done` callback for specs. Does not use `beast.libs.async` (that is a main-thread coroutine scheduler, not a callback orchestrator).
+   - Why: keeps `init.lua` small; one place for filesystem logic; zero main-thread blocking.
+   - Depends on: Phase 1
+   - Risk: High (data loss window, concurrent instances, interruption mid-chain; mitigated by lock, copy-then-truncate and the ordered steps in decision 4)
+
+2. **Hook into setup + header** (File: `lua/beast/libs/log/init.lua`)
+   - Action: `M.setup` runs the writability probe and writes the start line (decision 6) synchronously, then, only if `Rotate.due(config)` or archives need pruning/compressing, schedules `Rotate.run` after `VimEnter` (`vim.v.vim_did_enter == 1` means `vim.schedule` now). `Rotate.run` re-writes the start line when it finishes.
+   - Depends on: Step 1
+   - Risk: Medium (startup time: one `fs_stat` plus one `fs_scandir` only; measured in Phase 4 bench)
+
+3. **Specs** (File: `test/libs/log/rotate_spec.lua`)
+   - Action: fixtures in temp dir; backdate with `vim.uv.fs_utime`. Cases (use `Rotate.run(cfg, done)` with `vim.wait` on `done`): below threshold no-op; above threshold produces `beast.log-1.gz` (wait with `vim.wait`) and empty `beast.log`; shift `-1,-2,-3`; `keep_max` cap; `keep_days` prune; `compress=false`; gzip missing (PATH emptied) leaves plain archive and later startup compresses it; stale and fresh lock; interruption at each step (call the chain with a step limit, then run a fresh chain: no data loss beyond the documented window, no error); the new `beast.log` starts with `rotated` and start lines; the main thread is never blocked (a 1 ms timer in the child nvim ticks at least every 5 ms while a 6 MB rotation runs); second instance appending during rotation keeps working; unwritable dir gives no-op logger and no error.
+   - Depends on: Steps 1-2
+   - Risk: Medium (async gzip timing in tests)
+
+## Phase 3: `:BeastLog` and health
+1. **Command** (File: `lua/beast/libs/log/cmd.lua`, `init.lua` stub)
+   - Action: decision 7. Argument grammar: bare word = lib, `level=E|W|...`, `pid=N`, `archives`, `set <lib> <level>`. Completion lists lib names seen by `Log.get`, levels, `archives`, `set`. Toasts for user notices (e.g. "no matching lines"). No keymaps.
+   - Depends on: Phase 1
+   - Risk: Medium (reading a large live file; reads only the live file, which is capped at roughly `rotate_size` plus session growth)
+
+2. **Health** (File: `lua/beast/libs/log/health.lua`)
+   - Action: log dir writable, file size vs `rotate_size`, gzip executable, archive count and total size, configured vs effective levels.
+   - Depends on: Phase 1
+   - Risk: Low
+
+3. **Specs** (File: `test/libs/log/cmd_spec.lua`)
+   - Action: filter by lib, level, pid keeps continuation lines; `set` changes level at runtime; `archives` lists and opens a `.gz` as text.
+   - Depends on: Steps 1-2
+   - Risk: Low
+
+## Phase 4: Bench and docs
+1. **Bench** (File: `scripts/bench-log.lua`)
+   - Action: measure `Log.setup` without rotation, a suppressed `log.debug` at info (target: sub-microsecond class, no I/O), a written `log.info`, and rotation of a 6 MB file (longest main-loop stall while it runs, measured with a 1 ms `uv` timer; target under 5 ms). Last line `BENCH name=log ... status=PASS|FAIL`. Run `./scripts/bench-startup.sh` before and after Phase 2 and compare.
+   - Risk: Low
+
+2. **Docs** (File: `docs/CODEMAP/libraries.md`, `docs/development/lib-conventions.md`, `docs/development/benchmarking.md`, `DEVELOPMENT.md`)
+   - Action: lib tree entry; new "Logging" section (scope = `M.meta.name`, level policy, never log in hot paths, benches run with `BEAST_LOG=*=off`); bench row; keep the `DEVELOPMENT.md` "Logging message convention" section (already written with this spec) in sync with the final API: message shape (short constant, lowercase, no variable data, one line), context keys (`err`, `code`, `ms`, `n`, `path`, `src`, `cmd`, handles) and no secrets, errors passed whole and never shortened by the caller, levels, efficiency rules, why entries must go through `Log`. Do not touch auto-generated files.
+   - Risk: Low
+
+---
+
+# Testing Strategy
+
+- Headless tests: `make test TEST_FILE=test/libs/log` (new specs above); also `make test` to confirm no regression from the `init.lua` change.
+- Bench: `nvim --clean --headless -l scripts/bench-log.lua`; `./scripts/bench-startup.sh` before/after (hyperfine numbers are authoritative). Because `Log` is a global used by hot libs later, the bench pins the suppressed-call cost.
+- Type check: `lua-language-server --check . --checklevel=Warning` (command in DEVELOPMENT.md); `vim.Log` private fields may need `---@diagnostic` handling in the no-op logger.
+- Manual (PM spec scenarios, run with `NVIM_APPNAME=BeastVim`):
+  - 1, 2, 3: write lines and an explicit `log.error` after a failing pcall, inspect with `:BeastLog level=E`.
+  - 4: `BEAST_LOG=finder=debug nvim`, then `:BeastLog set finder trace`.
+  - 5: two nvims, `:BeastLog pid=<n>`.
+  - 6, 7: pad `beast.log` over 5 MB (`yes line | head -c 6000000`), restart, verify `beast.log-1.gz`; repeat with `PATH` lacking `gzip`.
+  - 8: `:BeastLog archives`.
+  - 9: `chmod -w` the log dir, start nvim, expect a single toast.
+  - Open a second nvim during rotation of the first and confirm both keep logging.
+
+# Success Criteria
+
+From the PM spec:
+- [ ] Every line shows UTC time (ms, ISO 8601 with Z), pid, level, lib, file:line, message and details
+- [ ] Two nvim instances write to one file without corrupted lines
+- [ ] `Log` is a global available to every lib without a require
+- [ ] `Log.get(name)` returns a logger with trace, debug, info, warn, error; each lib has its own level
+- [ ] An explicit `log.error(...)` after a lib's own pcall appears as an ERROR line pointing at the calling line
+- [ ] keep_days, keep_max, rotate_size, compress, level and levels are settings
+- [ ] A start line records nvim version, BeastVim version, pid and folder
+- [ ] BEAST_LOG sets levels per lib at startup; `*` sets all
+- [ ] :BeastLog opens, filters by lib, level and pid, changes levels, and opens archives
+- [ ] Starting with a file over 5 MB produces beast.log-1.gz and an empty beast.log, older archives shifted up
+- [ ] Archives older than keep_days or beyond keep_max are gone after startup
+- [ ] Rotation does not noticeably delay startup
+- [ ] No log calls exist in statusline, scroll or key-to-paint code
+- [ ] Benchmarks run with logging off and show no regression
+- [ ] A read-only log folder does not break neovim and shows at most one toast
+
+Technical gates:
+- [ ] `make test` passes; `lua-language-server --check` clean at Warning
+- [ ] `bench-log.lua` PASS; `bench-startup.sh` shows no measurable regression versus before Phase 2
+- [ ] `lib-conventions.md` checklist satisfied (`M.meta`, read-only config, `health.lua`, docs entry)
+- [ ] Suppressed log call performs no I/O and no table allocation beyond its arguments
+
+---
+
+# Decisions for you
+
+1. **Header at setup vs deferred.** Recommend writing it at setup (one `io.open` at startup, ~tens of microseconds); we measure in the bench and defer to `VimEnter` only if it shows up.
+2. **Filtered view as scratch buffer vs quickfix.** Recommend a read-only scratch buffer (keeps tab continuation lines, supports `/` search); quickfix is the alternative if you want jump-to-source.
+3. **Gaps in the PM spec resolved here, tell me if wrong:** a `.lock` directory for concurrent rotation; `.log-N` plain archives (no `.gz`) are retried at the next startup; `:BeastLog set` with no filter lib uses `*`.
