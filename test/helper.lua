@@ -13,9 +13,11 @@ local n = require("test.functional.testnvim")()
 local M = { n = n }
 
 ---Start a fresh child Nvim with the repo on its runtimepath.
----@param opts? { globals?: boolean } `globals = false` skips publishing `Util`, `Theme`, `Git` and `View`.
+---@param opts? { globals?: boolean, env?: table<string, string> } `globals = false` skips publishing `Util`, `Theme`, `Git` and `View`; `env` is added to the child's environment.
 function M.clear(opts)
-	n.clear()
+	-- The harness forwards only a fixed list of variables once `env` is given; LUA_PATH is what
+	-- lets the child load the harness modules.
+	n.clear({ env = opts and opts.env and vim.tbl_extend("keep", opts.env, { LUA_PATH = os.getenv("LUA_PATH") }) })
 	n.exec_lua(function(globals)
 		vim.opt.runtimepath:prepend(vim.fn.getcwd())
 		if globals then

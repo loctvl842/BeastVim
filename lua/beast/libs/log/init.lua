@@ -38,7 +38,7 @@ end
 ---Can beast.log be appended to?
 ---@return boolean
 local function writable()
-	vim.fn.mkdir(config.dir, "p")
+	pcall(vim.fn.mkdir, config.dir, "p")
 	local fd = vim.uv.fs_open(config.path, "a", 420)
 	if not fd then
 		return false
