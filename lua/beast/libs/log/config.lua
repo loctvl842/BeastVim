@@ -54,7 +54,7 @@ local methods = {}
 ---@return integer?
 function methods.to_level(name)
 	if type(name) == "number" then
-		return name >= LEVELS.trace and name <= LEVELS.off and name or nil
+		return name % 1 == 0 and name >= LEVELS.trace and name <= LEVELS.off and name or nil
 	end
 	return type(name) == "string" and LEVELS[name:lower()] or nil
 end
@@ -78,13 +78,13 @@ function methods.parse_env(str)
 	return parsed
 end
 
----Level for a lib from the settings, before any runtime override: `BEAST_LOG` for the lib, then
----`levels[name]`, then `BEAST_LOG` `*`, then `level`. Specific beats general; `BEAST_LOG` beats
----the settings at the same specificity.
+---Level for a lib before any runtime override: `BEAST_LOG` for the lib, `BEAST_LOG` `*`, then the
+---settings (`levels[name]`, `level`). `BEAST_LOG` always beats the settings, so `BEAST_LOG=*=off`
+---silences everything (benches); within each, the lib beats `*`.
 ---@param name string
 ---@return integer
 function methods.level_for(name)
-	return env.levels[name] or methods.to_level(cfg.levels[name]) or env.default or methods.to_level(cfg.level) or LEVELS.info
+	return env.levels[name] or env.default or methods.to_level(cfg.levels[name]) or methods.to_level(cfg.level) or LEVELS.info
 end
 
 ---@return Beast.Log.Env

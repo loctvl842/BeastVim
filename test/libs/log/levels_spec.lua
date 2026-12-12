@@ -59,15 +59,25 @@ t.describe("log levels", function()
 			t.eq({ "finder-trace", "git-warn" }, messages(path))
 		end)
 
-		t.it("beats the settings for the same lib, while a lib setting beats *", function()
+		t.it("beats the settings, and within each the lib beats *", function()
 			local path = L.start({ env = { BEAST_LOG = "finder=trace,*=error" }, setup = { levels = { finder = "warn", git = "debug" } } })
 			n.exec_lua(function()
 				Log.get("finder").trace("finder-trace") -- env lib beats the lib setting
-				Log.get("git").debug("git-debug") -- the lib setting beats env *
+				Log.get("git").debug("git-debug") -- env * beats the lib setting: silenced
+				Log.get("git").error("git-error")
 				Log.get("other").warn("other-warn") -- env * beats the default level
 				Log.get("other").error("other-error")
 			end)
-			t.eq({ "finder-trace", "git-debug", "other-error" }, messages(path))
+			t.eq({ "finder-trace", "git-error", "other-error" }, messages(path))
+		end)
+
+		t.it("silences every lib with *=off, even ones with their own setting", function()
+			local path = L.start({ env = { BEAST_LOG = "*=off" }, setup = { levels = { finder = "trace" } } })
+			n.exec_lua(function()
+				Log.get("finder").error("finder-error")
+				Log.get("git").error("git-error")
+			end)
+			t.eq({}, messages(path))
 		end)
 
 		t.it("ignores bad entries and says so once", function()
@@ -125,6 +135,18 @@ t.describe("log levels", function()
 				end)
 			)
 		end)
+	end)
+
+	t.it("keeps the loggers libs already hold when setup runs again", function()
+		local path = L.start()
+		n.exec_lua(function()
+			_G.held = Log.get("finder")
+			Log.setup({ levels = { finder = "debug" } })
+			held.debug("now enabled")
+			Log.set_level("*", "off")
+			held.error("silenced")
+		end)
+		t.eq({ "now" }, messages(path))
 	end)
 
 	t.it("tells whether a level would be written", function()

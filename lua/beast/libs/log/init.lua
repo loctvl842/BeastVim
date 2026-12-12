@@ -51,7 +51,11 @@ end
 function M.setup(opts)
 	config.setup(opts)
 	format.reset()
-	loggers, runtime, runtime_all, disabled = {}, {}, nil, false
+	runtime, runtime_all, disabled = {}, nil, false
+	-- Libs keep the logger they got at load time: re-apply the levels in place instead of replacing them.
+	for name, logger in pairs(loggers) do
+		vim.log.set_level(logger, resolve(name))
+	end
 
 	vim.api.nvim_create_autocmd("VimLeavePre", {
 		group = vim.api.nvim_create_augroup("BeastLog", { clear = true }),
