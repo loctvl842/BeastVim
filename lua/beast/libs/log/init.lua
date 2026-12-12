@@ -1,0 +1,126 @@
+-- Log: one shared, rotated log file for every BeastVim lib, on top of nvim 0.13 `vim.log`.
+--
+--   local log = Log.get("finder")     -- once, at the top of the lib (main thread)
+--   log.warn("source failed", { src = src, code = code })
+--
+-- Every lib gets its own `vim.log` logger (own level, own formatter) but they all use the name
+-- "beast", so they append to the same `beast.log`. Message and context conventions:
+-- DEVELOPMENT.md, "Logging message convention".
+
+local config = require("beast.libs.log.config")
+local format = require("beast.libs.log.format")
+
+---@class Beast.Log
+local M = {}
+
+---@type Beast.Lib.Meta
+M.meta = { name = "log", description = "Shared, rotated log file for all of BeastVim, on top of vim.log" }
+
+local levels = vim.log.levels
+
+local function noop() end
+
+---What `get` returns when the log file cannot be written: same surface as `vim.Log`, writes nothing.
+---@type vim.Log
+local NOOP = { level = levels.OFF, trace = noop, debug = noop, info = noop, warn = noop, error = noop } ---@diagnostic disable-line: missing-fields
+
+local loggers = {} ---@type table<string, vim.Log>
+local runtime = {} ---@type table<string, integer> per-lib override set at runtime
+local runtime_all ---@type integer? set at runtime for every lib
+local disabled = false
+
+---@param name string
+---@return integer
+local function resolve(name)
+	return runtime[name] or runtime_all or config.level_for(name)
+end
+
+---Can beast.log be appended to?
+---@return boolean
+local function writable()
+	vim.fn.mkdir(config.dir, "p")
+	local fd = vim.uv.fs_open(config.path, "a", 420)
+	if not fd then
+		return false
+	end
+	vim.uv.fs_close(fd)
+	return true
+end
+
+---@param opts? Beast.Log.Config
+function M.setup(opts)
+	config.setup(opts)
+	format.reset()
+	loggers, runtime, runtime_all, disabled = {}, {}, nil, false
+
+	vim.api.nvim_create_autocmd("VimLeavePre", {
+		group = vim.api.nvim_create_augroup("BeastLog", { clear = true }),
+		desc = "Write pending suppressed-entry summaries",
+		callback = format.flush,
+	})
+
+	if not writable() then
+		disabled = true
+		vim.schedule(function()
+			-- Toast is set up after Log, hence the schedule.
+			if _G.Toast then
+				Toast("Logging disabled: cannot write " .. config.path, vim.log.levels.WARN)
+			end
+		end)
+		return
+	end
+
+	local invalid = config.env().invalid
+	if #invalid > 0 then
+		M.get(M.meta.name).warn("ignored BEAST_LOG entries", { entries = table.concat(invalid, ",") })
+	end
+end
+
+---The logger of a lib. Call it once at the top of the lib, on the main thread: the first call for
+---a name creates the logger, which `vim.log` does not allow inside a fast event.
+---@param name string lib name, shown in every entry
+---@return vim.Log
+function M.get(name)
+	if disabled then
+		return NOOP
+	end
+	local logger = loggers[name]
+	if not logger then
+		logger = vim.log.new({ name = "beast", level = resolve(name), format_func = format.new(name) })
+		loggers[name] = logger
+	end
+	return logger
+end
+
+---Change a lib's level for this session. `"*"` changes every lib, including ones not created yet.
+---@param name string lib name, or "*"
+---@param level string|integer trace, debug, info, warn, error, off, or a `vim.log.levels` value
+---@return boolean ok false when `level` is not a level
+function M.set_level(name, level)
+	local value = config.to_level(level)
+	if not value then
+		return false
+	end
+	if name == "*" then
+		runtime, runtime_all = {}, value
+		for _, logger in pairs(loggers) do
+			vim.log.set_level(logger, value)
+		end
+	else
+		runtime[name] = value
+		if loggers[name] then
+			vim.log.set_level(loggers[name], value)
+		end
+	end
+	return true
+end
+
+---Would a call at `level` be written? Use it to skip building expensive context.
+---@param logger vim.Log
+---@param level integer a `vim.log.levels` value
+---@return boolean
+function M.enabled(logger, level)
+	return vim.log.get_level(logger) <= level
+end
+
+return M
