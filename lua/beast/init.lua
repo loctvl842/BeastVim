@@ -26,6 +26,7 @@ M.reload_highlights = hl.reload_highlights
 ---@field visibility? Beast.Visibility.Config
 ---@field review? Beast.Review.Config
 ---@field git? Beast.Git.Config
+---@field log? Beast.Log.Config
 local defaults = {}
 
 ---@param opts? Beast.Config
@@ -72,6 +73,10 @@ function M.setup(opts)
 			M.reload_highlights()
 		end,
 	})
+
+	-- Log: global and first, so every other lib can log from its own setup
+	_G.Log = require("beast.libs.log") ---@type Beast.Log
+	Log.setup(cfg.log or {})
 
 	-- Notification
 	require("beast.libs.notify").setup(cfg.notify or {})
