@@ -51,12 +51,47 @@ t.describe("log format", function()
 		t.matches(" I x +lua/x/mod%.lua:1  inside config$", L.entries(path)[1])
 	end)
 
+	t.it("shows ? for a call through pcall, and the chunk name for code without a file", function()
+		local path = L.start()
+		n.exec_lua(function()
+			local log = Log.get("finder")
+			pcall(log.warn, "via pcall")
+			load("local log = ...; log.warn('from chunk')", "=my-chunk")(log)
+			-- an unnamed chunk: its source is the code itself, which must not leak into the entry
+			load("local log = ...; log.warn('from string')\nlocal x = 1")(log)
+		end)
+		local entries = L.entries(path)
+		t.eq(3, #entries)
+		t.matches(" W finder +%?:0  via pcall$", entries[1])
+		t.matches(" W finder +my%-chunk:1  from chunk$", entries[2])
+		t.matches(" W finder +%[string \"local log = %.%.%.; log%.warn%('from string'%)%.%.%.\"%]:1  from string$", entries[3])
+	end)
+
+	t.it("reports the caller of a function that tail-calls the logger", function()
+		local path = L.start()
+		n.exec_lua(function()
+			local log = Log.get("finder")
+			local function tail()
+				return log.warn("tail") -- a tail call: this frame is gone, so the site is the caller
+			end
+			local function caller()
+				tail()
+				return nil
+			end
+			caller()
+		end)
+		-- the caller's line, not the line with `return log.warn`: documented in DEVELOPMENT.md
+		local entry = L.entries(path)[1]
+		t.matches("  tail$", entry)
+		t.ok(entry:match("%S+:(%d+)  tail$") ~= nil, "a line number", entry)
+	end)
+
 	t.it("renders context with sorted keys and quotes values that need it", function()
 		local path = L.start()
 		n.exec_lua(function()
-			Log.get("finder").info("ctx", { b = "has space", a = 1, c = 'say "hi"', d = { 1, 2 }, e = "plain/path.lua" })
+			Log.get("finder").info("ctx", { b = "has space", a = 1, c = 'say "hi"', d = { 1, 2 }, e = "plain/path.lua", f = "back\\slash" })
 		end)
-		t.matches('  ctx  a=1 b="has space" c="say \\"hi\\"" d={ 1, 2 } e=plain/path%.lua$', L.entries(path)[1])
+		t.matches('  ctx  a=1 b="has space" c="say \\"hi\\"" d={ 1, 2 } e=plain/path%.lua f="back\\\\slash"$', L.entries(path)[1])
 	end)
 
 	t.it("inspects a non-string message and extra arguments", function()
@@ -125,6 +160,27 @@ t.describe("log entry size", function()
 		t.matches("  small$", entries[2])
 	end)
 
+	t.it("can be written from a fast event, short and long", function()
+		local path = L.start()
+		n.exec_lua(function()
+			local log = Log.get("finder")
+			local timer = assert(vim.uv.new_timer())
+			timer:start(1, 0, function()
+				assert(vim.in_fast_event())
+				log.warn("short from timer")
+				log.error("long from timer", { err = string.rep("y", 6000) })
+				timer:close()
+			end)
+			vim.wait(500, function()
+				return timer:is_closing()
+			end)
+		end)
+		local entries = L.entries(path)
+		t.eq(2, #entries)
+		t.matches("  short from timer$", entries[1])
+		t.eq(6000, #entries[2]:match("err=(y+)$"))
+	end)
+
 	t.it("keeps every entry intact when four nvims append at once", function()
 		local state = vim.fn.tempname()
 		local path = L.start({ dir = state })
@@ -134,9 +190,9 @@ t.describe("log entry size", function()
 			vim.opt.runtimepath:prepend(vim.fn.getcwd())
 			local id = os.getenv("ID")
 			Log = require("beast.libs.log")
-			Log.setup({ spam = { burst = 0 } })
+			Log.setup({ spam = { burst = 0 }, max_entry = 2 * 1024 * 1024 })
 			local log = Log.get("multi")
-			for _, spec in ipairs({ { 3900, 300 }, { 20000, 50 }, { 200000, 20 } }) do
+			for _, spec in ipairs({ { 3900, 300 }, { 4200, 100 }, { 20000, 50 }, { 200000, 20 }, { 1000000, 5 } }) do
 				for _ = 1, spec[2] do
 					log.error("e", { err = string.rep(id, spec[1]) })
 				end
@@ -163,8 +219,10 @@ t.describe("log entry size", function()
 		end
 		for _, id in ipairs({ "a", "b", "c", "d" }) do
 			t.eq(300, seen[id .. 3900])
+			t.eq(100, seen[id .. 4200]) -- just over the 4096-byte stdio buffer
 			t.eq(50, seen[id .. 20000])
 			t.eq(20, seen[id .. 200000])
+			t.eq(5, seen[id .. 1000000])
 		end
 	end)
 end)

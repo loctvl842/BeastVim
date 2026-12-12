@@ -44,7 +44,7 @@ end
 local function value(v)
 	local t = type(v)
 	if t == "string" then
-		return v:match(BARE) and v or ('"' .. continued((v:gsub('"', '\\"'))) .. '"')
+		return v:match(BARE) and v or ('"' .. continued((v:gsub("\\", "\\\\"):gsub('"', '\\"'))) .. '"')
 	elseif t == "table" then
 		return inline(v)
 	end
@@ -77,16 +77,26 @@ local function timestamp()
 	return string.format("%s.%03dZ", stamp_prefix, math.floor(usec / 1000))
 end
 
----Path relative to the config directory, else the file name.
----@param source string
+---Where the call came from: the path relative to the config directory, else the file name. A C
+---frame (`pcall(log.warn, ...)`) or a chunk without a file shows as `?` or its chunk name.
+---@param info debuginfo?
 ---@return string
-local function display(source)
+local function display(info)
+	if not info or info.what == "C" then
+		return "?"
+	end
+	local source = info.source
+	local kind = source:sub(1, 1)
+	if kind == "=" then
+		return source:sub(2)
+	elseif kind ~= "@" then
+		return info.short_src -- load("...") chunk: `source` is the code itself
+	end
 	local hit = shown[source]
 	if hit then
 		return hit
 	end
-	local path = source:match("^@(.*)") or source
-	local root = config.root
+	local path, root = source:sub(2), config.root
 	hit = path:sub(1, #root) == root and path:sub(#root + 1) or (path:match("[^/]+$") or path)
 	shown[source] = hit
 	return hit
@@ -165,9 +175,10 @@ function M.new(name)
 		if level < min_level then
 			return nil
 		end
-		-- 1 = this function, 2 = the vim.log writer, 3 = the lib's call
+		-- 1 = this function, 2 = the vim.log writer, 3 = the lib's call. A tail call
+		-- (`return log.warn(...)`) removes the lib's frame: the site shown is then its caller.
 		local info = debug.getinfo(3, "Sl")
-		local src, line = display(info and info.source or "?"), info and info.currentline or 0
+		local src, line = display(info), info and info.what ~= "C" and info.currentline or 0
 		local key = name .. ":" .. src .. ":" .. line
 		local admitted, dropped = admit(key, name, level, src, line)
 		if not admitted then
