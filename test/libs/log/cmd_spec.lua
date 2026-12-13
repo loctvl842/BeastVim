@@ -73,6 +73,12 @@ t.describe("BeastLog", function()
 		t.eq(#r.lines, r.cursor)
 	end)
 
+	t.it("names the buffer after the filter and numbers a second one with the same filter", function()
+		start()
+		t.eq("beastlog://finder", run("BeastLog finder").name)
+		t.matches("^beastlog://finder#%d+$", run("BeastLog finder").name)
+	end)
+
 	t.it("filters by level, as a letter or a name, and includes the more severe levels", function()
 		start()
 		for _, cmd in ipairs({ "BeastLog level=W", "BeastLog level=warn" }) do
