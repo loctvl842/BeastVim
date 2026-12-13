@@ -23,6 +23,8 @@ Libs log through the `Log` global (`local log = Log.get(M.meta.name)`). Design: 
 - A fixed phrase, lowercase, no trailing period, at most about 60 characters: `"source failed"`, `"picker opened"`, `"index stale, rebuilding"`.
 - Say what happened, not why or with what. Variable data never goes into the message (no `string.format`, no `..` concatenation); it goes into the context table.
 - One event, one entry, one line. No newlines in the message.
+- Get the logger once, at the top of the module, on the main thread: `Log.get` cannot create a logger inside a fast event (uv callback).
+- Call the logger as a plain statement. `return log.warn(...)` is a tail call that removes your frame, so the entry shows your caller's line (and its spam key); `pcall(log.warn, ...)` shows `?`.
 
 **2. Context: one flat table of `key = value`**
 - Keys are `snake_case`, values are scalars or short strings. Reuse these names so logs can be grepped across libs:
