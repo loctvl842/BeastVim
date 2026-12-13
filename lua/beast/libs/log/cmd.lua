@@ -47,7 +47,7 @@ local function parse_filter(args)
 				return nil, "unknown level: " .. value
 			end
 		elseif key == "pid" then
-			filter.pid = tonumber(value)
+			filter.pid = value:match("^%d+$") and tonumber(value)
 			if not filter.pid then
 				return nil, "bad pid: " .. value
 			end
