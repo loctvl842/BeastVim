@@ -21,7 +21,7 @@ function M.start(opts)
 		_G.Log = require("beast.libs.log")
 		Log.setup(setup)
 		return require("beast.libs.log.config").path
-	end, opts.setup or {})
+	end, vim.tbl_extend("keep", opts.setup or {}, { rotate = false })) -- rotation only when a spec asks for it
 end
 
 ---@param path string
@@ -39,16 +39,17 @@ function M.lines(path)
 	return lines
 end
 
----Entries of a log file: the "[START]" markers vim.log writes are dropped and tab-continuation
----lines are joined to the entry they belong to.
+---Entries of a log file: the "[START]" markers vim.log writes and the session `start` line that
+---`Log.setup` writes are dropped, and tab-continuation lines are joined to the entry they belong to.
 ---@param path string
+---@param keep_start? boolean keep the `start` lines
 ---@return string[]
-function M.entries(path)
+function M.entries(path, keep_start)
 	local out = {}
 	for _, line in ipairs(M.lines(path)) do
 		if line:sub(1, 1) == "\t" and #out > 0 then
 			out[#out] = out[#out] .. "\n" .. line
-		elseif not line:match("^%[START%]") then
+		elseif not line:match("^%[START%]") and (keep_start or not line:match(" I log +%S+:%d+  start  cwd=")) then
 			out[#out + 1] = line
 		end
 	end
