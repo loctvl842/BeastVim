@@ -122,6 +122,21 @@ function M.setup(opts)
 		callback = format.flush,
 	})
 
+	-- beast.log and its plain archives are "beastlog" however they are opened (:BeastLog, :e, finder);
+	-- the first such buffer registers the highlighter.
+	vim.filetype.add({
+		filename = { [config.path] = "beastlog" },
+		pattern = { [vim.pesc(config.dir) .. "/beast%.log%-%d+"] = "beastlog" }, -- vim.filetype anchors it: no "$"
+	})
+	vim.api.nvim_create_autocmd("FileType", {
+		group = group,
+		pattern = "beastlog",
+		once = true,
+		callback = function()
+			require("beast.libs.log.highlight").attach()
+		end,
+	})
+
 	vim.api.nvim_create_user_command("BeastLog", function(o)
 		require("beast.libs.log.cmd").run(o.fargs)
 	end, {
