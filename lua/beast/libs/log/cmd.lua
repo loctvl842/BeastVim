@@ -98,7 +98,11 @@ local function scratch(label, lines)
 	vim.cmd.new({ mods = { split = "botright" } })
 	local buf = vim.api.nvim_get_current_buf()
 	vim.bo[buf].buftype, vim.bo[buf].bufhidden, vim.bo[buf].swapfile = "nofile", "wipe", false
-	vim.api.nvim_buf_set_name(buf, ("beastlog://%s#%d"):format(label, buf))
+	-- The name shows in the winbar: keep it plain, and add the buffer number only when it is taken.
+	local name = "beastlog://" .. label
+	if not pcall(vim.api.nvim_buf_set_name, buf, name) then
+		vim.api.nvim_buf_set_name(buf, ("%s#%d"):format(name, buf))
+	end
 	vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
 	vim.bo[buf].modifiable = false
 	vim.bo[buf].filetype = "beastlog"
