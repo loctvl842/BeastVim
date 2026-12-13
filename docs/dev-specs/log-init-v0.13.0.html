@@ -108,7 +108,7 @@ exception in a callback: logged ERROR, lock released, run ends</pre>
     <details data-spec="design-header" class="card"><summary><b>6 - Start line</b></summary>
       <p><code>start  nvim=0.13.0 sha=&lt;short&gt; cwd=...</code>; sha read from <code>.git/HEAD</code> and ref or <code>packed-refs</code>, else <code>unknown</code>.</p></details>
     <details data-spec="design-beastlog" class="card"><summary><b>7 - :BeastLog</b></summary>
-      <p>Stub registered in setup; <code>cmd.lua</code> loads on first call. Bare: split the real file, cursor at end. Filters (<code>finder</code>, <code>level=W</code>, <code>pid=N</code>): scratch read-only buffer with continuation lines kept. <code>archives</code>: <code>vim.ui.select</code>; a plain archive opens like the live file, a <code>.gz</code> is decompressed with <code>gzip -dc</code> (async) into a read-only scratch buffer. <code>set &lt;lib&gt; &lt;level&gt;</code>: <code>Log.set_level</code>.</p></details>
+      <p>Stub registered in setup; <code>cmd.lua</code> loads on first call. Bare: open the real file in a vertical split at the right edge (like <code>:help</code> with <code>wincmd L</code>), cursor at end; <code>q</code> closes it. Filters (<code>finder</code>, <code>level=W</code>, <code>pid=N</code>): scratch read-only buffer with continuation lines kept. <code>archives</code>: <code>vim.ui.select</code>; a plain archive opens like the live file, a <code>.gz</code> is decompressed with <code>gzip -dc</code> (async) into a read-only scratch buffer. <code>set &lt;lib&gt; &lt;level&gt;</code>: <code>Log.set_level</code>.</p></details>
   </section>
 
   <section data-spec="pseudo-code">
