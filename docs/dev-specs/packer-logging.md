@@ -209,3 +209,18 @@ Goal: prove no startup regression and leave the conventions in the docs.
 - [ ] With an unwritable log folder or `BEAST_LOG=*=off`, plugins load and toasts show as before.
 - [ ] `make test` passes (no new tests); startup bench shows no regression versus `main`.
 - [ ] No call site tail-calls the logger, logs a URL, or logs from a trigger/hot path.
+
+## Completed
+
+2026-12-13. Phases 1-5 implemented; review requested at the end instead of per task.
+
+- `3c9ff03` docs(packer): pm and dev spec for packer logging
+- `c3515b8` feat(packer): log setup summary through Log
+- `9b62ab7` feat(packer): log install failures, skipped plugins and unreadable failure records
+- `4fa795f` feat(packer): log caught errors, dependency problems and import failures
+- `19cd06b` feat(packer): log lazy loads at debug, PackChanged and Packer window actions
+- `110db34` docs(packer): logging keys and codemap note (`kind` key dropped: unused; codemap updated by a targeted edit, not a full regeneration)
+
+Verified: stylua clean; headless smoke runs with a private state dir showed `setup done`, `install failed` (whole traceback), `failure record unreadable`, `lib unknown`, `dependency unknown`, `plugin config failed`, `spec invalid`, `spec import failed`, and the debug `plugin loaded` / `lib loaded` lines. Startup bench (20 warm runs): 45.48 ms before, 43.71 ms with logging, 44.01 ms with `BEAST_LOG=*=off` (wall-clock 62.7 / 58.8 / 60.6 ms): no regression. The Phase 1 diff passed the code-reviewer agent.
+
+Not verified: `make test` (not run), `PackChanged` lines and the Packer window actions (update, delete, retry), real build failures, circular dependency and command-rerun paths (written, not exercised). Known: Log's spam control (5 per second per call site) collapses bursts of debug `lib loaded` lines at startup into one `suppressed` line.
