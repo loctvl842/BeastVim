@@ -120,6 +120,18 @@ t.describe("log format", function()
 		t.eq('\t\t[C]: in ?"', lines[first + 2])
 	end)
 
+	t.it("writes nothing but entries: no [START] marker per lib, so no local-time line in a UTC log", function()
+		local path = L.start({ setup = { level = "debug" } })
+		n.exec_lua(function()
+			Log.get("finder").info("one")
+			Log.get("git").info("two")
+			Log.get("lsp").info("three")
+		end)
+		for _, line in ipairs(L.lines(path)) do
+			t.matches("^%d%d%d%d%-%d%d%-%d%dT%d%d:%d%d:%d%d%.%d%d%dZ pid=%d+ ", line)
+		end
+	end)
+
 	t.it("writes lines of every lib to one beast.log", function()
 		local path = L.start({ setup = { level = "debug" } })
 		n.exec_lua(function()
