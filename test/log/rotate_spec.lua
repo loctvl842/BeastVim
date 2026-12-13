@@ -1,4 +1,4 @@
-local L = require("test.libs.log.helpers.log")
+local L = require("test.log.helpers.log")
 local h = require("test.helper")
 local t = require("test.testutil")
 local n = h.n
@@ -43,7 +43,7 @@ end
 local function rotate()
 	return n.exec_lua(function()
 		local finished, result
-		require("beast.libs.log.rotate").run(Log.get("log"), function(rotated)
+		require("beast.log.rotate").run(Log.get("log"), function(rotated)
 			finished, result = true, rotated
 		end)
 		vim.wait(15000, function()
@@ -169,7 +169,7 @@ t.describe("log rotation", function()
 		write(path, string.rep("x", 2000))
 		local calls = n.exec_lua(function()
 			local calls, finished = 0, false
-			require("beast.libs.log.rotate").run(Log.get("log"), function()
+			require("beast.log.rotate").run(Log.get("log"), function()
 				calls = calls + 1
 				error("done blew up")
 			end)
@@ -230,7 +230,7 @@ t.describe("log rotation", function()
 				last = now
 			end)
 			local finished
-			require("beast.libs.log.rotate").run(Log.get("log"), function()
+			require("beast.log.rotate").run(Log.get("log"), function()
 				finished = true
 			end)
 			vim.wait(15000, function()
@@ -247,7 +247,7 @@ t.describe("log rotation", function()
 		write(path, string.rep("x", 2000))
 		n.exec_lua(function()
 			Log.setup({ rotate_size = 1000 }) -- rotate is on again: runs once the loop is idle
-			local live = require("beast.libs.log.config").path
+			local live = require("beast.log.config").path
 			vim.wait(15000, function()
 				local f = io.open(live, "r")
 				local text = f and f:read("*a") or ""

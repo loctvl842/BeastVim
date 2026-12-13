@@ -10,7 +10,7 @@
 -- Filters combine. An entry is its first line plus the tab-indented lines after it (tracebacks);
 -- a filter keeps or drops them together.
 
-local config = require("beast.libs.log.config")
+local config = require("beast.log.config")
 
 local M = {}
 
@@ -155,7 +155,7 @@ end
 
 local function archives()
 	local items = {}
-	for _, a in ipairs(require("beast.libs.log.rotate").archives()) do
+	for _, a in ipairs(require("beast.log.rotate").archives()) do
 		local stat = vim.uv.fs_stat(a.path)
 		if stat then
 			table.insert(items, { path = a.path, name = vim.fs.basename(a.path), size = stat.size, mtime = stat.mtime.sec, n = a.n })
@@ -186,7 +186,7 @@ local function set(name, value)
 	if not level then
 		return notice("unknown level: " .. value, vim.log.levels.WARN)
 	end
-	require("beast.libs.log").set_level(name, level)
+	require("beast.log").set_level(name, level)
 	notice(("%s level = %s"):format(name, LEVEL_NAMES[level + 1]))
 end
 
@@ -210,7 +210,7 @@ function M.complete(line)
 	local words = vim.split(line, "%s+", { trimempty = true }) -- words[1] is the command
 	local partial = line:match("%s$") and "" or words[#words]
 	local done = #words - 1 - (partial == "" and 0 or 1) -- arguments already finished
-	local libs = require("beast.libs.log").names()
+	local libs = require("beast.log").names()
 	local candidates
 	if words[2] == "set" and done >= 1 then
 		candidates = done == 1 and vim.list_extend({ "*" }, libs) or (done == 2 and LEVEL_NAMES or {})

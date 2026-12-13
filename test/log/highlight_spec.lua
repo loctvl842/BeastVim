@@ -1,4 +1,4 @@
-local L = require("test.libs.log.helpers.log")
+local L = require("test.log.helpers.log")
 local Screen = require("test.functional.ui.screen")
 local h = require("test.helper")
 local t = require("test.testutil")
@@ -11,7 +11,7 @@ local ENTRY = "2026-12-13T02:09:00.501Z pid=2118 W finder  picker.lua:88  source
 local function spans(text)
 	return n.exec_lua(function(line)
 		local out = {}
-		for _, s in ipairs(require("beast.libs.log.highlight").spans(line)) do
+		for _, s in ipairs(require("beast.log.highlight").spans(line)) do
 			out[#out + 1] = s[3]:gsub("^BeastLog", "") .. "=" .. (s[2] and line:sub(s[1], s[2] - 1) or "<line>")
 		end
 		return out

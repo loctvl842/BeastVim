@@ -1,4 +1,4 @@
-local L = require("test.libs.log.helpers.log")
+local L = require("test.log.helpers.log")
 local h = require("test.helper")
 local t = require("test.testutil")
 local n = h.n

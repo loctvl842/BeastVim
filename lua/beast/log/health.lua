@@ -2,10 +2,10 @@ local M = {}
 
 function M.check()
 	local health = vim.health
-	local Log = require("beast.libs.log")
-	local config = require("beast.libs.log.config")
+	local Log = require("beast.log")
+	local config = require("beast.log.config")
 
-	health.start("beast.libs.log")
+	health.start("beast.log")
 
 	if Log.is_disabled() then
 		health.error("Cannot write " .. config.path, "Check that the directory exists and is writable")
@@ -33,7 +33,7 @@ function M.check()
 	end
 
 	local bytes, count = 0, 0
-	for _, a in ipairs(require("beast.libs.log.rotate").archives()) do
+	for _, a in ipairs(require("beast.log.rotate").archives()) do
 		local archive = vim.uv.fs_stat(a.path)
 		count, bytes = count + 1, bytes + (archive and archive.size or 0)
 	end
