@@ -91,6 +91,20 @@ local function writable()
 	return true
 end
 
+---Names of the libs that have a logger, sorted.
+---@return string[]
+function M.names()
+	local names = vim.tbl_keys(loggers)
+	table.sort(names)
+	return names
+end
+
+---Is logging switched off because beast.log cannot be written?
+---@return boolean
+function M.is_disabled()
+	return disabled
+end
+
 ---@param opts? Beast.Log.Config
 function M.setup(opts)
 	config.setup(opts)
@@ -106,6 +120,16 @@ function M.setup(opts)
 		group = group,
 		desc = "Write pending suppressed-entry summaries",
 		callback = format.flush,
+	})
+
+	vim.api.nvim_create_user_command("BeastLog", function(o)
+		require("beast.libs.log.cmd").run(o.fargs)
+	end, {
+		nargs = "*",
+		desc = "Open beast.log: filter by lib, level=, pid=; archives; set <lib> <level>",
+		complete = function(_, line)
+			return require("beast.libs.log.cmd").complete(line)
+		end,
 	})
 
 	if not writable() then
