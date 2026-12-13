@@ -40,6 +40,7 @@ M.highlight_modules = {
 	"beast.libs.treesitter.highlights",
 	"beast.libs.treesitter.context.highlights",
 	"beast.libs.lsp.highlights",
+	"beast.libs.log.highlights",
 	"beast.libs.review.highlights",
 	"beast.libs.searchcount.highlights",
 	"beast.libs.messages.highlights",
