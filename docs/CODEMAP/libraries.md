@@ -361,6 +361,8 @@ log/
 ├── format.lua  ← format_func per lib: UTC ms, pid, level, lib, file:line, k=v; entries over 4000 B written whole via one uv.fs_write (O_APPEND); spam control per call site
 ├── rotate.lua  ← deferred run: lock dir, prune (keep_days/keep_max), copy-then-truncate beast.log -> beast.log-1, async gzip, archives()
 ├── cmd.lua     ← :BeastLog (filters lib/level=/pid=, archives, set), completion; lazy
+├── highlight.lua  ← spans(line) + decoration provider for filetype "beastlog" (registered on the first such buffer)
+├── highlights.lua ← BeastLog* groups (links: Comment, Identifier, Diagnostic*); in hl_reload.highlight_modules
 └── health.lua  ← :checkhealth
 ```
 
