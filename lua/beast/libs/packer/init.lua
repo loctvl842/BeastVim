@@ -33,6 +33,8 @@ local M = {}
 ---@type Beast.Lib.Meta
 M.meta = { name = "packer", description = "Plugin manager with lazy-loading triggers" }
 
+local log = Log.get(M.meta.name)
+
 -- ================================
 -- Utils
 -- ================================
@@ -210,6 +212,7 @@ end
 --- Setup packer with plugin specs
 ---@param opts? Beast.Packer.Config
 function M.setup(opts)
+	local t_setup = Util.hrtime()
 	config.setup(opts)
 	-- NOTE: state.installed_plugins is primed lazily on first :Pack UI open
 	-- (see ui.M.open). vim.pack.get() shells out to git ~3× per plugin
@@ -371,9 +374,11 @@ function M.setup(opts)
 	-- window ends or the user retries from the Packer UI.
 	failures.prune(vim_pack_specs)
 	local attempted = {} ---@type { name: string, src: string }[]
+	local skipped = {} ---@type string[] Names left out because their last install failed recently
 	for _, vspec in ipairs(vim_pack_specs) do
 		if failures.is_blocked(vspec.name, config.install_retry_hours) then
 			state.failed_plugins[vspec.name] = true
+			table.insert(skipped, vspec.name)
 		else
 			table.insert(attempted, vspec)
 		end
@@ -475,6 +480,16 @@ function M.setup(opts)
 
 	-- Install module auto-loader
 	M.install_module_loader()
+
+	log.info("setup done", {
+		plugins = state.total(),
+		eager = vim.tbl_count(eager_specs),
+		lazy = vim.tbl_count(lazy_specs),
+		libs = state.lib_total(),
+		skipped = #skipped,
+		failed = vim.tbl_count(state.failed_plugins),
+		ms = (Util.hrtime() - t_setup) / 1e6,
+	})
 end
 
 -- ================================
