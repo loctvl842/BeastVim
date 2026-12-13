@@ -205,12 +205,10 @@ Step 2: Neovim keeps working normally. One toast says logging is disabled for th
 - Hot paths (statusline, scrolling, key-to-paint) never log, at any level. Benchmarks and specs run with logging off.
 - Rotation is checked at startup only. A nvim session that stays open for days can push beast.log past 5 MB until the next start.
 - Retention is configurable: keep_days (default 7, by file modified time) and keep_max (default 7 archives). The 5 MB size is rotate_size. Settings are read once at startup.
-- Each lib's logger writes its own "logging initiated" line when it first writes, so a session contains one such line per active lib. This is expected.
 - Lines are appended whole; lines from different nvims never merge into each other, whatever their size.
 - Long entries (an error with a traceback, even 100 KB) are written in full. Only beyond max_entry (256 KB) is an entry cut, ending with `...[truncated]`.
 - If one place in the code keeps logging the same thing, only the first few entries per second (5) are kept; the rest are dropped and counted in one `suppressed ... dropped=N` line. Repeats from one spamming source are allowed to be lost; the first occurrences are never lost.
-- All times are UTC, regardless of the machine's time zone.
-- The "logging initiated" line written by neovim itself uses local time; this is the only exception.
+- All times are UTC, regardless of the machine's time zone. beast.log contains nothing but entries: no markers or other lines.
 - Timestamps are in every line, so archives need no dates in their names. Order is by number: 1 is newest.
 
 ---
