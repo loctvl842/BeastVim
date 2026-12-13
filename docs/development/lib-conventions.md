@@ -192,6 +192,21 @@ Not every lib needs every file — only what the responsibility justifies.
 - Decisions (why X not Y) go in an ADR under `docs/ADRs/`.
 - Feature plans live in `docs/dev-specs/`.
 
+## 10. Logging
+
+Libs log through the `Log` global, never with their own file writes, and use `Toast` only for
+messages meant for the user. The message and context rules (short constant message, flat
+`snake_case` context, errors passed whole, levels, no secrets, no hot paths) live in
+[`DEVELOPMENT.md`](../../DEVELOPMENT.md#logging-message-convention); this section is the lib side.
+
+- `local log = Log.get(M.meta.name)` once at the top of the module, on the main thread. The lib
+  name in the log is the lib's `meta.name`, so `:BeastLog <name>` and `BEAST_LOG=<name>=debug` work.
+- Log lifecycle (INFO) and every caught-and-swallowed failure (ERROR, with the whole error). Do not
+  log from `statusline`/`scroll`/decoration-provider/`on_key` paths.
+- Do not add per-lib log levels, files or notify fallbacks to a lib's own config: levels belong to
+  `Log` (`levels = { <name> = "debug" }` in the `log` settings, `BEAST_LOG`, `:BeastLog set`).
+- Instrumenting an existing lib is its own change: one lib per spec/PR.
+
 ## Quick PR checklist
 
 - [ ] `M.meta = { name, description }` present at top of `init.lua`; `name`
@@ -204,5 +219,6 @@ Not every lib needs every file — only what the responsibility justifies.
 - [ ] `init.lua:M.setup` is the only entry point
 - [ ] Caches invalidated via User autocmd, not timer polling
 - [ ] Bench script exists and PASSes
+- [ ] Failures that are caught and swallowed are logged with `Log` (whole error), not toasted
 - [ ] Lib appears in `docs/CODEMAP/libraries.md`
 - [ ] `stylua --check lua/` clean
