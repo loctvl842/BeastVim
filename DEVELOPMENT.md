@@ -17,7 +17,7 @@ A reference for benchmarking, profiling, and validating changes to BeastVim's li
 
 ## Logging message convention
 
-Libs log through the `Log` global (`local log = Log.get(M.meta.name)`). Design: [`docs/dev-specs/log-init-v0.13.0.md`](docs/dev-specs/log-init-v0.13.0.md). Every entry is `log.<level>(message, context)`; time, pid, lib, `file:line` are added for you.
+BeastVim code logs through the `Log` global (core: `lua/beast/log/`, set up first in `beast.setup`; a lib does `local log = Log.get(M.meta.name)`). Design: [`docs/dev-specs/log-init-v0.13.0.md`](docs/dev-specs/log-init-v0.13.0.md). Every entry is `log.<level>(message, context)`; time, pid, lib, `file:line` are added for you.
 
 **1. Message: short, constant, greppable**
 - A fixed phrase, lowercase, no trailing period, at most about 60 characters: `"source failed"`, `"picker opened"`, `"index stale, rebuilding"`.
