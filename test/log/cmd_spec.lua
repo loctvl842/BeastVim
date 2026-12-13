@@ -76,29 +76,38 @@ t.describe("BeastLog", function()
 		t.eq({ "row", 3 }, layout())
 	end)
 
-	t.it("closes with q, in the live file window and in a filtered one", function()
+	t.it("quits with q: the window closes and the buffer leaves the buffer list", function()
 		local path = start()
 		for _, cmd in ipairs({ "BeastLog", "BeastLog finder" }) do
 			local r = run(cmd)
 			t.eq(2, r.wins)
+			local buf = n.exec_lua(function()
+				return vim.api.nvim_get_current_buf()
+			end)
 			n.feed("q")
-			t.eq(
-				1,
-				n.exec_lua(function()
-					return #vim.api.nvim_tabpage_list_wins(0)
-				end)
-			)
+			local after = n.exec_lua(function(b)
+				return {
+					wins = #vim.api.nvim_tabpage_list_wins(0),
+					listed = vim.api.nvim_buf_is_valid(b) and vim.bo[b].buflisted,
+					loaded = vim.api.nvim_buf_is_loaded(b),
+				}
+			end, buf)
+			t.eq(1, after.wins)
+			t.eq(false, after.listed, cmd)
+			t.eq(false, after.loaded, cmd)
 		end
-		-- opened another way, and as the only window, q removes the buffer instead
-		n.exec_lua(function(p)
+		-- opened another way, and as the only window, q still deletes the buffer
+		local buf = n.exec_lua(function(p)
 			vim.cmd.edit(vim.fn.fnameescape(p))
+			return vim.api.nvim_get_current_buf()
 		end, path)
 		n.feed("q")
 		t.eq(
-			false,
-			n.exec_lua(function()
-				return vim.bo.filetype == "beastlog"
-			end)
+			true,
+			n.exec_lua(function(b)
+				-- gone, or at least unlisted and unloaded
+				return not vim.api.nvim_buf_is_valid(b) or (not vim.bo[b].buflisted and not vim.api.nvim_buf_is_loaded(b))
+			end, buf)
 		)
 	end)
 

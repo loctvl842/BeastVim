@@ -136,14 +136,16 @@ function M.setup(opts)
 		pattern = "beastlog",
 		callback = function(args)
 			require("beast.log.highlight").attach() -- idempotent
-			-- `q` closes the log window (the buffer when it is the last window), however it was opened.
+			-- `q` quits the log, however it was opened: the window closes (unless it is the last one)
+			-- and the buffer is deleted, so it does not linger in the buffer list.
 			vim.keymap.set("n", "q", function()
 				if #vim.api.nvim_tabpage_list_wins(0) > 1 then
 					vim.cmd.close()
-				else
-					vim.cmd.bdelete()
 				end
-			end, { buffer = args.buf, nowait = true, silent = true, desc = "Close the log" })
+				if vim.api.nvim_buf_is_valid(args.buf) then
+					vim.api.nvim_buf_delete(args.buf, {})
+				end
+			end, { buffer = args.buf, nowait = true, silent = true, desc = "Quit the log" })
 		end,
 	})
 
