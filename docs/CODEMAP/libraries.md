@@ -552,6 +552,14 @@ hook so a direct `require("beast.libs.X")` from a keymap body triggers
 `setup(lib)` before returning — closes the half-init hole when keys aren't
 the only entry point.
 
+### Logging
+
+Every packer module takes `Log.get("packer")` at its top (`Log` is core, set up before packer is required).
+INFO `setup done` (counts + ms) once per start; WARN/ERROR with the whole `err` at each caught failure,
+next to the existing toast/notify (messages are unchanged); DEBUG `plugin loaded` / `lib loaded`
+(`name trigger detail ms`) from `state.load` / `do_load`. Triggers, the module loader and `profile.lua` never log.
+Design: `docs/dev-specs/packer-logging.md`.
+
 ### Install failures (unreachable plugins)
 
 `setup()` prunes stale records, drops specs whose last install failed within
