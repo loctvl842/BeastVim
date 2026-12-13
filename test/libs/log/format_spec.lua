@@ -190,7 +190,7 @@ t.describe("log entry size", function()
 			vim.opt.runtimepath:prepend(vim.fn.getcwd())
 			local id = os.getenv("ID")
 			Log = require("beast.libs.log")
-			Log.setup({ spam = { burst = 0 }, max_entry = 2 * 1024 * 1024 })
+			Log.setup({ spam = { burst = 0 }, max_entry = 2 * 1024 * 1024, rotate = false })
 			local log = Log.get("multi")
 			for _, spec in ipairs({ { 3900, 300 }, { 4200, 100 }, { 20000, 50 }, { 200000, 20 }, { 1000000, 5 } }) do
 				for _ = 1, spec[2] do
