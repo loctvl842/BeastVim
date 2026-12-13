@@ -67,7 +67,7 @@ Packer gets `local log = Log.get("packer")` at the top of each module. Each catc
 | ERROR | `dependency circular` | `name chain` (`a>b>a`) | `state.check_circular_dependency` |
 | ERROR | `plugin load failed` | `name err` | `state.load` (packadd or config) |
 | WARN | `lib unknown` | `name` | `state.load_lib` |
-| WARN | `spec invalid` / `spec import failed` / `import circular` | `import err?` | `import.lua` |
+| ERROR / WARN | `spec invalid` / `spec import failed` / `import circular` | `import err?` (level mirrors the existing message) | `import.lua` |
 | ERROR | `command rerun failed` | `cmd err` | `triggers/cmd.lua` |
 | INFO | `plugin installed` / `plugin updated` / `plugin deleted` | `name` | `PackChanged` |
 | INFO | `install retried` | `name ok` | UI retry action (update and delete success come from `PackChanged`, not from the UI) |
