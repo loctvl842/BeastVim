@@ -90,19 +90,19 @@
       </ul></details>
     <details data-spec="design-levels" class="card"><summary><b>3 - Level resolution</b></summary>
       <p>First match wins: runtime override (<code>set_level</code>, <code>*</code> included), <code>BEAST_LOG</code> lib, <code>BEAST_LOG</code> <code>*</code>, <code>levels[lib]</code>, <code>level</code> (default info). <code>BEAST_LOG</code> always beats the settings, so <code>BEAST_LOG=*=off</code> silences every lib (benches), even ones with their own setting; within each source the lib beats <code>*</code>. Bad entries are ignored with one WARN.</p></details>
-    <details data-spec="design-rotation" class="card"><summary><b>4 - Rotation (async, off the main thread)</b></summary>
-<pre>setup: one sync fs_stat -> is rotation due?  (yes: schedule after VimEnter)
-async chain of vim.uv.fs_* callbacks (libuv threadpool); error = log + abort:
-  a lock         mkdir logs/beast.log.lock (atomic; fresh lock = stop)
-  b prune        scandir, delete archives older than keep_days
-  c shift        beast.log-N(.gz) -> -(N+1), highest first; drop beyond keep_max
-  d copy+trunc   re-stat; copyfile beast.log -> beast.log-1; ftruncate beast.log
+    <details data-spec="design-rotation" class="card"><summary><b>4 - Rotation (deferred, copy and gzip off the main thread)</b></summary>
+<pre>setup: only schedules Rotate.run(log, done) after VimEnter   (rotate = false skips it)
+run:   cheap metadata calls on the main thread; fs_copyfile (threadpool) and gzip (child process) async
+  a lock         mkdir logs/beast.log.lock (atomic; fresh lock = stop, leave it alone)
+  b prune        delete archives older than keep_days or numbered above keep_max
+  c rotate       if beast.log > rotate_size: shift beast.log-N(.gz) -> -(N+1), highest first;
+                 fs_copyfile beast.log -> beast.log-1 (async); ftruncate beast.log
                  (safe: every writer is O_APPEND)
-  e gzip         vim.system gzip -f beast.log-1 (failure: ERROR, plain file stays)
-  f unlock       write "rotated" + repeat the start line into the new beast.log
-every startup also: prune by age, retry gzip of plain beast.log-N</pre>
-      <p><b>If nvim quits mid-chain:</b> numbering gap or missing old file after b/c; duplicate content after copy; plain <code>beast.log-1</code> after truncate (next startup compresses it); stale lock expires in 60 s. Lines written between copy and truncate are lost (ms). Lines this process writes before the chain ends land in the archive.</p>
-      <p><b>Limits:</b> headless <code>nvim -l</code> scripts exit before <code>VimEnter</code>, so benches never rotate; a session shorter than the chain leaves the safe states above and the next startup resumes.</p></details>
+  d gzip         one gzip -f over every plain beast.log-N (also the retry of a failed gzip)
+  e unlock       if rotated: write "rotated" + repeat the start line into the new beast.log
+exception in a callback: logged ERROR, lock released, run ends</pre>
+      <p><b>If nvim quits mid-run:</b> numbering gap or missing old file after b/c; duplicate content after copy; plain <code>beast.log-1</code> after truncate (next run compresses it); stale lock expires in 60 s. Lines written between copy and truncate are lost (ms). Lines this process writes before the run ends land in the archive.</p>
+      <p><b>Limit:</b> the size check happens once per session, so a session open for days can pass <code>rotate_size</code> until the next start.</p></details>
     <details data-spec="design-disabled" class="card"><summary><b>5 - Unwritable log dir</b></summary>
       <p>Setup probes an append open. On failure every <code>get</code> returns one shared no-op logger and a single scheduled <code>Toast</code> is shown (Toast is set up after Log).</p></details>
     <details data-spec="design-header" class="card"><summary><b>6 - Start line</b></summary>
@@ -191,8 +191,8 @@ end
     <div class="card" data-spec="phase-2"><h3>Phase 2 - Rotation, retention, header</h3>
       <p>Goal: size and age bounded log, with zero main-thread blocking. Independent of the viewer. Depends on phase 1.</p>
       <ol>
-        <li data-spec="phase-2-step-1"><code>rotate.lua</code>: <code>M.due(config)</code> (one sync <code>fs_stat</code>) and <code>M.run(config, done?)</code> as an async <code>uv.fs_*</code> callback chain with a small step runner; not <code>beast.libs.async</code>. Risk <b>high</b> (concurrency, interruption mid-chain; lock, copy-truncate, ordered steps).</li>
-        <li data-spec="phase-2-step-2"><code>setup</code> probes and writes the start line synchronously; if rotation, pruning or compression is due, schedules <code>Rotate.run</code> after <code>VimEnter</code>, which re-writes the start line when done. Risk medium (startup: one <code>fs_stat</code> + one <code>fs_scandir</code>).</li>
+        <li data-spec="phase-2-step-1"><code>rotate.lua</code>: <code>M.run(log, done?)</code>: async <code>fs_copyfile</code> and <code>gzip</code>, guarded callbacks (a failure is logged, releases the lock, ends the run). Risk <b>high</b> (concurrency, interruption mid-run; lock, copy-truncate, ordered steps).</li>
+        <li data-spec="phase-2-step-2"><code>setup</code> probes and writes the start line synchronously, then (unless <code>rotate = false</code>) schedules <code>Rotate.run</code> after <code>VimEnter</code>; its callback writes <code>rotated</code> and the start line again. Risk low (new setting <code>rotate</code>, default true).</li>
         <li data-spec="phase-2-step-3"><code>rotate_spec.lua</code> (await <code>done</code> with <code>vim.wait</code>): threshold, shift, caps, age prune (<code>fs_utime</code>), no-compress, no gzip + retry, lock, interruption at each step then resume, new file starts with rotated + start lines, main thread never blocked (1 ms timer ticks at least every 5 ms during a 6 MB rotation). Risk medium (async timing).</li>
       </ol></div>
     <div class="card" data-spec="phase-3"><h3>Phase 3 - :BeastLog and health</h3>

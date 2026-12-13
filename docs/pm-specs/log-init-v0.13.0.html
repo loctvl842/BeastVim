@@ -62,6 +62,7 @@ log.debug("query", { text = "init" })   -- only written if finder is at debug
 <pre>Log setup options (all optional):
   level        = "info"                    default level for every lib
   levels       = { finder = "debug" }      per-lib override
+  rotate       = true                      rotate, prune and compress archives after startup
   rotate_size  = 5 * 1024 * 1024           rotate at startup when beast.log is bigger
   keep_days    = 7                         delete archives older than this
   keep_max     = 7                         never keep more archives than this
