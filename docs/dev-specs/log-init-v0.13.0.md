@@ -320,3 +320,7 @@ Asked after the spec was completed, so it is not in the PM spec. `beast.log` and
 ### Follow-up: Log is core, set up first (2026-12-13)
 
 `Log` is BeastVim itself, not a lib, so it moved from `lua/beast/libs/log/` to `lua/beast/log/` (specs to `test/log/`, requires `beast.log.*`), and lost its `M.meta` (a lib-only contract). `beast.setup` now publishes `_G.Log` and runs `Log.setup(cfg.log)` as its first statements, before `beast.libs.packer`, `beast.option` and the modules `Util.mod` loads, because the convention is `Log.get` at the top of a module and those modules (Key, Git, View, Treesitter, Mason, packer) would otherwise fail on a nil `Log` once instrumented. There is deliberately no guard and no source-order test: a module loaded before `Log` exists must fail loudly. The paths in the sections above were updated to the new location. `docs/dev-specs/packer-logging.md` (a separate spec) still mentions the old path.
+
+### Follow-up: vertical window and `q` (2026-12-13)
+
+`:BeastLog` (live file, filtered views and decompressed archives) opens a full-height vertical window at the right edge, like `:help` moved with `wincmd L`, instead of a bottom split. Every `beastlog` buffer, however it was opened, gets a buffer-local `q` (from the `FileType` autocmd in `Log.setup`) that closes the window, or deletes the buffer when it is the only window. Specs: `test/log/cmd_spec.lua` ("opens in a vertical split on the right", "closes with q").
