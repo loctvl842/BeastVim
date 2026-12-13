@@ -29,7 +29,7 @@ local h = require("test.helper")
 local n = h.n
 
 t.describe("mylib", function()
-	t.before_each(h.clear) -- fresh child Nvim, repo on runtimepath, Util/Theme/Git/View published
+	t.before_each(h.clear) -- fresh child Nvim, repo on runtimepath, Util/Theme/Git/View published, Log stubbed
 
 	t.it("does the thing", function()
 		t.eq(2, n.exec_lua(function()
@@ -44,6 +44,9 @@ end)
 - **Return plain data.** `nil` comes back as `nil`, but a table cannot hold a `nil` field; return a flag instead.
 - **Use the real globals.** `h.clear()` publishes the real `Util`, `Theme`, `Git`, `View`. Stub only what
   reaches outside the process (network, `gh`, `git push`), and do it in the child with a recorder.
+- **`Log` is a no-op stub.** `h.clear()` publishes a stub `Log` (every logger method does nothing), because
+  libs call `Log.get` at the top of their file and specs must not depend on the real log or write a file.
+  Only `test/log/` loads the real one (`test/log/helpers/log.lua`, with a private state dir).
 - **Wait with `vim.wait` in the child**, never `sleep` in the spec.
 - Test through the public surface so tests survive refactors of the internals.
 - UI libs: attach a `Screen` (`require("test.functional.ui.screen")`) and use `screen:expect`.
