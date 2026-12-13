@@ -2,11 +2,14 @@
 --
 -- Entry shape: `2026-12-10T08:12:03.412Z pid=8123 W finder  picker.lua:88  message  k=v`.
 --
--- Several nvim processes append to the same file, and `vim.log` takes no lock: it writes through
--- C stdio, so an entry stays whole only while it fits the 4096-byte stdio buffer. Short entries are
--- returned to `vim.log` as usual. Longer ones (errors with tracebacks) are never cut: they are
--- written here, whole, with one `write()` on an O_APPEND fd, and `nil` is returned so `vim.log`
--- writes nothing. Only `max_entry` is a hard limit.
+-- `vim.log` only decides whether an entry is wanted (its level filter) and calls this function.
+-- The entry is written here and `nil` is returned, so `vim.log` never opens or writes the file.
+-- That matters for two reasons. Several nvim processes append to the same file and `vim.log` takes
+-- no lock: it writes through C stdio, so an entry stays whole only while it fits the 4096-byte
+-- stdio buffer, while one `write()` on an O_APPEND fd is atomic at any size (measured up to 2 MB):
+-- errors with tracebacks are never cut, only `max_entry` is a hard limit. And `vim.log` writes a
+-- local-time "[START] ... logging initiated" line every time it opens a file, one per lib, which
+-- has no place in a UTC log.
 
 local config = require("beast.libs.log.config")
 
@@ -15,13 +18,12 @@ local uv = vim.uv
 local M = {}
 
 local LETTER = { [0] = "T", "D", "I", "W", "E" }
-local SMALL = 4000 -- bytes `vim.log` is trusted with; above this the entry is written here
 local MARKER = "...[truncated]\n"
 local BARE = "^[%w_%.%-/:@,+]+$" -- values matching this are not quoted
 
 local pid = uv.os_getpid()
 
-local big_fd ---@type integer? shared O_APPEND fd for long entries
+local fd ---@type integer? the O_APPEND fd every entry is written through, opened on the first one
 local shown = {} ---@type table<string, string> chunk source -> path shown in the entry
 local windows = {} ---@type table<string, { start: number, count: integer, dropped: integer, name: string, level: integer, src: string, line: integer }>
 local stamp_sec, stamp_prefix ---@type integer?, string?
@@ -128,12 +130,12 @@ local function build(level, name, src, line, msg, ctx, ...)
 	return out .. "\n"
 end
 
----One write() on an O_APPEND fd: stays whole next to other processes appending.
+---One write() on an O_APPEND fd: the entry stays whole next to other processes appending.
 ---@param entry string
 local function append(entry)
-	big_fd = big_fd or uv.fs_open(config.path, "a", 420)
-	if big_fd then
-		uv.fs_write(big_fd, entry, -1)
+	fd = fd or uv.fs_open(config.path, "a", 420)
+	if fd then
+		uv.fs_write(fd, entry, -1)
 	end
 end
 
@@ -191,9 +193,6 @@ function M.new(name)
 		if #out > config.max_entry then
 			out = out:sub(1, config.max_entry - #MARKER) .. MARKER
 		end
-		if #out <= SMALL then
-			return out
-		end
 		append(out)
 		return nil
 	end
@@ -209,11 +208,11 @@ function M.flush()
 	end
 end
 
----Forget all state: spam windows, display paths, the long-entry fd. Called by `Log.setup`.
+---Forget all state: spam windows, display paths, the fd. Called by `Log.setup`.
 function M.reset()
-	if big_fd then
-		uv.fs_close(big_fd)
-		big_fd = nil
+	if fd then
+		uv.fs_close(fd)
+		fd = nil
 	end
 	windows = {}
 	shown = {}

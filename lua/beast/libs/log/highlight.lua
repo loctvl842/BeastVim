@@ -5,7 +5,7 @@
 --
 --   2026-12-13T02:09:00.501Z pid=2118 W finder  picker.lua:88  source failed  code=128
 --   ^time                    ^pid     ^lvl ^lib  ^source          ^message       ^key
---   <tab>continuation lines (tracebacks) and vim.log's [START] lines are dimmed whole
+--   <tab>continuation lines (tracebacks) and the [START] lines older versions of beast.log contain are dimmed whole
 
 local M = {}
 
