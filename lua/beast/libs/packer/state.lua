@@ -166,6 +166,12 @@ function M.load(plugin_name, reason) -- Already loaded
 	-- Remove from loading stack (successfully loaded)
 	finish_load(plugin_name, true, "loaded")
 	-- Profile already recorded (packadd_ms, config_ms)
+	log.debug("plugin loaded", {
+		name = plugin_name,
+		trigger = reason and reason.type or "manual",
+		detail = reason and reason.detail,
+		ms = profile[plugin_name].total_ms,
+	})
 end
 
 --- Get total number of plugins

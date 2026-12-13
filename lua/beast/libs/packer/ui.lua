@@ -5,6 +5,8 @@ local operation = require("beast.libs.packer.operation")
 local profile = require("beast.libs.packer.profile")
 local state = require("beast.libs.packer.state")
 
+local log = Log.get("packer")
+
 -- Spinner animation frames
 local spinner_sets = {
 	{ "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" },
@@ -1491,6 +1493,7 @@ function _actions_handler.delete_plugin()
 
 	local ok, err = pcall(vim.pack.del, { name }, { force = true })
 	if not ok or state.plugins[name] then
+		log.error("delete failed", { name = name, err = err })
 		vim.notify("Failed to delete " .. name .. (err and (": " .. tostring(err)) or ""), vim.log.levels.ERROR, { title = "BeastVim" })
 	end
 end
@@ -1512,6 +1515,7 @@ function _actions_handler.update_plugin()
 	local after = operation.status[name]
 
 	if not ok then
+		log.error("update failed", { name = name, err = err })
 		vim.notify("Failed to update " .. name .. (err and (": " .. tostring(err)) or ""), vim.log.levels.ERROR, { title = "BeastVim" })
 		return
 	end
@@ -1531,6 +1535,7 @@ function _actions_handler.update_plugin()
 	if reachable then
 		Toast(name .. " is already up to date", vim.log.levels.INFO, { title = "BeastVim" })
 	else
+		log.error("update failed", { name = name, err = "remote unreachable" })
 		vim.notify("Failed to update " .. name .. ": remote unreachable", vim.log.levels.ERROR, { title = "BeastVim" })
 	end
 end
@@ -1548,10 +1553,12 @@ function _actions_handler.retry_install()
 	if ok and failures.is_installed(name) then
 		state.failed_plugins[name] = nil
 		state.installed_plugins[name] = true
+		log.info("install retried", { name = name, ok = true })
 		Toast(name .. " installed", vim.log.levels.INFO, { title = "BeastVim" })
 	else
 		local reason = failures.reason_for(err, name)
 		failures.record(name, spec.src, reason)
+		log.info("install retried", { name = name, ok = false, err = err })
 		-- vim.pack fired PackChangedPre for this attempt but never fires
 		-- PackChanged on a failed clone, so the operation would spin forever.
 		operation.status[name] = nil

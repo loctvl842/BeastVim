@@ -334,6 +334,7 @@ function M.setup(opts)
 
 			-- Complete tracking after operation finishes
 			if kind == "install" or kind == "update" then
+				log.info(kind == "install" and "plugin installed" or "plugin updated", { name = name })
 				state.installed_plugins[name] = true
 				operation().complete(name, true, kind == "install" and "installed" or "updated")
 				ui().refresh()
@@ -365,6 +366,7 @@ function M.setup(opts)
 					end
 				end
 			elseif kind == "delete" then
+				log.info("plugin deleted", { name = name })
 				table.insert(state.deleted_plugins, 1, name)
 				state.plugins[name] = nil
 				-- Remove from loaded_plugins if present
@@ -593,6 +595,12 @@ function M.lazy(mod, opts)
 		end
 
 		profile.set_reason(mod, reason or { type = "manual", detail = nil })
+		log.debug("lib loaded", {
+			name = mod,
+			trigger = reason and reason.type or "manual",
+			detail = reason and reason.detail,
+			ms = profile[mod].total_ms,
+		})
 	end
 
 	state.libs[mod] = { name = mod, lazy = opts, load = do_load }
