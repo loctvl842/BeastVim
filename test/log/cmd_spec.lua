@@ -18,6 +18,7 @@ local FIXTURE = table.concat({
 local function start()
 	local path = L.start({
 		before = function()
+			vim.cmd.filetype("on") -- the harness child starts without it; a real session has it
 			_G.toasts = {}
 			_G.Toast = function(msg, level)
 				table.insert(_G.toasts, { msg = msg, level = level })
@@ -51,6 +52,56 @@ local function run(cmd)
 end
 
 t.describe("BeastLog", function()
+	---Layout of the current tab: "row" is windows side by side, "col" one above the other.
+	---@return string kind, integer wins
+	local function layout()
+		return n.exec_lua(function()
+			local l = vim.fn.winlayout()
+			return { l[1], #(l[2] or {}) }
+		end)
+	end
+
+	t.it("opens in a vertical split on the right, full height", function()
+		start()
+		run("BeastLog")
+		t.eq({ "row", 2 }, layout())
+		t.eq(
+			true,
+			n.exec_lua(function()
+				local win = vim.api.nvim_get_current_win()
+				return vim.fn.win_screenpos(win)[2] > 1 and vim.api.nvim_win_get_height(win) == vim.api.nvim_win_get_height(vim.fn.win_getid(1))
+			end)
+		)
+		run("BeastLog finder") -- a filtered view opens the same way
+		t.eq({ "row", 3 }, layout())
+	end)
+
+	t.it("closes with q, in the live file window and in a filtered one", function()
+		local path = start()
+		for _, cmd in ipairs({ "BeastLog", "BeastLog finder" }) do
+			local r = run(cmd)
+			t.eq(2, r.wins)
+			n.feed("q")
+			t.eq(
+				1,
+				n.exec_lua(function()
+					return #vim.api.nvim_tabpage_list_wins(0)
+				end)
+			)
+		end
+		-- opened another way, and as the only window, q removes the buffer instead
+		n.exec_lua(function(p)
+			vim.cmd.edit(vim.fn.fnameescape(p))
+		end, path)
+		n.feed("q")
+		t.eq(
+			false,
+			n.exec_lua(function()
+				return vim.bo.filetype == "beastlog"
+			end)
+		)
+	end)
+
 	t.it("opens beast.log read-only in a split with the cursor on the last line", function()
 		local path = start()
 		local r = run("BeastLog")
