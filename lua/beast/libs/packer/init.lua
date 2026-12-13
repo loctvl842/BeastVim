@@ -383,6 +383,9 @@ function M.setup(opts)
 			table.insert(attempted, vspec)
 		end
 	end
+	if #skipped > 0 then
+		log.info("install skipped, retry window", { n = #skipped, names = table.concat(skipped, ",") })
+	end
 	local packadd_ok, packadd_err = xpcall(function()
 		vim.pack.add(attempted, {
 			confirm = false,
@@ -413,10 +416,13 @@ function M.setup(opts)
 			end
 		end
 		if #failed == 0 then
+			log.error("install failed", { n = 0, err = packadd_err })
 			Toast("vim.pack.add failed:\n" .. tostring(packadd_err), vim.log.levels.ERROR, { title = "BeastVim" })
 		elseif #failed == 1 then
+			log.warn("install failed", { n = 1, names = failed[1], err = packadd_err })
 			Toast(string.format('Could not install "%s": %s', failed[1], failures.list()[failed[1]].reason), vim.log.levels.WARN, { title = "BeastVim" })
 		else
+			log.warn("install failed", { n = #failed, names = table.concat(failed, ","), err = packadd_err })
 			Toast(string.format("Could not install %d plugins: %s", #failed, table.concat(failed, ", ")), vim.log.levels.WARN, { title = "BeastVim" })
 		end
 	else
