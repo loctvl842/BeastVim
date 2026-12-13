@@ -39,6 +39,8 @@ BeastVim code logs through the `Log` global (core: `lua/beast/log/`, set up firs
 | `src` | finder source, plugin or server name |
 | `cmd` | command name (first element only, never the full argv with secrets) |
 | `buf`, `win`, `tab` | handles |
+| `name`, `names` | a plugin or lib name, or a comma-separated list (packer: never the download URL, `src` there is an address) |
+| `trigger`, `detail` | what caused a lazy load (`event`, `cmd`, `keys`...) and its argument (event name, command, key) |
 
 - Never log secrets: tokens, API keys, passwords, full environment, or full argv of authenticated commands (gitlab, github, review agents).
 

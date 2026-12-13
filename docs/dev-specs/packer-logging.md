@@ -34,7 +34,7 @@ Packer gets `local log = Log.get("packer")` at the top of each module. Each catc
 - Decision: **Reuse** Log. **Build** only the call sites; no new tests (confirmed in review).
 
 ### Decisions
-- **Key for the plugin name is `name`** (confirmed in review), not `src`: the DEVELOPMENT.md table defines `src` as "finder source, plugin or server name", but inside packer `src` is also the plugin's download address (`spec.src`), which must not be logged (may carry a token). `name`, `names`, `trigger`, `detail`, `kind` get added to the DEVELOPMENT.md key table so other libs reuse them.
+- **Key for the plugin name is `name`** (confirmed in review), not `src`: the DEVELOPMENT.md table defines `src` as "finder source, plugin or server name", but inside packer `src` is also the plugin's download address (`spec.src`), which must not be logged (may carry a token). `name`, `names`, `trigger`, `detail` get added to the DEVELOPMENT.md key table so other libs reuse them.
 - **Logging goes beside the existing messages, never replaces them.** Converting packer's `vim.notify` calls to `Toast` is a separate cleanup (PM spec, out of scope; confirmed in review). The messages as they stand are inventoried below.
 - **Specs rely on a `Log` global in the child nvim** supplied by the Log side (not by this spec). If a packer spec fails on `Log` being nil, that is reported to the Log work, not patched here.
 
@@ -47,7 +47,7 @@ Packer gets `local log = Log.get("packer")` at the top of each module. Each catc
 - `lua/beast/libs/packer/import.lua` (modified): logger; invalid spec, failed module, circular import.
 - `lua/beast/libs/packer/triggers/cmd.lua` (modified): logger; error re-running the triggering command.
 - `lua/beast/libs/packer/ui.lua` (modified): logger; update, delete, retry actions.
-- `DEVELOPMENT.md` (modified): add `name`, `names`, `trigger`, `detail`, `kind` to the context key table.
+- `DEVELOPMENT.md` (modified): add `name`, `names`, `trigger`, `detail` to the context key table (`kind` dropped: no call site uses it).
 - `docs/CODEMAP/libraries.md` (modified via `/update-codemap`): packer logs through `Log`.
 
 ## Log catalogue (the contract the phases implement)
@@ -186,7 +186,7 @@ Verify: with `BEAST_LOG=packer=debug`, press the key for a lazy lib, then again:
 Goal: prove no startup regression and leave the conventions in the docs.
 
 1. **Benchmark** - run `./scripts/bench-startup.sh` with logging on and with `BEAST_LOG=*=off`; compare with the pre-change numbers on `main` (record before starting Phase 1).
-2. **Docs** (File: `DEVELOPMENT.md`) - add `name`, `names`, `trigger`, `detail`, `kind` to the key table.
+2. **Docs** (File: `DEVELOPMENT.md`) - add `name`, `names`, `trigger`, `detail` to the key table (`kind` dropped: unused).
 3. **Codemap** - run `/update-codemap` so `libraries.md` notes packer logs through `Log`.
    - Risk: Low
 
