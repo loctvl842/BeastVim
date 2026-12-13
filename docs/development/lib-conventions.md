@@ -199,6 +199,11 @@ messages meant for the user. The message and context rules (short constant messa
 `snake_case` context, errors passed whole, levels, no secrets, no hot paths) live in
 [`DEVELOPMENT.md`](../../DEVELOPMENT.md#logging-message-convention); this section is the lib side.
 
+`Log` is core (`lua/beast/log/`), not a lib: `beast.setup` publishes it and runs `Log.setup` before
+anything else, so every module may call `Log.get` at the top of its file, including the ones
+`Util.mod` loads early (Key, Git, View, Treesitter, Mason, packer). Nothing guards this: a module
+loaded before `Log` exists fails on the nil global, on purpose.
+
 - `local log = Log.get(M.meta.name)` once at the top of the module, on the main thread. The lib
   name in the log is the lib's `meta.name`, so `:BeastLog <name>` and `BEAST_LOG=<name>=debug` work.
 - Log lifecycle (INFO) and every caught-and-swallowed failure (ERROR, with the whole error). Do not

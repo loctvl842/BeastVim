@@ -8,7 +8,7 @@ generated: 2026-12-10
 
 # Summary
 
-Add `lua/beast/libs/log/`, a lib that wraps nvim 0.13's `vim.log`. `Log.get(name)` returns one `vim.log.new({ name = "beast" })` logger per lib name, each with its own level and a `format_func` closed over that name, so all libs append to `~/.local/state/BeastVim/logs/beast.log` (UTC, pid, level letter, lib, `file:line`, message, `k=v`). Startup rotates by size into numbered gzip archives using copy-then-truncate, prunes by age and count, and a lazy `:BeastLog` command views and filters the file. `_G.Log` is published from `lua/beast/init.lua` before the other libs.
+Add `lua/beast/log/`, a lib that wraps nvim 0.13's `vim.log`. `Log.get(name)` returns one `vim.log.new({ name = "beast" })` logger per lib name, each with its own level and a `format_func` closed over that name, so all libs append to `~/.local/state/BeastVim/logs/beast.log` (UTC, pid, level letter, lib, `file:line`, message, `k=v`). Startup rotates by size into numbered gzip archives using copy-then-truncate, prunes by age and count, and a lazy `:BeastLog` command views and filters the file. `_G.Log` is published from `lua/beast/init.lua` before the other libs.
 
 ---
 
@@ -18,7 +18,7 @@ Add `lua/beast/libs/log/`, a lib that wraps nvim 0.13's `vim.log`. `Log.get(name
 BeastVim has no durable diagnostics. Toasts vanish, caught errors (380 `pcall`s) leave nothing, and `vim.log` alone has no rotation, no pid, no per-lib levels, no viewer and uses local time. Libs need one shared way to log before they can be instrumented (later specs, one lib each).
 
 ### Solution
-A self-contained `beast.libs.log` lib: public API (`get`, `set_level`, `enabled`, `setup`), a pure formatter, an async rotation module, and a lazily loaded command module. Nothing else in the repo changes except one eager `Log.setup` call and the `_G.Log` global in `lua/beast/init.lua`, plus docs.
+A self-contained `beast.log` lib: public API (`get`, `set_level`, `enabled`, `setup`), a pure formatter, an async rotation module, and a lazily loaded command module. Nothing else in the repo changes except one eager `Log.setup` call and the `_G.Log` global in `lua/beast/init.lua`, plus docs.
 
 Verified by spike (2026-12-10): several loggers with the same `name` append cleanly to one file from two processes, `debug.getinfo(3)` in `format_func` reports the real call site, and `vim.log.set_level` on one logger leaves the others alone. Each logger writes its own `[START]` line (local time, written by nvim) on first write.
 
@@ -40,14 +40,14 @@ Verified by spike (2026-12-10): several loggers with the same `name` append clea
 
 # Architecture Changes
 
-- `lua/beast/libs/log/init.lua` (new) - `M.meta`, `M.setup(opts)`, `M.get(name)`, `M.set_level(name, level)`, `M.enabled(logger, level)`; logger cache; no-op logger when the file is unwritable.
-- `lua/beast/libs/log/config.lua` (new) - defaults, `Beast.Log.Config`, read-only proxy, `BEAST_LOG` parsing, level-name to `vim.log.levels` mapping.
-- `lua/beast/libs/log/format.lua` (new) - builds the `format_func` for a lib name: UTC ms timestamp, pid, level letter, name, relative `file:line`, message, `k=v`.
-- `lua/beast/libs/log/rotate.lua` (new) - startup rotation: prune, shift, copy-then-truncate, async gzip, plain-archive retry, lock.
-- `lua/beast/libs/log/cmd.lua` (new) - `:BeastLog` implementation, loaded on first use only.
-- `lua/beast/libs/log/health.lua` (new) - `:checkhealth` for dir writable, gzip present, size, archives.
-- `lua/beast/init.lua` (modified) - `_G.Log = require("beast.libs.log")`, `Log.setup(cfg.log or {})` before notify/toast; add `log` to the config type if one exists.
-- `test/libs/log/*_spec.lua` (new) - format, levels/env, rotate, cmd, disabled.
+- `lua/beast/log/init.lua` (new) - `M.meta`, `M.setup(opts)`, `M.get(name)`, `M.set_level(name, level)`, `M.enabled(logger, level)`; logger cache; no-op logger when the file is unwritable.
+- `lua/beast/log/config.lua` (new) - defaults, `Beast.Log.Config`, read-only proxy, `BEAST_LOG` parsing, level-name to `vim.log.levels` mapping.
+- `lua/beast/log/format.lua` (new) - builds the `format_func` for a lib name: UTC ms timestamp, pid, level letter, name, relative `file:line`, message, `k=v`.
+- `lua/beast/log/rotate.lua` (new) - startup rotation: prune, shift, copy-then-truncate, async gzip, plain-archive retry, lock.
+- `lua/beast/log/cmd.lua` (new) - `:BeastLog` implementation, loaded on first use only.
+- `lua/beast/log/health.lua` (new) - `:checkhealth` for dir writable, gzip present, size, archives.
+- `lua/beast/init.lua` (modified) - `_G.Log = require("beast.log")`, `Log.setup(cfg.log or {})` before notify/toast; add `log` to the config type if one exists.
+- `test/log/*_spec.lua` (new) - format, levels/env, rotate, cmd, disabled.
 - `scripts/bench-log.lua` (new) - suppressed-call cost, written-call cost, setup cost.
 - `docs/CODEMAP/libraries.md`, `docs/development/lib-conventions.md`, `docs/development/benchmarking.md`, `DEVELOPMENT.md` (modified) - lib entry, logging section, bench row, logging rules (logging convention for libs).
 
@@ -160,31 +160,31 @@ end
 ## Phase 1: Core API - `Log.get`, formatter, levels, global
 Minimum slice: libs can log to `beast.log` with correct lines and levels. No rotation yet.
 
-1. **Config** (File: `lua/beast/libs/log/config.lua`)
+1. **Config** (File: `lua/beast/log/config.lua`)
    - Action: defaults (`level="info"`, `levels={}`, `rotate_size=5*1024*1024`, `keep_days=7`, `keep_max=7`, `compress=true`, `max_entry=256*1024`, `spam={ burst=5, window_ms=1000 }`), `---@class Beast.Log.Config`, read-only proxy per lib-conventions, `parse_env(str)` returning `{ default?, levels }`, `to_level(name)`.
    - Why: single source of truth; env parsing isolated and testable.
    - Depends on: None
    - Risk: Low
 
-2. **Formatter** (File: `lua/beast/libs/log/format.lua`)
+2. **Formatter** (File: `lua/beast/log/format.lua`)
    - Action: `M.new(name)` returns `format_func`; implements decision 2; call site is `debug.getinfo(3)`; pid cached once; entries over 4000 bytes take the single-`uv.fs_write` path, `max_entry` cap, per-call-site rate limit with suppressed summary and `VimLeavePre` flush (decision 2).
    - Why: pure, unit-testable; the only place that touches `debug.getinfo`.
    - Depends on: None
    - Risk: Medium (stack depth must stay at exactly one frame above the writer; covered by a spec that asserts `file:line`)
 
-3. **Public API** (File: `lua/beast/libs/log/init.lua`)
+3. **Public API** (File: `lua/beast/log/init.lua`)
    - Action: `M.meta`, `M.setup(opts)` (writes config, applies env, probes writability), `M.get(name)` (cached `vim.log.new{ name="beast", level=resolved, format_func=Format.new(name) }`, no-op logger when disabled), `M.set_level(name, level)` (`*` supported; stores override for loggers created later), `M.enabled(logger, level)` (`vim.log.get_level(logger) <= level`, so callers can skip building expensive context).
    - Why: the lib's whole public surface.
    - Depends on: Steps 1-2
    - Risk: Medium (no-op logger must have the same surface as `vim.Log`)
 
 4. **Publish the global** (File: `lua/beast/init.lua`)
-   - Action: before the notify/toast block add `_G.Log = require("beast.libs.log")` and `Log.setup(cfg.log or {})`.
+   - Action: before the notify/toast block add `_G.Log = require("beast.log")` and `Log.setup(cfg.log or {})`.
    - Why: every lib can use `Log` with no require; set up before Toast so later specs can log from Toast.
    - Depends on: Step 3
    - Risk: Low
 
-5. **Specs** (File: `test/libs/log/format_spec.lua`, `levels_spec.lua`)
+5. **Specs** (File: `test/log/format_spec.lua`, `levels_spec.lua`)
    - Action: child nvim with `XDG_STATE_HOME` pointing to a temp dir. Assert line shape and UTC `Z`, correct `file:line` for direct calls, `k=v` rendering, continuation lines, per-lib level suppression, `BEAST_LOG` precedence and bad input, `set_level` before/after `get`, two loggers one file, entries over 4000 bytes truncated with the marker and ending in a newline, a multi-process test (4 child processes x 300 entries of 3900 bytes, plus 4 x 100 entries of 20 KB, 200 KB and 1 MB with a checksum per entry: zero corrupted lines and every long entry byte-identical), a long error (100 KB message) written whole, `max_entry` truncation marker, and spam control (1000 identical calls in a loop produce 5 lines plus one `suppressed ... dropped=995`; the same message from a different call site is unaffected; the first entry is always whole; `burst=0` disables).
    - Depends on: Steps 1-4
    - Risk: Low
@@ -192,34 +192,34 @@ Minimum slice: libs can log to `beast.log` with correct lines and levels. No rot
 ## Phase 2: Rotation, retention, startup header
 Independent of the viewer; mergeable on its own.
 
-1. **Rotation module** (File: `lua/beast/libs/log/rotate.lua`)
+1. **Rotation module** (File: `lua/beast/log/rotate.lua`)
    - Action: `M.run(log, done?)` implementing decision 4; `copyfile` and `gzip` are async, callbacks are wrapped so a failure is logged ERROR (to `log`), releases the lock and ends the run; `done(rotated?)` is called at the end (used by `Log.setup` and by specs). Does not use `beast.libs.async` (that is a main-thread coroutine scheduler, not a callback orchestrator).
    - Why: keeps `init.lua` small; one place for filesystem logic; zero main-thread blocking.
    - Depends on: Phase 1
    - Risk: High (data loss window, concurrent instances, interruption mid-chain; mitigated by lock, copy-then-truncate and the ordered steps in decision 4)
 
-2. **Hook into setup + header** (File: `lua/beast/libs/log/init.lua`)
+2. **Hook into setup + header** (File: `lua/beast/log/init.lua`)
    - Action: `M.setup` runs the writability probe and writes the start line (decision 6) synchronously, then, unless `rotate = false`, schedules `Rotate.run(own_logger, done)` after `VimEnter`. `done` writes `rotated` and re-writes the start line when the live file was rotated. The `rotate` setting (default true) is the only addition to the PM spec's settings.
    - Depends on: Step 1
    - Risk: Low (nothing runs on the startup path but the probe and a scheduled call; measured in Phase 4 bench)
 
-3. **Specs** (File: `test/libs/log/rotate_spec.lua`)
+3. **Specs** (File: `test/log/rotate_spec.lua`)
    - Action: fixtures in temp dir; backdate with `vim.uv.fs_utime`. Cases (use `Rotate.run(cfg, done)` with `vim.wait` on `done`): below threshold no-op; above threshold produces `beast.log-1.gz` (wait with `vim.wait`) and empty `beast.log`; shift `-1,-2,-3`; `keep_max` cap; `keep_days` prune; `compress=false`; gzip missing (PATH emptied) leaves plain archive and later startup compresses it; stale and fresh lock; interruption at each step (call the chain with a step limit, then run a fresh chain: no data loss beyond the documented window, no error); the new `beast.log` starts with `rotated` and start lines; the main thread is never blocked (a 1 ms timer in the child nvim ticks at least every 5 ms while a 6 MB rotation runs); second instance appending during rotation keeps working; unwritable dir gives no-op logger and no error.
    - Depends on: Steps 1-2
    - Risk: Medium (async gzip timing in tests)
 
 ## Phase 3: `:BeastLog` and health
-1. **Command** (File: `lua/beast/libs/log/cmd.lua`, `init.lua` stub)
+1. **Command** (File: `lua/beast/log/cmd.lua`, `init.lua` stub)
    - Action: decision 7. Argument grammar: bare word = lib, `level=E|W|...`, `pid=N`, `archives`, `set <lib> <level>`. Completion lists lib names seen by `Log.get`, levels, `archives`, `set`. Toasts for user notices (e.g. "no matching lines"). No keymaps.
    - Depends on: Phase 1
    - Risk: Medium (reading a large live file; reads only the live file, which is capped at roughly `rotate_size` plus session growth)
 
-2. **Health** (File: `lua/beast/libs/log/health.lua`)
+2. **Health** (File: `lua/beast/log/health.lua`)
    - Action: log dir writable, file size vs `rotate_size`, gzip executable, archive count and total size, configured vs effective levels.
    - Depends on: Phase 1
    - Risk: Low
 
-3. **Specs** (File: `test/libs/log/cmd_spec.lua`)
+3. **Specs** (File: `test/log/cmd_spec.lua`)
    - Action: filter by lib, level, pid keeps continuation lines; `set` changes level at runtime; `archives` lists and opens a `.gz` as text.
    - Depends on: Steps 1-2
    - Risk: Low
@@ -237,7 +237,7 @@ Independent of the viewer; mergeable on its own.
 
 # Testing Strategy
 
-- Headless tests: `make test TEST_FILE=test/libs/log` (new specs above); also `make test` to confirm no regression from the `init.lua` change.
+- Headless tests: `make test TEST_FILE=test/log` (new specs above); also `make test` to confirm no regression from the `init.lua` change.
 - Bench: `nvim --clean --headless -l scripts/bench-log.lua`; `./scripts/bench-startup.sh` before/after (hyperfine numbers are authoritative). Because `Log` is a global used by hot libs later, the bench pins the suppressed-call cost.
 - Type check: `lua-language-server --check . --checklevel=Warning` (command in DEVELOPMENT.md); `vim.Log` private fields may need `---@diagnostic` handling in the no-op logger.
 - Manual (PM spec scenarios, run with `NVIM_APPNAME=BeastVim`):
@@ -309,10 +309,14 @@ Technical gates:
 - `202b3b2` test(log): done throwing, keep_max 0, interrupted-run resume, wait on content
 - `c7e4511` docs(log): bench env, archive opening and bench wording match the code
 
-Verification: `make test` 2063 passed (63 new in `test/libs/log`: format 21, levels 14, rotate 15, cmd 15 incl. health); `stylua --check lua test scripts` clean; LuaLS reports nothing in the log lib or its specs (71 older warnings elsewhere); `scripts/bench-log.lua` PASS (suppressed call 68 ns in the interpreter, written entry 3.3 us, 100 KB entry 180 us, `Log.setup` 0.4 ms, rotation main-loop stall 2.3 ms); startup 59.9 ms before vs 60.9 ms with `Log` (hyperfine, 40 runs, sigma about 3 ms, unchanged within noise). Two code reviews (phase 1, phases 2-4) found no blocking issues; their warnings were fixed. Mutation check: raising the 4000-byte threshold above the stdio buffer makes the 4-process spec fail.
+Verification: `make test` 2063 passed (63 new in `test/log`: format 21, levels 14, rotate 15, cmd 15 incl. health); `stylua --check lua test scripts` clean; LuaLS reports nothing in the log lib or its specs (71 older warnings elsewhere); `scripts/bench-log.lua` PASS (suppressed call 68 ns in the interpreter, written entry 3.3 us, 100 KB entry 180 us, `Log.setup` 0.4 ms, rotation main-loop stall 2.3 ms); startup 59.9 ms before vs 60.9 ms with `Log` (hyperfine, 40 runs, sigma about 3 ms, unchanged within noise). Two code reviews (phase 1, phases 2-4) found no blocking issues; their warnings were fixed. Mutation check: raising the 4000-byte threshold above the stdio buffer makes the 4-process spec fail.
 
 Deviations from the spec as first written (the spec text was updated to match): level order is runtime, `BEAST_LOG` lib, `BEAST_LOG` `*`, `levels[lib]`, `level`; rotation does metadata calls synchronously and only the copy and gzip asynchronously, and `Rotate.run(log, done)` replaces `due`/`run(config, done)`; new `rotate` setting; archives are decompressed by `:BeastLog` with `gzip -dc` because `init.lua` disables the bundled gzip plugin; `test/helper.lua` forwards `LUA_PATH` and accepts `env`. Also reformatted `lua/beast/libs/messages/init.lua` with stylua (pre-existing check failure).
 
 ### Follow-up: highlighting (2026-12-13)
 
-Asked after the spec was completed, so it is not in the PM spec. `beast.log` and its plain archives (`beast.log-N`) get filetype `beastlog` through `vim.filetype.add` in `Log.setup`, so `:e`, the finder and `:BeastLog` all agree (before, `:BeastLog` left the real file's filetype empty). `highlight.lua` paints lines with a decoration provider (only visible lines; entries over 100 KB cost the same, only the first 400 bytes of a line are parsed), registered on the first `beastlog` buffer; `highlights.lua` uses three calm tiers from the theme palette (chosen from a rendered preview of four options, "Balanced tiers"): time, pid, source, context keys, continuation lines and `suppressed` at `dimmed2` (4.6:1 on the Monokai Pro background), the lib name and context values at `dimmed1` (7.8:1), the message at the normal text color; only the level letter is colored (bold, accent colors), and nothing is italic. The first version linked to `Comment` (2.9:1, italic) and looked too dim next to the bright message. Specs: `test/libs/log/highlight_spec.lua` (pure `spans()`, filetype for every way of opening the file, rendered screen attributes). Note for `vim.filetype.add`: a pattern key must not end in `$` (it is anchored by itself, and `$` makes it never match).
+Asked after the spec was completed, so it is not in the PM spec. `beast.log` and its plain archives (`beast.log-N`) get filetype `beastlog` through `vim.filetype.add` in `Log.setup`, so `:e`, the finder and `:BeastLog` all agree (before, `:BeastLog` left the real file's filetype empty). `highlight.lua` paints lines with a decoration provider (only visible lines; entries over 100 KB cost the same, only the first 400 bytes of a line are parsed), registered on the first `beastlog` buffer; `highlights.lua` uses three calm tiers from the theme palette (chosen from a rendered preview of four options, "Balanced tiers"): time, pid, source, context keys, continuation lines and `suppressed` at `dimmed2` (4.6:1 on the Monokai Pro background), the lib name and context values at `dimmed1` (7.8:1), the message at the normal text color; only the level letter is colored (bold, accent colors), and nothing is italic. The first version linked to `Comment` (2.9:1, italic) and looked too dim next to the bright message. Specs: `test/log/highlight_spec.lua` (pure `spans()`, filetype for every way of opening the file, rendered screen attributes). Note for `vim.filetype.add`: a pattern key must not end in `$` (it is anchored by itself, and `$` makes it never match).
+
+### Follow-up: Log is core, set up first (2026-12-13)
+
+`Log` is BeastVim itself, not a lib, so it moved from `lua/beast/libs/log/` to `lua/beast/log/` (specs to `test/log/`, requires `beast.log.*`), and lost its `M.meta` (a lib-only contract). `beast.setup` now publishes `_G.Log` and runs `Log.setup(cfg.log)` as its first statements, before `beast.libs.packer`, `beast.option` and the modules `Util.mod` loads, because the convention is `Log.get` at the top of a module and those modules (Key, Git, View, Treesitter, Mason, packer) would otherwise fail on a nil `Log` once instrumented. There is deliberately no guard and no source-order test: a module loaded before `Log` exists must fail loudly. The paths in the sections above were updated to the new location. `docs/dev-specs/packer-logging.md` (a separate spec) still mentions the old path.

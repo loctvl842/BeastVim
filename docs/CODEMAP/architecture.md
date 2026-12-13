@@ -20,6 +20,17 @@ lua/beast/
 │                           BeastVisibilityChanged on toggle (consumed by
 │                           explorer, finder, tabline)
 ├── profile.lua           ← lightweight profiler (per-fn count/total/self stats)
+├── log/                  ← core, not a lib: `Log` global, set up FIRST in beast.setup. Shared beast.log
+│   │                       (UTC, pid, per-lib levels), BEAST_LOG, async gzip rotation, :BeastLog
+│   ├── init.lua          ← setup, get(name), set_level(name|"*", lvl), enabled(logger, lvl), names(), is_disabled()
+│   ├── config.lua        ← defaults, BEAST_LOG parsing, level_for(name); read-only proxy
+│   ├── format.lua        ← per-lib format_func: every entry written whole via one uv.fs_write (O_APPEND); spam control per call site
+│   ├── rotate.lua        ← deferred: lock dir, prune, copy-then-truncate beast.log -> beast.log-1, async gzip, archives()
+│   ├── cmd.lua           ← :BeastLog (filters lib/level=/pid=, archives, set), completion; lazy
+│   ├── highlight.lua     ← spans(line) + decoration provider for filetype "beastlog" (on the first such buffer)
+│   ├── highlights.lua    ← BeastLog* groups (palette tiers); in hl_reload.highlight_modules
+│   └── health.lua        ← :checkhealth beast.log
+│   Level order: runtime > BEAST_LOG lib > BEAST_LOG * > levels[lib] > level. DEVELOPMENT.md "Logging message convention".
 ├── hl_reload.lua         ← M.highlight_modules registry + apply_highlights /
 │                           reload_highlights + ColorScheme autocmd dispatcher
 ├── theme/
@@ -94,7 +105,7 @@ lua/beast/
 | `Icon` | beast.icon | Icon lookup |
 | `Treesitter` | beast.libs.treesitter | `ensure_parser` for `BeastVim/<Lang>` extensions (module only; `setup`/`enable` stay lazy) |
 | `Mason` | beast.libs.mason | `bin` / `ensure_package` for `BeastVim/<Lang>` extensions |
-| `Log` | beast.libs.log | Shared log file: `Log.get(lib)` loggers, `:BeastLog` (set up first, before notify/toast, so every lib can log) |
+| `Log` | beast.log | Shared log file: `Log.get(lib)` loggers, `:BeastLog` (set up first, before notify/toast, so every lib can log) |
 | `Toast` | beast.libs.toast | Toast notifications (registered eagerly in setup) |
 | `Bigfile` | beast.libs.bigfile | `is(buf)` / `disabled(buf, feature)`: big-file verdict libs consult (set up eagerly, after Toast) |
 | `Lsp` | beast.libs.lsp | LSP infra: register, capabilities, on_attach |
@@ -106,12 +117,12 @@ Note: legacy `Buffer` global removed — use `View.buf.delete` instead.
 
 ```
 beast.setup(opts)
+  0.  Log.setup(cfg.log) - FIRST (_G.Log set; no guard: a module loaded before it fails on nil Log)
   1.  require beast.libs.packer + beast.option + beast.visibility.setup()
   2.  Register globals: Util, Theme, Key, View, Icon, Treesitter, Mason
         (Util.mod loads the file only; Treesitter/Mason setup stay lazy)
   3.  packer.lazy("beast.theme", VimEnter+defer) → Theme.setup() +
         hl_reload.setup() + Theme.refresh() + reload_highlights()
-  3b. Log.setup(cfg.log) - EAGER, first (_G.Log set; rotation runs after VimEnter)
   4.  notify.setup(cfg.notify) + toast.setup(cfg.toast) — EAGER (_G.Toast set)
   4a. Bigfile.setup(cfg.bigfile) - EAGER (`nvim file` fires FileType before any deferred trigger)
   4b. messages.setup(cfg.messages) - EAGER (ui2 + toast routing; messages

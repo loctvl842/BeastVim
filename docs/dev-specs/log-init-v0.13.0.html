@@ -31,7 +31,7 @@
 <main>
   <header data-spec="summary">
     <h1>Log lib <span class="tag">v0.13.0 dev spec</span></h1>
-    <p>New lib <code>lua/beast/libs/log/</code> wrapping nvim 0.13 <code>vim.log</code>. <code>Log.get(name)</code> gives each lib its own logger (own level, own formatter) that all append to one <code>beast.log</code>. Startup rotates by size into numbered gzip archives, prunes by age and count, and a lazy <code>:BeastLog</code> views and filters. <code>_G.Log</code> is published from <code>lua/beast/init.lua</code>.</p>
+    <p>New lib <code>lua/beast/log/</code> wrapping nvim 0.13 <code>vim.log</code>. <code>Log.get(name)</code> gives each lib its own logger (own level, own formatter) that all append to one <code>beast.log</code>. Startup rotates by size into numbered gzip archives, prunes by age and count, and a lazy <code>:BeastLog</code> views and filters. <code>_G.Log</code> is published from <code>lua/beast/init.lua</code>.</p>
     <p class="muted">PM spec: <code>docs/pm-specs/log-init-v0.13.0.md</code>. Spike done: same-name loggers append cleanly from two processes, call-site line numbers correct, levels independent.</p>
   </header>
 
@@ -63,14 +63,14 @@
     </svg>
     <table>
       <tr><th>Path</th><th>New/Mod</th><th>What</th></tr>
-      <tr><td><code>libs/log/init.lua</code></td><td>new</td><td>meta, setup, get, set_level, enabled, no-op logger</td></tr>
-      <tr><td><code>libs/log/config.lua</code></td><td>new</td><td>defaults, read-only proxy, BEAST_LOG parsing</td></tr>
-      <tr><td><code>libs/log/format.lua</code></td><td>new</td><td>format_func per lib name</td></tr>
-      <tr><td><code>libs/log/rotate.lua</code></td><td>new</td><td>async rotation and pruning (off the main thread)</td></tr>
-      <tr><td><code>libs/log/cmd.lua</code></td><td>new</td><td>:BeastLog, loaded on first use</td></tr>
-      <tr><td><code>libs/log/health.lua</code></td><td>new</td><td>:checkhealth</td></tr>
+      <tr><td><code>log/init.lua</code></td><td>new</td><td>meta, setup, get, set_level, enabled, no-op logger</td></tr>
+      <tr><td><code>log/config.lua</code></td><td>new</td><td>defaults, read-only proxy, BEAST_LOG parsing</td></tr>
+      <tr><td><code>log/format.lua</code></td><td>new</td><td>format_func per lib name</td></tr>
+      <tr><td><code>log/rotate.lua</code></td><td>new</td><td>async rotation and pruning (off the main thread)</td></tr>
+      <tr><td><code>log/cmd.lua</code></td><td>new</td><td>:BeastLog, loaded on first use</td></tr>
+      <tr><td><code>log/health.lua</code></td><td>new</td><td>:checkhealth</td></tr>
       <tr><td><code>lua/beast/init.lua</code></td><td>mod</td><td><code>_G.Log</code> + <code>Log.setup</code> before notify/toast</td></tr>
-      <tr><td><code>test/libs/log/*_spec.lua</code>, <code>scripts/bench-log.lua</code></td><td>new</td><td>specs and bench</td></tr>
+      <tr><td><code>test/log/*_spec.lua</code>, <code>scripts/bench-log.lua</code></td><td>new</td><td>specs and bench</td></tr>
       <tr><td>CODEMAP libraries, lib-conventions, benchmarking, <code>DEVELOPMENT.md</code></td><td>mod</td><td>docs</td></tr>
     </table>
   </section>
@@ -212,7 +212,7 @@ end
   <section data-spec="testing-strategy">
     <h2>Testing strategy</h2>
     <ul>
-      <li><b>Specs:</b> <code>make test TEST_FILE=test/libs/log</code>, then full <code>make test</code>.</li>
+      <li><b>Specs:</b> <code>make test TEST_FILE=test/log</code>, then full <code>make test</code>.</li>
       <li><b>Bench:</b> <code>bench-log.lua</code>; <code>bench-startup.sh</code> (hyperfine is authoritative).</li>
       <li><b>Types:</b> <code>lua-language-server --check</code> at Warning.</li>
       <li><b>Manual:</b> PM scenarios 1-9 with <code>NVIM_APPNAME=BeastVim</code>: lines and an explicit <code>log.error</code> after a failing pcall, <code>BEAST_LOG</code>, two instances, 6 MB pad and restart (also without gzip on PATH), <code>:BeastLog archives</code>, <code>chmod -w</code> dir, second nvim during rotation.</li>
