@@ -86,10 +86,10 @@
       <ul>
         <li><b>Up to 4000 bytes:</b> returned to <code>vim.log</code> as usual.</li>
         <li><b>Longer (errors with tracebacks):</b> never cut. The formatter writes the whole entry with one <code>uv.fs_write</code> on a shared <code>O_APPEND</code> fd and returns <code>nil</code>. Safety cap <code>max_entry</code> (256 KB) truncates only beyond that.</li>
-        <li><b>Spam control (per process):</b> per <code>lib + file:line</code>, <code>spam.burst</code> (5) entries per <code>spam.window_ms</code> (1000 ms); repeats are dropped and counted. The next entry from that key, or <code>VimLeavePre</code>, first writes <code>suppressed  key=finder:picker.lua:88 dropped=57</code>. First occurrences of an error are always whole; only repeats of one spamming call site are lost. <code>burst = 0</code> disables.</li>
+        <li><b>Spam control (per process):</b> per <code>lib + file:line</code>, <code>spam.burst</code> (5) entries per <code>spam.window_ms</code> (1000 ms); repeats are dropped and counted. The next entry from that key, or <code>VimLeavePre</code>, first writes <code>suppressed  dropped=57 key=finder:picker.lua:88</code>. First occurrences of an error are always whole; only repeats of one spamming call site are lost. <code>burst = 0</code> disables.</li>
       </ul></details>
     <details data-spec="design-levels" class="card"><summary><b>3 - Level resolution</b></summary>
-      <p>Runtime override, <code>levels[name]</code>, <code>BEAST_LOG</code> name, <code>BEAST_LOG</code> <code>*</code>, <code>level</code> (default info). <code>BEAST_LOG</code> beats setup options; bad entries are ignored with one WARN.</p></details>
+      <p>First match wins: runtime override (<code>set_level</code>, <code>*</code> included), <code>BEAST_LOG</code> lib, <code>BEAST_LOG</code> <code>*</code>, <code>levels[lib]</code>, <code>level</code> (default info). <code>BEAST_LOG</code> always beats the settings, so <code>BEAST_LOG=*=off</code> silences every lib (benches), even ones with their own setting; within each source the lib beats <code>*</code>. Bad entries are ignored with one WARN.</p></details>
     <details data-spec="design-rotation" class="card"><summary><b>4 - Rotation (async, off the main thread)</b></summary>
 <pre>setup: one sync fs_stat -> is rotation due?  (yes: schedule after VimEnter)
 async chain of vim.uv.fs_* callbacks (libuv threadpool); error = log + abort:

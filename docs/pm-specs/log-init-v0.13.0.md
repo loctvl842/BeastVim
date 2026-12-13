@@ -182,7 +182,7 @@ Step 2: beast.log contains the whole entry on one record, byte for byte, even wh
 ```
 Step 1: A bug makes one place in the code log the same error 1000 times in a second.
 Step 2: beast.log has the first 5 entries in full, then one line:
-  suppressed  key=finder:picker.lua:88 dropped=995
+  suppressed  dropped=995 key=finder:picker.lua:88
 Step 3: Errors from other places in the code are not affected.
 ```
 
