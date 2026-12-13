@@ -1,4 +1,4 @@
-<!-- Generated: 2026-11-25 | Files scanned: 382 | Token estimate: ~13964 -->
+<!-- Generated: 2026-12-13 | Files scanned: 389 | Token estimate: ~13964 -->
 
 # Libraries
 
@@ -349,6 +349,24 @@ deleted root are all silent no-ops — the rest of the session still restores.
 Loaded via: `packer.lazy()` on `VimEnter` (deferred), no keys/module trigger
 — must be active without any user action.
 Tests: `tests/test-session.lua` (32 assertions, incl. 4 explorer-state scenarios).
+
+---
+
+## log — Shared Log File (`Log` global, on nvim 0.13 `vim.log`)
+
+```
+log/
+├── init.lua    ← setup (probe, start line, schedules rotation, :BeastLog), get(name), set_level(name|"*", lvl), enabled(logger, lvl), names(), is_disabled()
+├── config.lua  ← defaults, BEAST_LOG parsing, level_for(name); read-only proxy; derived dir/path/root
+├── format.lua  ← format_func per lib: UTC ms, pid, level, lib, file:line, k=v; entries over 4000 B written whole via one uv.fs_write (O_APPEND); spam control per call site
+├── rotate.lua  ← deferred run: lock dir, prune (keep_days/keep_max), copy-then-truncate beast.log -> beast.log-1, async gzip, archives()
+├── cmd.lua     ← :BeastLog (filters lib/level=/pid=, archives, set), completion; lazy
+└── health.lua  ← :checkhealth
+```
+
+API: `Log.get("finder")` once per lib at module top, then `log.info/warn/error/debug/trace(msg, ctx)`.
+All libs share `~/.local/state/BeastVim/logs/beast.log` (+ `beast.log-N.gz`). Level order: runtime >
+`BEAST_LOG` lib > `BEAST_LOG` `*` > `levels[lib]` > `level`. Conventions: DEVELOPMENT.md "Logging message convention".
 
 ---
 
