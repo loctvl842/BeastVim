@@ -362,7 +362,7 @@ log/
 ├── rotate.lua  ← deferred run: lock dir, prune (keep_days/keep_max), copy-then-truncate beast.log -> beast.log-1, async gzip, archives()
 ├── cmd.lua     ← :BeastLog (filters lib/level=/pid=, archives, set), completion; lazy
 ├── highlight.lua  ← spans(line) + decoration provider for filetype "beastlog" (registered on the first such buffer)
-├── highlights.lua ← BeastLog* groups (links: Comment, Identifier, Diagnostic*); in hl_reload.highlight_modules
+├── highlights.lua ← BeastLog* groups (palette tiers: dimmed2 metadata, dimmed1 lib/values, accent level letters); in hl_reload.highlight_modules
 └── health.lua  ← :checkhealth
 ```
 

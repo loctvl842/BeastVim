@@ -1,0 +1,82 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Spec: packer-logging</title><style>
+:root{--bg:#fbfaf7;--fg:#1c1b19;--muted:#6b675f;--line:#dcd8cf;--card:#fff;--accent:#b4540a;--code:#f2efe8}
+@media (prefers-color-scheme:dark){:root{--bg:#161513;--fg:#ece8df;--muted:#a29d92;--line:#3a3732;--card:#1f1d1a;--accent:#e08a3c;--code:#12110f}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:24px 16px 80px}
+section{margin:32px 0}h1{margin:0 0 8px}h2{border-bottom:1px solid var(--line);padding-bottom:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+.mock{margin:14px 0;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.mock figcaption{padding:6px 14px;font-weight:600;border-bottom:1px solid var(--line);color:var(--accent)}
+.mock pre{margin:0;padding:12px 14px;background:var(--code);overflow-x:auto;font:13px/1.5 ui-monospace,Menlo,monospace}
+.note{margin:0;padding:6px 14px;color:var(--muted);font-size:14px}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+.step{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0}.step div{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.step .l{color:var(--muted);font-size:12px;text-transform:uppercase}
+@media(max-width:600px){.step{grid-template-columns:1fr}}
+ul{padding-left:20px}.muted{color:var(--muted)}
+.scr{background:#1d1f21;color:#c5c8c6;font:13px/1.5 ui-monospace,Menlo,monospace;border-top:1px solid var(--line)}
+.scr .ed{position:relative;padding:8px 12px;min-height:110px;overflow:hidden}.scr .ln{color:#6b6f73;margin-right:8px}
+.scr .toast{position:absolute;right:10px;top:8px;background:#2b2d30;border:1px solid #e5c07b;color:#e5c07b;padding:6px 10px;border-radius:6px;max-width:55%}
+.scr .bar{background:#2b2d30;color:#9da1a6;padding:1px 12px;display:flex;justify-content:space-between}
+.scr .lg{padding:6px 12px;overflow-x:auto;white-space:nowrap}.scr .r i{color:#6b6f73;font-style:normal}.scr .r u{text-decoration:none;color:#61afef}.scr .r em{color:#9da1a6;font-style:normal}
+.scr .w{color:#e5c07b}.scr .e{color:#e06c75}.scr .i{color:#98c379}.scr .cmd{padding:1px 12px}
+</style></head><body><main>
+<header data-spec="summary"><h1>packer-logging</h1><p>Packer (the plugin loader) starts writing to the shared log through <code>Log</code>. "Why did plugin X not load?" and "what did that failed install say?" can then be answered from <code>:BeastLog packer</code>, without reproducing the problem. <b>Nothing on screen changes</b>: toasts and the Packer window stay as they are.</p></header>
+<section data-spec="problem"><h2>Problem</h2><ul><li><b>Errors live for seconds.</b> Config errors, failed builds and failed installs show as a toast that disappears, with only a short reason.</li><li><b>Some failures leave no trace.</b> A colorscheme that cannot be applied, a corrupt or unwritable failure record: swallowed silently today.</li><li><b>No history.</b> You cannot tell what was skipped, what triggered a lazy load, or what an update did.</li></ul><p class="muted"><b>Why now:</b> Log is usable, and Packer runs before every other lib, so it is the first adopter and sets the pattern.</p></section>
+<section data-spec="target-behavior"><h2>Target behavior (log file)</h2>
+<figure class="mock" data-spec="state-1"><figcaption>STATE 1 - A normal start (default level)</figcaption><pre>2026-12-13T08:10:00.101Z pid=8123 I beast   start  nvim=0.13.0 sha=c7e4511 cwd=/Users/me/project
+2026-12-13T08:10:00.141Z pid=8123 I packer  setup done  plugins=34 eager=9 lazy=25 libs=22 skipped=0 failed=0 ms=38</pre><p class="note">One line per start. Nothing per plugin while healthy.</p></figure>
+<figure class="mock" data-spec="state-2"><figcaption>STATE 2 - A plugin could not be installed</figcaption><pre>... W packer  install failed  n=1 names=json err=&quot;vim.pack: `json`:\n  git clone failed ...(full error)&quot;
+... I packer  setup done  plugins=34 eager=8 lazy=25 libs=22 skipped=0 failed=1 ms=335</pre><p class="note">Same toast as today. The log keeps the whole error.</p></figure>
+<figure class="mock" data-spec="state-3"><figcaption>STATE 3 - Later start skips the known-broken plugin</figcaption><pre>... I packer  install skipped, retry window  n=1 names=json
+... I packer  setup done  plugins=34 eager=8 lazy=25 libs=22 skipped=1 failed=1 ms=37</pre></figure>
+<figure class="mock" data-spec="state-4"><figcaption>STATE 4 - A plugin&#x27;s own code fails</figcaption><pre>... E packer  plugin config failed  name=nvim-cmp err=&quot;...module &#x27;cmp.foo&#x27; not found...\nstack traceback:\n\t...&quot;</pre><p class="note">Same toast as today. The log has the full traceback.</p></figure>
+<figure class="mock" data-spec="state-5"><figcaption>STATE 5 - Debug: what loaded and why (BEAST_LOG=packer=debug)</figcaption><pre>... D packer  plugin loaded  name=telescope.nvim trigger=cmd detail=Telescope ms=14
+... D packer  plugin loaded  name=gitsigns.nvim trigger=event detail=BufReadPost ms=6
+... D packer  lib loaded     name=beast.libs.finder trigger=keys detail=&lt;leader&gt;ff ms=9
+... D packer  lib loaded     name=beast.libs.explorer trigger=module detail=beast.libs.explorer ms=3</pre><p class="note">Only when the load really happens, never for repeat triggers.</p></figure>
+<figure class="mock" data-spec="state-6"><figcaption>STATE 6 - Actions in the Packer window</figcaption><pre>... I packer  plugin updated   name=gitsigns.nvim
+... I packer  plugin deleted   name=old-plugin
+... I packer  install retried  name=json ok=true
+... E packer  update failed    name=gitsigns.nvim err=&quot;remote unreachable&quot;</pre></figure>
+<figure class="mock" data-spec="state-7"><figcaption>STATE 7 - The whole screen: failed install, then :BeastLog packer</figcaption>
+<div class="scr"><div class="ed"><div class="toast">&#9888; Could not install "json"<br>repository not found. Skipped for now.</div>
+<span class="ln">1</span> local M = {}<br><span class="ln">2</span> ...<br><span class="ln">3</span> return M<br><span class="ln">4</span><br><span class="ln">5</span></div>
+<div class="bar">init.lua</div>
+<div class="lg"><div class="r"><i>08:10:00.420</i> <b class="w">W</b> <u>packer</u> install failed <em>n=1 names=json err="vim.pack: `json`: git clone failed ..."</em></div>
+<div class="r"><i>08:10:00.431</i> <b class="i">I</b> <u>packer</u> setup done <em>plugins=34 eager=8 lazy=25 libs=22 skipped=0 failed=1 ms=335</em></div>
+<div class="r"><i>09:30:00.140</i> <b class="i">I</b> <u>packer</u> install skipped, retry window <em>n=1 names=json</em></div>
+<div class="r"><i>09:30:00.142</i> <b class="i">I</b> <u>packer</u> setup done <em>plugins=34 eager=8 lazy=25 libs=22 skipped=1 failed=1 ms=37</em></div>
+<div class="r"><i>10:02:11.870</i> <b class="e">E</b> <u>packer</u> plugin config failed <em>name=nvim-cmp err="...module 'cmp.foo' not found... stack traceback: ..."</em></div></div>
+<div class="bar">beast.log [packer] <span>5 lines &nbsp; 100%</span></div><div class="cmd">:BeastLog packer</div></div>
+<p class="note">Top: the editor with the toast that already exists today (unchanged). Bottom: the existing :BeastLog split filtered to Packer, warnings and errors coloured by level.</p></figure></section><section data-spec="scenarios"><h2>Scenarios</h2>
+<details class="card" data-spec="scenario-1" open><summary><b>1 - Healthy start</b></summary>
+<div class="step"><div><div class="l">You</div>You start nvim with everything installed.</div><div><div class="l">You see</div>:BeastLog packer shows one &quot;setup done&quot; line with counts and Packer&#x27;s time. No toast, no extra delay.</div></div>
+</details>
+<details class="card" data-spec="scenario-2" open><summary><b>2 - A plugin could not be downloaded</b></summary>
+<div class="step"><div><div class="l">You</div>Toast: Could not install &quot;json&quot;: repository not found. You dismiss it.</div><div><div class="l">You see</div>Later :BeastLog packer level=W shows the &quot;install failed&quot; line with the name and the whole git error.</div></div>
+<div class="step"><div><div class="l">You</div>Next start.</div><div><div class="l">You see</div>&quot;install skipped, retry window&quot; shows Packer did not retry json, on purpose.</div></div>
+</details>
+<details class="card" data-spec="scenario-3" open><summary><b>3 - A plugin&#x27;s config throws</b></summary>
+<div class="step"><div><div class="l">You</div>Toast shows &quot;Error in config for nvim-cmp&quot;, you miss it.</div><div><div class="l">You see</div>:BeastLog packer level=E shows the line with complete error and traceback.</div></div>
+<div class="step"><div><div class="l">You</div>Other plugins.</div><div><div class="l">You see</div>Load as before. Behavior is unchanged, only recorded.</div></div>
+</details>
+<details class="card" data-spec="scenario-4" open><summary><b>4 - Why did this plugin load now?</b></summary>
+<div class="step"><div><div class="l">You</div>Start with BEAST_LOG=packer=debug, press &lt;leader&gt;ff.</div><div><div class="l">You see</div>One &quot;lib loaded&quot; line: trigger=keys detail=&lt;leader&gt;ff and load time.</div></div>
+<div class="step"><div><div class="l">You</div>Press it again.</div><div><div class="l">You see</div>Nothing is written, already loaded.</div></div>
+</details>
+<details class="card" data-spec="scenario-5" open><summary><b>5 - Failures that used to be invisible</b></summary>
+<div class="step"><div><div class="l">You</div>Colorscheme missing, failure record corrupt or unwritable.</div><div><div class="l">You see</div>Screen unchanged (as today), but :BeastLog packer level=W now says what happened, with name and error.</div></div>
+</details>
+<details class="card" data-spec="scenario-6" open><summary><b>6 - Missing or circular dependency</b></summary>
+<div class="step"><div><div class="l">You</div>A plugin lists an unknown dependency, or two depend on each other.</div><div><div class="l">You see</div>Same toast. Log has WARN (unknown) or ERROR (circular) with plugin and chain, e.g. chain=a&gt;b&gt;a.</div></div>
+</details>
+<details class="card" data-spec="scenario-7" open><summary><b>7 - Update or delete from the Packer window</b></summary>
+<div class="step"><div><div class="l">You</div>Press u on one plugin, d on another.</div><div><div class="l">You see</div>One log line per action; an ERROR with the full error if it failed.</div></div>
+</details>
+<details class="card" data-spec="scenario-8" open><summary><b>8 - Logging broken or off</b></summary>
+<div class="step"><div><div class="l">You</div>Log folder read-only, or BEAST_LOG=*=off.</div><div><div class="l">You see</div>Packer loads everything exactly as before: same toasts, same startup time.</div></div>
+</details>
+</section><section data-spec="behavior-rules"><h2>Behavior rules</h2><ul><li><b>Screen output is unchanged.</b> Every existing toast and message stays as it is. The log is added next to them, never instead of them.</li><li><b>Errors are logged whole.</b> The complete error with traceback goes in the log, never a shortened or summarized one. Toasts may stay short.</li><li><b>Every error Packer catches is recorded once</b> where it is caught, at ERROR when it swallowed a failure, at WARN when it fell back to something else (skipped plugin, unknown dependency, unreadable failure record).</li><li><b>One event, one line.</b> A start with several failed installs writes one &quot;install failed&quot; line with the count and the names, not one line per plugin. No retry loop writes more than one line per episode.</li><li><b>Quiet when healthy.</b> At the default level a healthy start writes exactly one Packer line. Per-plugin and per-lib load lines exist only at debug.</li><li><b>Never on hot paths.</b> Triggers that fire often (events, keys, the module loader checking every <code>require</code>) write nothing themselves; only a load they actually cause can write a line.</li><li><b>No secrets.</b> Plugins are identified by name, not by their download address (an address could carry a token). Build commands log the command name, not the full command line.</li><li><b>Variable data goes in details, not the message.</b> Messages are fixed short phrases, so <code>:BeastLog packer</code> and grep find every occurrence.</li><li><b>Startup does not get slower.</b> Logging adds no measurable time to startup (checked with the startup benchmark, with logging on and with <code>BEAST_LOG=*=off</code>).</li></ul></section>
+<section data-spec="success-criteria"><h2>Success criteria</h2><ul style="list-style:none;padding:0"><li>&#9744; A healthy start writes exactly one Packer line (&quot;setup done&quot;) at the default level.</li><li>&#9744; A failed install writes one WARN line with the plugin names and the full error, and the toast is the same as before.</li><li>&#9744; A plugin config, init, build or lib setup error writes an ERROR line with the complete traceback.</li><li>&#9744; A later start that skips a known-broken plugin writes one &quot;install skipped, retry window&quot; line.</li><li>&#9744; With <code>BEAST_LOG=packer=debug</code>, each real lazy load of a plugin or lib writes one line with name, trigger and time; repeats write nothing.</li><li>&#9744; A missing colorscheme, a corrupt failure record and an unwritable failure record each write a WARN line (they were silent before).</li><li>&#9744; Unknown and circular dependencies are recorded with the plugin and the chain.</li><li>&#9744; Update, delete and retry from the Packer window write one INFO line each, and an ERROR line with the full error when they fail.</li><li>&#9744; With the log folder unwritable or <code>BEAST_LOG=*=off</code>, plugins load and toasts show exactly as before.</li><li>&#9744; The startup benchmark shows no regression.</li></ul></section>
+<section data-spec="out-of-scope"><h2>Out of scope</h2><ul><li><b>Changing toasts or messages.</b> Some Packer messages still use the plain message line instead of a toast. Moving them to toasts is a separate cleanup; this spec only adds log lines next to them.</li><li><b>Per-plugin timing breakdown.</b> The Packer profile view already shows it; the log only carries the total and per-load times.</li><li><b>Logging inside plugins.</b> Only Packer&#x27;s own actions are recorded, not what third-party plugins do.</li><li><b>Logging in other libs.</b> Each lib gets its own spec.</li><li><b>A log view inside the Packer window.</b> <code>:BeastLog packer</code> is the viewer.</li></ul></section></main></body></html>
