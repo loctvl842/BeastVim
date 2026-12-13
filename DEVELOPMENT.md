@@ -53,7 +53,7 @@ Libs log through the `Log` global (`local log = Log.get(M.meta.name)`). Design: 
 - Diagnostics go to the log; Toast is only for messages meant for the user.
 
 **5. Efficiency**
-- Never log from hot paths: statusline, scroll, decoration providers, `on_key`, per-redraw callbacks. Benches run with `BEAST_LOG=*=off`.
+- Never log from hot paths: statusline, scroll, decoration providers, `on_key`, per-redraw callbacks. A bench result must not depend on logging: hot paths never log, and `BEAST_LOG=*=off` silences every lib when you need to be sure.
 - A call below the current level must cost nothing: keep context small, and guard anything expensive: `if Log.enabled(log, vim.log.levels.DEBUG) then log.debug("items", { sample = vim.inspect(items, { depth = 2 }) }) end`.
 - Never log inside a loop over items; log once with a count.
 - Always go through `Log`. Writing to a raw `vim.log` logger corrupts long entries across processes: `vim.log` has no cross-process lock and an entry stays whole only below the 4096-byte stdio buffer (measured with 4 nvims x 300 lines: 0/1200 corrupted at 4000 bytes or less, 1014/1200 at 4090). `Log` writes longer entries with one `uv.fs_write` on an `O_APPEND` fd (measured atomic up to 2 MB).

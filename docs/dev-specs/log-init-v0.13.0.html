@@ -89,7 +89,7 @@
         <li><b>Spam control (per process):</b> per <code>lib + file:line</code>, <code>spam.burst</code> (5) entries per <code>spam.window_ms</code> (1000 ms); repeats are dropped and counted. The next entry from that key, or <code>VimLeavePre</code>, first writes <code>suppressed  dropped=57 key=finder:picker.lua:88</code>. First occurrences of an error are always whole; only repeats of one spamming call site are lost. <code>burst = 0</code> disables.</li>
       </ul></details>
     <details data-spec="design-levels" class="card"><summary><b>3 - Level resolution</b></summary>
-      <p>First match wins: runtime override (<code>set_level</code>, <code>*</code> included), <code>BEAST_LOG</code> lib, <code>BEAST_LOG</code> <code>*</code>, <code>levels[lib]</code>, <code>level</code> (default info). <code>BEAST_LOG</code> always beats the settings, so <code>BEAST_LOG=*=off</code> silences every lib (benches), even ones with their own setting; within each source the lib beats <code>*</code>. Bad entries are ignored with one WARN.</p></details>
+      <p>First match wins: runtime override (<code>set_level</code>, <code>*</code> included), <code>BEAST_LOG</code> lib, <code>BEAST_LOG</code> <code>*</code>, <code>levels[lib]</code>, <code>level</code> (default info). <code>BEAST_LOG</code> always beats the settings, so <code>BEAST_LOG=*=off</code> silences every lib , even ones with their own setting; within each source the lib beats <code>*</code>. Bad entries are ignored with one WARN.</p></details>
     <details data-spec="design-rotation" class="card"><summary><b>4 - Rotation (deferred, copy and gzip off the main thread)</b></summary>
 <pre>setup: only schedules Rotate.run(log, done) after VimEnter   (rotate = false skips it)
 run:   cheap metadata calls on the main thread; fs_copyfile (threadpool) and gzip (child process) async
@@ -134,7 +134,7 @@ end
 
 -- async callbacks are fine: the writer uses only io.write / os.date / vim.inspect
 vim.system(cmd, {}, function(out) log.info("git done", { code = out.code }) end)</pre>
-    <p class="muted">Rules: never log from statusline, scroll, decoration providers, <code>on_key</code> or per-redraw callbacks (benches run with <code>BEAST_LOG=*=off</code>). User-facing messages stay <code>Toast</code>. Messages are short constants; variable data goes in the <code>k=v</code> table so it is greppable. New API vs the PM spec: <code>Log.enabled(logger, level)</code>.</p>
+    <p class="muted">Rules: never log from statusline, scroll, decoration providers, <code>on_key</code> or per-redraw callbacks (<code>BEAST_LOG=*=off</code> silences every lib). User-facing messages stay <code>Toast</code>. Messages are short constants; variable data goes in the <code>k=v</code> table so it is greppable. New API vs the PM spec: <code>Log.enabled(logger, level)</code>.</p>
     <h3 data-spec="pseudo-code-per-lib">B. Illustrative instrumentation points (later specs, one lib each)</h3>
 <pre>finder   INFO  picker open/close, source start/exit(code, ms)   ERROR swallowed source/parse failures
 git      INFO  repo attach, blame job exit(code)                WARN  fallback to slow path; ERROR status parse
