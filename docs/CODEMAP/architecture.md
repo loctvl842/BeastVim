@@ -1,4 +1,4 @@
-<!-- Generated: 2026-11-25 | Files scanned: 382 | Token estimate: ~3380 -->
+<!-- Generated: 2026-12-13 | Files scanned: 389 | Token estimate: ~3380 -->
 
 # Architecture
 
@@ -94,6 +94,7 @@ lua/beast/
 | `Icon` | beast.icon | Icon lookup |
 | `Treesitter` | beast.libs.treesitter | `ensure_parser` for `BeastVim/<Lang>` extensions (module only; `setup`/`enable` stay lazy) |
 | `Mason` | beast.libs.mason | `bin` / `ensure_package` for `BeastVim/<Lang>` extensions |
+| `Log` | beast.libs.log | Shared log file: `Log.get(lib)` loggers, `:BeastLog` (set up first, before notify/toast, so every lib can log) |
 | `Toast` | beast.libs.toast | Toast notifications (registered eagerly in setup) |
 | `Bigfile` | beast.libs.bigfile | `is(buf)` / `disabled(buf, feature)`: big-file verdict libs consult (set up eagerly, after Toast) |
 | `Lsp` | beast.libs.lsp | LSP infra: register, capabilities, on_attach |
@@ -110,6 +111,7 @@ beast.setup(opts)
         (Util.mod loads the file only; Treesitter/Mason setup stay lazy)
   3.  packer.lazy("beast.theme", VimEnter+defer) → Theme.setup() +
         hl_reload.setup() + Theme.refresh() + reload_highlights()
+  3b. Log.setup(cfg.log) - EAGER, first (_G.Log set; rotation runs after VimEnter)
   4.  notify.setup(cfg.notify) + toast.setup(cfg.toast) — EAGER (_G.Toast set)
   4a. Bigfile.setup(cfg.bigfile) - EAGER (`nvim file` fires FileType before any deferred trigger)
   4b. messages.setup(cfg.messages) - EAGER (ui2 + toast routing; messages
