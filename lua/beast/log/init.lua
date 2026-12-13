@@ -134,9 +134,16 @@ function M.setup(opts)
 	vim.api.nvim_create_autocmd("FileType", {
 		group = group,
 		pattern = "beastlog",
-		once = true,
-		callback = function()
-			require("beast.log.highlight").attach()
+		callback = function(args)
+			require("beast.log.highlight").attach() -- idempotent
+			-- `q` closes the log window (the buffer when it is the last window), however it was opened.
+			vim.keymap.set("n", "q", function()
+				if #vim.api.nvim_tabpage_list_wins(0) > 1 then
+					vim.cmd.close()
+				else
+					vim.cmd.bdelete()
+				end
+			end, { buffer = args.buf, nowait = true, silent = true, desc = "Close the log" })
 		end,
 	})
 

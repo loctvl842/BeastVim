@@ -1,6 +1,6 @@
 -- :BeastLog. Loaded on first use.
 --
---   :BeastLog                     open beast.log in a split, cursor at the end
+--   :BeastLog                     open beast.log in a vertical split on the right, cursor at the end
 --   :BeastLog finder git          only lines of these libs
 --   :BeastLog level=W             only warnings and errors (level=warn works too)
 --   :BeastLog pid=8123            only one nvim instance
@@ -14,6 +14,8 @@ local config = require("beast.log.config")
 
 local M = {}
 
+-- A full-height window at the right edge, like :help opened with `wincmd L`.
+local SIDE = { vertical = true, split = "botright" }
 local LETTER = { T = 0, D = 1, I = 2, W = 3, E = 4 }
 local LEVEL_NAMES = { "trace", "debug", "info", "warn", "error", "off" }
 
@@ -86,7 +88,7 @@ end
 ---Open a file read-only in a split, cursor at the end.
 ---@param path string
 local function open_file(path)
-	vim.cmd.split({ args = { path }, mods = { split = "botright" } })
+	vim.cmd.split({ args = { path }, mods = SIDE })
 	vim.bo.modifiable = false
 	vim.cmd.normal({ args = { "G" }, bang = true })
 end
@@ -95,7 +97,7 @@ end
 ---@param label string
 ---@param lines string[]
 local function scratch(label, lines)
-	vim.cmd.new({ mods = { split = "botright" } })
+	vim.cmd.new({ mods = SIDE })
 	local buf = vim.api.nvim_get_current_buf()
 	vim.bo[buf].buftype, vim.bo[buf].bufhidden, vim.bo[buf].swapfile = "nofile", "wipe", false
 	-- The name shows in the winbar: keep it plain, and add the buffer number only when it is taken.
