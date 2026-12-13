@@ -28,7 +28,7 @@ Verified by spike (2026-12-10): several loggers with the same `name` append clea
 
 ### Repo Search
 - Searched for: `vim.log`, `stdpath("log")`, `stdpath('state')`, `nvim_create_user_command`, `_G.Toast`, `rev-parse`/git sha helpers, gzip handling, existing log/debug utilities, `loaded_gzip`.
-- Found: no logger exists. Only `vim.notify` calls (87) and `pcall`s (380). `lua/beast/init.lua:79` publishes `_G.Toast` eagerly (pattern to copy for `_G.Log`); `bigfile` is the closest small lib to mirror (`M.meta`, read-only `config.lua` proxy, `health.lua`). `lsp/init.lua:119` and `starter/init.lua:495` register `Beast*` user commands inside lib setup. gzip builtin plugin is not disabled, so `.gz` buffers open as text. `lua/beast/profile.lua` is a profiler, not a logger.
+- Found: no logger exists. Only `vim.notify` calls (87) and `pcall`s (380). `lua/beast/init.lua:79` publishes `_G.Toast` eagerly (pattern to copy for `_G.Log`); `bigfile` is the closest small lib to mirror (`M.meta`, read-only `config.lua` proxy, `health.lua`). `lsp/init.lua:119` and `starter/init.lua:495` register `Beast*` user commands inside lib setup. The root `init.lua` sets `vim.g.loaded_gzip = 1` (bundled gzip plugin disabled for startup time), so `.gz` buffers do NOT open as text: archives are decompressed by `:BeastLog archives` itself with `gzip -dc` (found when implementing Phase 3; the first draft of this spec assumed the plugin). `lua/beast/profile.lua` is a profiler, not a logger.
 - Reuse opportunity: Yes - lib layout (`init/config/health/meta`), read-only config proxy, `Util.mod` loading, `vim.ui.select` replacement lib for the archive picker, `Toast` for user notices.
 
 ### Built-in / Existing Lib Check
