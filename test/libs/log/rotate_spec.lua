@@ -154,6 +154,60 @@ t.describe("log rotation", function()
 		end)
 	end)
 
+	t.it("discards the content when keep_max is 0", function()
+		local path, dir = start({ keep_max = 0 })
+		write(path, string.rep("x", 2000))
+		local result = rotate()
+		t.eq(2000, result.rotated.bytes)
+		t.eq(nil, result.rotated.archive)
+		t.eq("", read(path))
+		t.eq({ "beast.log" }, vim.fn.readdir(dir))
+	end)
+
+	t.it("calls done once and releases the lock even when done throws", function()
+		local path, dir = start()
+		write(path, string.rep("x", 2000))
+		local calls = n.exec_lua(function()
+			local calls, finished = 0, false
+			require("beast.libs.log.rotate").run(Log.get("log"), function()
+				calls = calls + 1
+				error("done blew up")
+			end)
+			vim.wait(15000, function()
+				return calls > 0
+			end, 5)
+			vim.wait(100)
+			return calls
+		end)
+		t.eq(1, calls)
+		t.eq(0, vim.fn.isdirectory(dir .. "/beast.log.lock"))
+		t.eq(string.rep("x", 2000), gunzip(dir .. "/beast.log-1.gz"))
+	end)
+
+	t.describe("resuming after an interrupted run", function()
+		t.it("compresses a plain beast.log-1 left by a run that quit before gzip", function()
+			local path, dir = start()
+			write(dir .. "/beast.log-1", "left over")
+			write(path, "small\n")
+			rotate()
+			t.eq(nil, read(dir .. "/beast.log-1"))
+			t.eq("left over", gunzip(dir .. "/beast.log-1.gz"))
+		end)
+
+		t.it("shifts around a numbering gap and replaces a partial .gz with its complete plain twin", function()
+			local path, dir = start()
+			write(dir .. "/beast.log-1.gz", "one")
+			write(dir .. "/beast.log-3.gz", "partial") -- no -2; an interrupted gzip left a partial .gz...
+			write(dir .. "/beast.log-3", "complete") -- ...next to the plain original
+			write(path, string.rep("x", 2000))
+			rotate()
+			t.eq(string.rep("x", 2000), gunzip(dir .. "/beast.log-1.gz"))
+			t.eq("one", read(dir .. "/beast.log-2.gz"))
+			t.eq("complete", gunzip(dir .. "/beast.log-4.gz"))
+			t.eq(nil, read(dir .. "/beast.log-4"))
+		end)
+	end)
+
 	t.it("does not disturb another process that keeps appending to the live file", function()
 		local path = start()
 		write(path, string.rep("x", 2000))
@@ -193,10 +247,15 @@ t.describe("log rotation", function()
 		write(path, string.rep("x", 2000))
 		n.exec_lua(function()
 			Log.setup({ rotate_size = 1000 }) -- rotate is on again: runs once the loop is idle
+			local live = require("beast.libs.log.config").path
 			vim.wait(15000, function()
-				return vim.uv.fs_stat(vim.fs.joinpath(vim.fn.stdpath("log"), "beast.log-1.gz")) ~= nil
+				local f = io.open(live, "r")
+				local text = f and f:read("*a") or ""
+				if f then
+					f:close()
+				end
+				return text:find("  rotated  archive=", 1, true) ~= nil -- the start line follows it in the same callback
 			end, 10)
-			vim.wait(200)
 		end)
 		t.ok(vim.uv.fs_stat(dir .. "/beast.log-1.gz") ~= nil)
 		local entries = L.entries(path, true)
