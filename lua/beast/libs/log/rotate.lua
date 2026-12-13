@@ -35,7 +35,7 @@ end
 
 ---Archives in the log directory, highest number first.
 ---@return Beast.Log.Archive[]
-local function archives()
+function M.archives()
 	local out = {}
 	local req = uv.fs_scandir(config.dir)
 	while req do
@@ -134,7 +134,7 @@ function M.run(log, done)
 	---@param rotated Beast.Log.Rotated?
 	local function compress(rotated)
 		local plain = {}
-		for _, a in ipairs(archives()) do
+		for _, a in ipairs(M.archives()) do
 			if not a.gz then
 				plain[#plain + 1] = a.path
 			end
@@ -155,7 +155,7 @@ function M.run(log, done)
 	end
 
 	guard(function()
-		local list = prune(archives())
+		local list = prune(M.archives())
 		local stat = uv.fs_stat(config.path)
 		if not (stat and stat.size > config.rotate_size) then
 			return compress(nil)
