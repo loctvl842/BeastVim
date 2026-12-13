@@ -35,6 +35,50 @@ local function resolve(name)
 	return runtime[name] or runtime_all or config.level_for(name)
 end
 
+---Short revision of the config repo, read straight from .git (no process is started).
+---@return string
+local function git_sha()
+	local function read(path)
+		local f = io.open(path, "r")
+		local text = f and f:read("*a")
+		if f then
+			f:close()
+		end
+		return text
+	end
+	local git = config.root .. ".git/"
+	local head = read(git .. "HEAD")
+	if not head then
+		return "unknown"
+	end
+	local ref = head:match("^ref: (%S+)")
+	if not ref then
+		return head:sub(1, 7)
+	end
+	local sha = read(git .. ref)
+	if not sha then
+		local packed = read(git .. "packed-refs")
+		sha = packed and packed:match("(%x+) " .. vim.pesc(ref))
+	end
+	return sha and sha:sub(1, 7) or "unknown"
+end
+
+---Run `fn` once the UI is up (now, when setup runs late).
+---@param group integer
+---@param fn fun()
+local function after_enter(group, fn)
+	if vim.v.vim_did_enter == 1 then
+		return vim.schedule(fn)
+	end
+	vim.api.nvim_create_autocmd("VimEnter", {
+		group = group,
+		once = true,
+		callback = function()
+			vim.schedule(fn)
+		end,
+	})
+end
+
 ---Can beast.log be appended to?
 ---@return boolean
 local function writable()
@@ -57,8 +101,9 @@ function M.setup(opts)
 		vim.log.set_level(logger, resolve(name))
 	end
 
+	local group = vim.api.nvim_create_augroup("BeastLog", { clear = true })
 	vim.api.nvim_create_autocmd("VimLeavePre", {
-		group = vim.api.nvim_create_augroup("BeastLog", { clear = true }),
+		group = group,
 		desc = "Write pending suppressed-entry summaries",
 		callback = format.flush,
 	})
@@ -74,9 +119,27 @@ function M.setup(opts)
 		return
 	end
 
+	-- Created here, on the main thread: the rotation callbacks run in a fast event and cannot create it.
+	local own = M.get(M.meta.name)
 	local invalid = config.env().invalid
 	if #invalid > 0 then
-		M.get(M.meta.name).warn("ignored BEAST_LOG entries", { entries = table.concat(invalid, ",") })
+		own.warn("ignored BEAST_LOG entries", { entries = table.concat(invalid, ",") })
+	end
+
+	local v = vim.version()
+	local start = { nvim = ("%d.%d.%d"):format(v.major, v.minor, v.patch), sha = git_sha(), cwd = vim.uv.cwd() }
+	own.info("start", start)
+
+	if config.rotate then
+		after_enter(group, function()
+			require("beast.libs.log.rotate").run(own, function(rotated)
+				if rotated then
+					-- The live file was just emptied: begin it with this session's header.
+					own.info("rotated", { archive = rotated.archive:match("[^/]+$"), bytes = rotated.bytes })
+					own.info("start", start)
+				end
+			end)
+		end)
 	end
 end
 

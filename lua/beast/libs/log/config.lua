@@ -5,6 +5,7 @@
 ---@class Beast.Log.Config
 ---@field level? string|integer default level for every lib: trace, debug, info, warn, error or off
 ---@field levels? table<string, string|integer> per-lib level override, keyed by lib name
+---@field rotate? boolean rotate, prune and compress archives after startup
 ---@field rotate_size? integer rotate beast.log at startup when it is bigger than this many bytes
 ---@field keep_days? integer delete archives older than this many days
 ---@field keep_max? integer never keep more archives than this
@@ -30,6 +31,7 @@ local LEVELS = {
 local defaults = {
 	level = "info",
 	levels = {},
+	rotate = true,
 	rotate_size = 5 * 1024 * 1024,
 	keep_days = 7,
 	keep_max = 7,
