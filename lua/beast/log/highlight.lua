@@ -56,7 +56,7 @@ function M.attach()
 		return
 	end
 	attached = true
-	require("beast").apply_highlights("beast.libs.log.highlights")
+	require("beast").apply_highlights("beast.log.highlights")
 	vim.api.nvim_set_decoration_provider(ns, {
 		on_win = function(_, _, buf)
 			return vim.bo[buf].filetype == "beastlog"

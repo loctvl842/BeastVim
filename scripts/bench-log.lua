@@ -1,7 +1,7 @@
 -- =========================================================================
 -- Bench: Beast Log lib
 -- =========================================================================
--- Headless benchmark for `lua/beast/libs/log`.
+-- Headless benchmark for `lua/beast/log`.
 --
 --   * Run as: nvim --clean --headless -l scripts/bench-log.lua
 --   * Final stdout line begins with `BENCH ` and includes name=log, the metrics and status.
@@ -34,12 +34,12 @@ local state = vim.fn.tempname()
 vim.env.XDG_STATE_HOME = state
 vim.env.BEAST_LOG = nil -- a user's BEAST_LOG would change what is measured
 
-local ok, Log = pcall(require, "beast.libs.log")
+local ok, Log = pcall(require, "beast.log")
 if not ok then
 	print("BENCH name=log status=ERROR setup=" .. tostring(Log))
 	os.exit(2)
 end
-local config = require("beast.libs.log.config")
+local config = require("beast.log.config")
 
 local uv = vim.uv
 
@@ -112,7 +112,7 @@ timer:start(1, 1, function()
 	last = now
 end)
 local finished
-require("beast.libs.log.rotate").run(Log.get("log"), function()
+require("beast.log.rotate").run(Log.get("log"), function()
 	finished = true
 end)
 vim.wait(20000, function()

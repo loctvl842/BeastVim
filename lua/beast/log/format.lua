@@ -11,7 +11,7 @@
 -- local-time "[START] ... logging initiated" line every time it opens a file, one per lib, which
 -- has no place in a UTC log.
 
-local config = require("beast.libs.log.config")
+local config = require("beast.log.config")
 
 local uv = vim.uv
 

@@ -12,7 +12,7 @@
 --
 -- A `beast.log.lock` directory (atomic mkdir) keeps two nvims from rotating at once.
 
-local config = require("beast.libs.log.config")
+local config = require("beast.log.config")
 
 local uv = vim.uv
 

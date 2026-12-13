@@ -1,20 +1,23 @@
--- Log: one shared, rotated log file for every BeastVim lib, on top of nvim 0.13 `vim.log`.
+-- Log: one shared, rotated log file for all of BeastVim, on top of nvim 0.13 `vim.log`.
 --
---   local log = Log.get("finder")     -- once, at the top of the lib (main thread)
+-- Core, not a lib: `beast.setup` publishes `_G.Log` and runs `Log.setup` before anything else, so
+-- any module may use it at the top of its file.
+--
+--   local log = Log.get("finder")     -- once, at the top of the module (main thread)
 --   log.warn("source failed", { src = src, code = code })
 --
--- Every lib gets its own `vim.log` logger (own level, own formatter) but they all use the name
+-- Every name gets its own `vim.log` logger (own level, own formatter) but they all use the name
 -- "beast", so they append to the same `beast.log`. Message and context conventions:
 -- DEVELOPMENT.md, "Logging message convention".
 
-local config = require("beast.libs.log.config")
-local format = require("beast.libs.log.format")
+local config = require("beast.log.config")
+local format = require("beast.log.format")
 
 ---@class Beast.Log
 local M = {}
 
----@type Beast.Lib.Meta
-M.meta = { name = "log", description = "Shared, rotated log file for all of BeastVim, on top of vim.log" }
+---Name of the logger BeastVim's own log lines (start, rotated, BEAST_LOG problems) are written under.
+local NAME = "log"
 
 local levels = vim.log.levels
 
@@ -133,17 +136,17 @@ function M.setup(opts)
 		pattern = "beastlog",
 		once = true,
 		callback = function()
-			require("beast.libs.log.highlight").attach()
+			require("beast.log.highlight").attach()
 		end,
 	})
 
 	vim.api.nvim_create_user_command("BeastLog", function(o)
-		require("beast.libs.log.cmd").run(o.fargs)
+		require("beast.log.cmd").run(o.fargs)
 	end, {
 		nargs = "*",
 		desc = "Open beast.log: filter by lib, level=, pid=; archives; set <lib> <level>",
 		complete = function(_, line)
-			return require("beast.libs.log.cmd").complete(line)
+			return require("beast.log.cmd").complete(line)
 		end,
 	})
 
@@ -159,7 +162,7 @@ function M.setup(opts)
 	end
 
 	-- Created here, on the main thread: the rotation callbacks run in a fast event and cannot create it.
-	local own = M.get(M.meta.name)
+	local own = M.get(NAME)
 	local invalid = config.env().invalid
 	if #invalid > 0 then
 		own.warn("ignored BEAST_LOG entries", { entries = table.concat(invalid, ",") })
@@ -171,7 +174,7 @@ function M.setup(opts)
 
 	if config.rotate then
 		after_enter(group, function()
-			require("beast.libs.log.rotate").run(own, function(rotated)
+			require("beast.log.rotate").run(own, function(rotated)
 				if rotated then
 					-- The live file was just emptied: begin it with this session's header.
 					own.info("rotated", { archive = rotated.archive and rotated.archive:match("[^/]+$") or "none", bytes = rotated.bytes })

@@ -40,6 +40,12 @@ function M.setup(opts)
 		cfg.starter.keys = {}
 	end
 
+	-- Log is core, not a lib, and comes first: modules call `Log.get` at the top of their file, so
+	-- everything loaded below (packer, option, every Util.mod lib) needs the global to exist. Nothing
+	-- guards this: a module loaded before it fails on `Log` being nil.
+	_G.Log = require("beast.log") ---@type Beast.Log
+	Log.setup(cfg.log or {})
+
 	local packer = require("beast.libs.packer")
 
 	require("beast.option")
@@ -73,10 +79,6 @@ function M.setup(opts)
 			M.reload_highlights()
 		end,
 	})
-
-	-- Log: global and first, so every other lib can log from its own setup
-	_G.Log = require("beast.libs.log") ---@type Beast.Log
-	Log.setup(cfg.log or {})
 
 	-- Notification
 	require("beast.libs.notify").setup(cfg.notify or {})

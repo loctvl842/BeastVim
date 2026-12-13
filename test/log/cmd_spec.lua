@@ -1,4 +1,4 @@
-local L = require("test.libs.log.helpers.log")
+local L = require("test.log.helpers.log")
 local h = require("test.helper")
 local t = require("test.testutil")
 local n = h.n
@@ -217,7 +217,7 @@ t.describe("log health", function()
 					end
 				end,
 			})
-			require("beast.libs.log.health").check()
+			require("beast.log.health").check()
 			vim.health = real
 			return table.concat(lines, "\n")
 		end)

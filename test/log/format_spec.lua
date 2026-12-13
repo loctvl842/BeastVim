@@ -1,4 +1,4 @@
-local L = require("test.libs.log.helpers.log")
+local L = require("test.log.helpers.log")
 local h = require("test.helper")
 local t = require("test.testutil")
 local n = h.n
@@ -201,7 +201,7 @@ t.describe("log entry size", function()
 		f:write([[
 			vim.opt.runtimepath:prepend(vim.fn.getcwd())
 			local id = os.getenv("ID")
-			Log = require("beast.libs.log")
+			Log = require("beast.log")
 			Log.setup({ spam = { burst = 0 }, max_entry = 2 * 1024 * 1024, rotate = false })
 			local log = Log.get("multi")
 			for _, spec in ipairs({ { 3900, 300 }, { 4200, 100 }, { 20000, 50 }, { 200000, 20 }, { 1000000, 5 } }) do
