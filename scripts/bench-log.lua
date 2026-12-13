@@ -32,6 +32,7 @@ package.path = "./lua/?.lua;./lua/?/init.lua;" .. package.path
 -- A private state dir: the bench must not touch the real beast.log.
 local state = vim.fn.tempname()
 vim.env.XDG_STATE_HOME = state
+vim.env.BEAST_LOG = nil -- a user's BEAST_LOG would change what is measured
 
 local ok, Log = pcall(require, "beast.libs.log")
 if not ok then
