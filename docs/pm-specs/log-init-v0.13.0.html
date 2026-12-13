@@ -139,11 +139,10 @@ log.debug("query", { text = "init" })   -- only written if finder is at debug
       <li>Hot paths (statusline, scrolling, key-to-paint) never log. Benchmarks and specs run with logging off.</li>
       <li>Rotation is checked at startup only; a long-lived session can pass 5 MB until the next start.</li>
       <li>Retention is configurable: keep_days (default 7, by file modified time) and keep_max (default 7). The 5 MB size is rotate_size. Settings are read once at startup.</li>
-      <li>Each lib's logger writes its own "logging initiated" line on first write: one per active lib per session.</li>
       <li>Lines are appended whole; different nvims never merge into one line, whatever the size.</li>
       <li>Long entries (an error with a traceback, even 100 KB) are written in full. Only beyond max_entry (256 KB) is an entry cut, ending with <code>...[truncated]</code>.</li>
       <li>If one place keeps logging the same thing, only the first few entries per second (5) are kept; the rest are dropped and counted in one <code>suppressed ... dropped=N</code> line. Repeats from a spamming source may be lost; first occurrences never are.</li>
-      <li>All times are UTC. Exception: neovim's own "logging initiated" line uses local time.</li>
+      <li>All times are UTC, regardless of the machine's time zone. beast.log contains nothing but entries: no markers or other lines.</li>
       <li>Timestamps are in every line, so archives need no dates in their names; 1 is newest.</li>
     </ul>
   </section>
