@@ -58,7 +58,7 @@ local function git_sha()
 	local sha = read(git .. ref)
 	if not sha then
 		local packed = read(git .. "packed-refs")
-		sha = packed and packed:match("(%x+) " .. vim.pesc(ref))
+		sha = packed and (packed .. "\n"):match("(%x+) " .. vim.pesc(ref) .. "\n")
 	end
 	return sha and sha:sub(1, 7) or "unknown"
 end
@@ -159,7 +159,7 @@ function M.setup(opts)
 			require("beast.libs.log.rotate").run(own, function(rotated)
 				if rotated then
 					-- The live file was just emptied: begin it with this session's header.
-					own.info("rotated", { archive = rotated.archive:match("[^/]+$"), bytes = rotated.bytes })
+					own.info("rotated", { archive = rotated.archive and rotated.archive:match("[^/]+$") or "none", bytes = rotated.bytes })
 					own.info("start", start)
 				end
 			end)

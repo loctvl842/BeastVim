@@ -58,17 +58,34 @@ local function lock_path()
 	return config.path .. ".lock"
 end
 
+---@param path string
+---@return boolean
+local function stale(path)
+	local stat = uv.fs_stat(path)
+	return stat ~= nil and os.time() - stat.mtime.sec > LOCK_STALE
+end
+
 ---@return boolean acquired
 local function lock()
 	if uv.fs_mkdir(lock_path(), 448) then
 		return true
 	end
-	local stat = uv.fs_stat(lock_path())
-	if stat and os.time() - stat.mtime.sec > LOCK_STALE then
-		uv.fs_rmdir(lock_path())
-		return uv.fs_mkdir(lock_path(), 448) and true or false
+	if not stale(lock_path()) then
+		return false
 	end
-	return false
+	-- Take over an abandoned lock by renaming it away: of several instances doing this, one rename
+	-- succeeds. Check what was moved: if another instance had already replaced the stale lock with
+	-- a fresh one, put it back.
+	local taken = lock_path() .. "." .. uv.os_getpid()
+	if not uv.fs_rename(lock_path(), taken) then
+		return false
+	end
+	if not stale(taken) then
+		uv.fs_rename(taken, lock_path())
+		return false
+	end
+	uv.fs_rmdir(taken)
+	return uv.fs_mkdir(lock_path(), 448) and true or false
 end
 
 ---Delete archives that are too old or beyond `keep_max`.
@@ -101,23 +118,42 @@ local function shift(list)
 end
 
 ---@class Beast.Log.Rotated
----@field archive string
+---@field archive? string nil when `keep_max` is 0 and the content was discarded
 ---@field bytes integer
+
+---Empty the live file in place: every writer appends (O_APPEND), so none loses its position.
+---@return boolean ok
+local function truncate()
+	local fd = uv.fs_open(config.path, "r+", 420)
+	local ok = fd and uv.fs_ftruncate(fd, 0)
+	if fd then
+		uv.fs_close(fd)
+	end
+	return ok and true or false
+end
 
 ---Prune old archives, rotate `beast.log` when it is over `rotate_size`, compress plain archives.
 ---@param log vim.Log where failures are reported
 ---@param done? fun(rotated: Beast.Log.Rotated?) called when finished; `rotated` when the live file was rotated
 function M.run(log, done)
 	done = done or function() end
+	local can_gzip = config.compress and vim.fn.executable("gzip") == 1 -- main thread, before the lock
 	if not lock() then
 		return done(nil)
 	end
-	local can_gzip = config.compress and vim.fn.executable("gzip") == 1
 
+	local finished = false
 	---@param rotated Beast.Log.Rotated?
 	local function finish(rotated)
+		if finished then
+			return
+		end
+		finished = true
 		uv.fs_rmdir(lock_path())
-		done(rotated)
+		local ok, err = pcall(done, rotated)
+		if not ok then
+			log.error("rotation callback failed", { err = err })
+		end
 	end
 
 	---Run `fn` from a libuv callback: a failure is logged and ends the run instead of being lost.
@@ -160,6 +196,14 @@ function M.run(log, done)
 		if not (stat and stat.size > config.rotate_size) then
 			return compress(nil)
 		end
+		if config.keep_max < 1 then
+			-- No archives wanted: the content is discarded.
+			if not truncate() then
+				log.error("rotation truncate failed")
+				return finish(nil)
+			end
+			return compress({ bytes = stat.size })
+		end
 		shift(list)
 		local archive = archive_path(1, false)
 		uv.fs_copyfile(
@@ -167,14 +211,14 @@ function M.run(log, done)
 			archive,
 			guard(function(err)
 				if err then
+					uv.fs_unlink(archive) -- no partial archive: the next run would shift it like a real one
 					log.error("rotation copy failed", { err = err })
 					return finish(nil)
 				end
-				-- Truncate in place: every writer appends (O_APPEND), so none loses its position.
-				local fd = uv.fs_open(config.path, "r+", 420)
-				if fd then
-					uv.fs_ftruncate(fd, 0)
-					uv.fs_close(fd)
+				if not truncate() then
+					uv.fs_unlink(archive)
+					log.error("rotation truncate failed")
+					return finish(nil)
 				end
 				compress({ archive = archive, bytes = stat.size })
 			end)

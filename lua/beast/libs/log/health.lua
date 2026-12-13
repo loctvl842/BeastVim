@@ -17,7 +17,7 @@ function M.check()
 	if stat and stat.size > config.rotate_size * 2 then
 		health.warn(
 			("beast.log is %.1f MB (rotate_size is %.1f MB)"):format(stat.size / 1048576, config.rotate_size / 1048576),
-			"It rotates at the next start"
+			config.rotate and "It rotates at the next start" or "Rotation is off: set rotate = true"
 		)
 	elseif stat then
 		health.ok(("beast.log is %.1f KB"):format(stat.size / 1024))
