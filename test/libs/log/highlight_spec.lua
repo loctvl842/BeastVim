@@ -30,6 +30,7 @@ t.describe("log highlight spans", function()
 			"Lib=finder",
 			"Source=picker.lua:88",
 			"Warn=W",
+			"Value=<line>", -- the whole context; the keys are painted over it
 			"Key=code",
 			"Key=src",
 		}, spans(ENTRY))
@@ -127,7 +128,9 @@ t.describe("log highlight on screen", function()
 		t.neq(0, attr(1, 1)) -- timestamp
 		t.neq(0, attr(1, col(1, "n="))) -- context key
 		t.eq(0, attr(1, col(1, "opened"))) -- message
-		t.eq(0, attr(1, col(1, "n=") + 2)) -- context value
+		t.neq(0, attr(1, col(1, "n=") + 2)) -- context value
+		t.neq(attr(1, col(1, "n=")), attr(1, col(1, "n=") + 2)) -- the key and its value are different tiers
+		t.neq(attr(1, 1), attr(1, col(1, "n=") + 2)) -- metadata is dimmer than values
 		t.neq(0, attr(3, 2)) -- traceback line
 		t.eq("", n.eval("v:errmsg"))
 	end)
