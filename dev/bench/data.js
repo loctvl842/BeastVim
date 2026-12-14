@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797269909915,
+  "lastUpdate": 1797270681582,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4221,6 +4221,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) max",
             "value": 68.022263,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "217f012123f00768f0aa19528e59b3396f019bd7",
+          "message": "Merge pull request #9 from loctvl842/fix/beast-log-view\n\nfix(log): make the filtered :Beast log view render, and log the session start under beast",
+          "timestamp": "2026-12-15T00:50:56+07:00",
+          "tree_id": "e2f68992a09ba37014d0ace618ae8e2d0514ba1a",
+          "url": "https://github.com/loctvl842/BeastVim/commit/217f012123f00768f0aa19528e59b3396f019bd7"
+        },
+        "date": 1797270680985,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 57.896802099999995,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) stddev",
+            "value": 4.301119851862425,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 54.274264,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) max",
+            "value": 67.53621600000001,
             "unit": "ms"
           }
         ]
