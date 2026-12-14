@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797267122391,
+  "lastUpdate": 1797269305421,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4133,6 +4133,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) max",
             "value": 50.811597,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0d735d473ea0b03ada1c641507e91d98c3bce61a",
+          "message": "Merge pull request #7 from loctvl842/feat/finder-idle\n\nfeat(finder): finder.idle() and idle-aware test waits, suite 360s to 182s",
+          "timestamp": "2026-12-15T00:28:01+07:00",
+          "tree_id": "c848731d8907be6f56b3d8f3feff2a675e943acc",
+          "url": "https://github.com/loctvl842/BeastVim/commit/0d735d473ea0b03ada1c641507e91d98c3bce61a"
+        },
+        "date": 1797269304826,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 60.22346354999999,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) stddev",
+            "value": 1.9321638596990698,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 58.183065000000006,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) max",
+            "value": 64.979044,
             "unit": "ms"
           }
         ]
