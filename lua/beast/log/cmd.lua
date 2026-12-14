@@ -215,7 +215,10 @@ end
 ---@param lead string the word being typed
 ---@return string[]
 function M.complete(args, lead)
-	local libs = require("beast.log").names()
+	-- `log` and `beast` are BeastVim's own loggers (rotation, session start): not offered as libs to filter or set.
+	local libs = vim.tbl_filter(function(name)
+		return name ~= "log" and name ~= "beast"
+	end, require("beast.log").names())
 	if lead:match("^level=") then
 		return vim.tbl_map(function(name)
 			return "level=" .. name
