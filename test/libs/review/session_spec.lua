@@ -80,6 +80,7 @@ t.describe("review session", function()
 
 			function fx.has_notice(text)
 				return vim.iter(fx.notices):any(function(m)
+					---@diagnostic disable-next-line: undefined-field
 					return m:find(text, 1, true) ~= nil
 				end)
 			end

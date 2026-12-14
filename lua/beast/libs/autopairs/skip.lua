@@ -45,6 +45,8 @@ local function skip_ts(cfg, ctx)
 		return false
 	end
 	local lookup_col = math.max(ctx.col - 1, 0)
+	-- TODO(nvim-0.15): switch to vim.treesitter.get_captures(), the replacement only exists from 0.15
+	---@diagnostic disable-next-line: deprecated
 	local ok, captures = pcall(vim.treesitter.get_captures_at_pos, 0, ctx.row - 1, lookup_col)
 	if not ok then
 		return false

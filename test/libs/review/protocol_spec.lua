@@ -540,6 +540,7 @@ t.describe("review MCP protocol", function()
 						fx.tool(fx.c, "openFile", { filePath = fx.make_file("x\n") })
 						local editors = vim.json.decode(fx.tool_text(fx.tool(fx.c, "getOpenEditors", {})))
 						return vim.iter(editors.tabs):any(function(tl)
+							---@diagnostic disable-next-line: undefined-field
 							return tl.uri == "file://" .. vim.api.nvim_buf_get_name(0)
 						end)
 					end)
