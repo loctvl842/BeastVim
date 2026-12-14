@@ -88,6 +88,7 @@ function M.preview(view, item)
 	diff.draw(view, diff.rows(item), " " .. item.file .. " ")
 end
 
+---@param item Beast.Finder.Gh.FileItem
 function M.open(session, item)
 	require("beast.libs.finder.action").open_diff(session.main_win, item)
 end
