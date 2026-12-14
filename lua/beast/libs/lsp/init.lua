@@ -116,10 +116,9 @@ local function build_info()
 	return table.concat(lines, "\n")
 end
 
-local function install_commands()
-	vim.api.nvim_create_user_command("BeastLspInfo", function()
-		vim.notify(build_info(), vim.log.levels.INFO, { title = "BeastVim LSP" })
-	end, { desc = "Show BeastVim LSP state for current buffer" })
+---Show BeastVim LSP state for the current buffer.
+function M.info()
+	vim.notify(build_info(), vim.log.levels.INFO, { title = "BeastVim LSP" })
 end
 
 ---@param opts? Beast.Lsp.Config
@@ -133,7 +132,9 @@ function M.setup(opts)
 	vim.diagnostic.config(config.diagnostics)
 	require("beast.libs.lsp.attach").setup()
 	require("beast").apply_highlights("beast.libs.lsp.highlights")
-	install_commands()
+	require("beast.command").register("lsp", {
+		info = { run = M.info, desc = "Show BeastVim LSP state for current buffer" },
+	})
 end
 
 ---Register an LSP server. Merges the spec into `vim.lsp.config(name, ...)`

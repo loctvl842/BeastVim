@@ -125,7 +125,7 @@ function M.setup(opts)
 		callback = format.flush,
 	})
 
-	-- beast.log and its plain archives are "beastlog" however they are opened (:BeastLog, :e, finder);
+	-- beast.log and its plain archives are "beastlog" however they are opened (:Beast log, :e, finder);
 	-- the first such buffer registers the highlighter.
 	vim.filetype.add({
 		filename = { [config.path] = "beastlog" },
@@ -149,14 +149,16 @@ function M.setup(opts)
 		end,
 	})
 
-	vim.api.nvim_create_user_command("BeastLog", function(o)
-		require("beast.log.cmd").run(o.fargs)
-	end, {
-		nargs = "*",
-		desc = "Open beast.log: filter by lib, level=, pid=; archives; set <lib> <level>",
-		complete = function(_, line)
-			return require("beast.log.cmd").complete(line)
-		end,
+	require("beast.command").register("log", {
+		default = {
+			desc = "Open beast.log: filter by lib, level=, pid=; archives; set <lib> <level>",
+			run = function(args)
+				require("beast.log.cmd").run(args)
+			end,
+			complete = function(args, lead)
+				return require("beast.log.cmd").complete(args, lead)
+			end,
+		},
 	})
 
 	if not writable() then

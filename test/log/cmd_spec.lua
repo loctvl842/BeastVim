@@ -51,7 +51,7 @@ local function run(cmd)
 	end, cmd)
 end
 
-t.describe("BeastLog", function()
+t.describe("Beast log", function()
 	---Layout of the current tab: "row" is windows side by side, "col" one above the other.
 	---@return string kind, integer wins
 	local function layout()
@@ -63,7 +63,7 @@ t.describe("BeastLog", function()
 
 	t.it("opens in a vertical split on the right, full height", function()
 		start()
-		run("BeastLog")
+		run("Beast log")
 		t.eq({ "row", 2 }, layout())
 		t.eq(
 			true,
@@ -72,13 +72,13 @@ t.describe("BeastLog", function()
 				return vim.fn.win_screenpos(win)[2] > 1 and vim.api.nvim_win_get_height(win) == vim.api.nvim_win_get_height(vim.fn.win_getid(1))
 			end)
 		)
-		run("BeastLog finder") -- a filtered view opens the same way
+		run("Beast log finder") -- a filtered view opens the same way
 		t.eq({ "row", 3 }, layout())
 	end)
 
 	t.it("quits with q: the window closes and the buffer leaves the buffer list", function()
 		local path = start()
-		for _, cmd in ipairs({ "BeastLog", "BeastLog finder" }) do
+		for _, cmd in ipairs({ "Beast log", "Beast log finder" }) do
 			local r = run(cmd)
 			t.eq(2, r.wins)
 			local buf = n.exec_lua(function()
@@ -113,7 +113,7 @@ t.describe("BeastLog", function()
 
 	t.it("opens beast.log read-only in a split with the cursor on the last line", function()
 		local path = start()
-		local r = run("BeastLog")
+		local r = run("Beast log")
 		t.eq(2, r.wins)
 		t.eq(vim.uv.fs_realpath(path), vim.uv.fs_realpath(r.name))
 		t.eq(false, r.modifiable)
@@ -122,7 +122,7 @@ t.describe("BeastLog", function()
 
 	t.it("filters by lib and keeps the traceback with its entry", function()
 		start()
-		local r = run("BeastLog finder")
+		local r = run("Beast log finder")
 		t.eq(5, #r.lines)
 		t.matches("pid=111 I finder", r.lines[1])
 		t.eq("\tstack traceback:", r.lines[3])
@@ -135,13 +135,13 @@ t.describe("BeastLog", function()
 
 	t.it("names the buffer after the filter and numbers a second one with the same filter", function()
 		start()
-		t.eq("beastlog://finder", run("BeastLog finder").name)
-		t.matches("^beastlog://finder#%d+$", run("BeastLog finder").name)
+		t.eq("beastlog://finder", run("Beast log finder").name)
+		t.matches("^beastlog://finder#%d+$", run("Beast log finder").name)
 	end)
 
 	t.it("filters by level, as a letter or a name, and includes the more severe levels", function()
 		start()
-		for _, cmd in ipairs({ "BeastLog level=W", "BeastLog level=warn" }) do
+		for _, cmd in ipairs({ "Beast log level=W", "Beast log level=warn" }) do
 			local r = run(cmd)
 			t.eq(4, #r.lines) -- the warning and the error with its two traceback lines
 			t.matches(" W git ", r.lines[1])
@@ -151,26 +151,26 @@ t.describe("BeastLog", function()
 
 	t.it("filters by pid", function()
 		start()
-		t.eq(4, #run("BeastLog pid=222").lines)
+		t.eq(4, #run("Beast log pid=222").lines)
 	end)
 
 	t.it("combines filters", function()
 		start()
-		local r = run("BeastLog finder level=E")
+		local r = run("Beast log finder level=E")
 		t.eq(3, #r.lines)
 		t.matches(" E finder ", r.lines[1])
 	end)
 
 	t.it("shows a notice instead of an empty window when nothing matches", function()
 		start()
-		local r = run("BeastLog nosuchlib")
+		local r = run("Beast log nosuchlib")
 		t.eq(1, r.wins)
 		t.eq({ { msg = "No matching lines", level = vim.log.levels.INFO } }, r.toasts)
 	end)
 
 	t.it("rejects an unknown filter or level with a notice", function()
 		start()
-		local r = run("BeastLog level=loud")
+		local r = run("Beast log level=loud")
 		t.eq(1, r.wins)
 		t.eq({ { msg = "unknown level: loud", level = vim.log.levels.WARN } }, r.toasts)
 	end)
@@ -178,7 +178,7 @@ t.describe("BeastLog", function()
 	t.describe("set", function()
 		t.it("changes a lib's level for this session", function()
 			start()
-			local r = run("BeastLog set finder debug")
+			local r = run("Beast log set finder debug")
 			t.eq({ { msg = "finder level = debug", level = vim.log.levels.INFO } }, r.toasts)
 			t.eq(
 				true,
@@ -190,7 +190,7 @@ t.describe("BeastLog", function()
 
 		t.it("changes every lib with *", function()
 			start()
-			run("BeastLog set * error")
+			run("Beast log set * error")
 			t.eq(
 				false,
 				n.exec_lua(function()
@@ -201,15 +201,15 @@ t.describe("BeastLog", function()
 
 		t.it("explains itself when called wrong", function()
 			start()
-			t.eq("usage: :BeastLog set <lib|*> <level>", run("BeastLog set finder").toasts[1].msg)
-			t.eq("unknown level: loud", run("BeastLog set finder loud").toasts[2].msg)
+			t.eq("usage: :Beast log set <lib|*> <level>", run("Beast log set finder").toasts[1].msg)
+			t.eq("unknown level: loud", run("Beast log set finder loud").toasts[2].msg)
 		end)
 	end)
 
 	t.describe("archives", function()
 		t.it("says so when there are none", function()
 			start()
-			t.eq("No archives", run("BeastLog archives").toasts[1].msg)
+			t.eq("No archives", run("Beast log archives").toasts[1].msg)
 		end)
 
 		t.it("lists them and opens the chosen one decompressed", function()
@@ -226,7 +226,7 @@ t.describe("BeastLog", function()
 					shown = { prompt = opts.prompt, label = opts.format_item(items[1]) }
 					on_choice(items[1])
 				end
-				vim.cmd("BeastLog archives")
+				vim.cmd("Beast log archives")
 				vim.wait(5000, function()
 					return vim.bo.buftype == "nofile" -- gzip -dc runs async; the scratch buffer appears when done
 				end, 10)
@@ -254,11 +254,11 @@ t.describe("BeastLog", function()
 					return vim.fn.getcompletion(l, "cmdline")
 				end, line)
 			end
-			t.eq({ "archives", "set", "level=", "pid=", "finder", "log" }, complete("BeastLog "))
-			t.eq({ "finder" }, complete("BeastLog f"))
-			t.eq({ "*", "finder", "log" }, complete("BeastLog set "))
-			t.eq({ "trace", "debug", "info", "warn", "error", "off" }, complete("BeastLog set finder "))
-			t.eq({ "level=warn" }, complete("BeastLog finder level=w"))
+			t.eq({ "archives", "set", "level=", "pid=", "finder", "log" }, complete("Beast log "))
+			t.eq({ "finder" }, complete("Beast log f"))
+			t.eq({ "*", "finder", "log" }, complete("Beast log set "))
+			t.eq({ "trace", "debug", "info", "warn", "error", "off" }, complete("Beast log set finder "))
+			t.eq({ "level=warn" }, complete("Beast log finder level=w"))
 		end)
 	end)
 end)

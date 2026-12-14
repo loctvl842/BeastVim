@@ -19,14 +19,15 @@ lua/beast/
 ├── visibility.lua        ← global hidden/gitignored state; fires User
 │                           BeastVisibilityChanged on toggle (consumed by
 │                           explorer, finder, tabline)
+├── command.lua           ← core: the one `:Beast <lib> <action>` command; `register(lib, spec)` from a lib's own setup, completion, load-on-demand for lazy libs
 ├── profile.lua           ← lightweight profiler (per-fn count/total/self stats)
 ├── log/                  ← core, not a lib: `Log` global, set up FIRST in beast.setup. Shared beast.log
-│   │                       (UTC, pid, per-lib levels), BEAST_LOG, async gzip rotation, :BeastLog
+│   │                       (UTC, pid, per-lib levels), BEAST_LOG, async gzip rotation, :Beast log
 │   ├── init.lua          ← setup, get(name), set_level(name|"*", lvl), enabled(logger, lvl), names(), is_disabled()
 │   ├── config.lua        ← defaults, BEAST_LOG parsing, level_for(name); read-only proxy
 │   ├── format.lua        ← per-lib format_func: every entry written whole via one uv.fs_write (O_APPEND); spam control per call site
 │   ├── rotate.lua        ← deferred: lock dir, prune, copy-then-truncate beast.log -> beast.log-1, async gzip, archives()
-│   ├── cmd.lua           ← :BeastLog (filters lib/level=/pid=, archives, set), completion; lazy
+│   ├── cmd.lua           ← :Beast log (filters lib/level=/pid=, archives, set), completion; lazy
 │   ├── highlight.lua     ← spans(line) + decoration provider for filetype "beastlog" (on the first such buffer)
 │   ├── highlights.lua    ← BeastLog* groups (palette tiers); in hl_reload.highlight_modules
 │   └── health.lua        ← :checkhealth beast.log
@@ -105,7 +106,7 @@ lua/beast/
 | `Icon` | beast.icon | Icon lookup |
 | `Treesitter` | beast.libs.treesitter | `ensure_parser` for `BeastVim/<Lang>` extensions (module only; `setup`/`enable` stay lazy) |
 | `Mason` | beast.libs.mason | `bin` / `ensure_package` for `BeastVim/<Lang>` extensions |
-| `Log` | beast.log | Shared log file: `Log.get(lib)` loggers, `:BeastLog` (set up first, before notify/toast, so every lib can log) |
+| `Log` | beast.log | Shared log file: `Log.get(lib)` loggers, `:Beast log` (set up first, before notify/toast, so every lib can log) |
 | `Toast` | beast.libs.toast | Toast notifications (registered eagerly in setup) |
 | `Bigfile` | beast.libs.bigfile | `is(buf)` / `disabled(buf, feature)`: big-file verdict libs consult (set up eagerly, after Toast) |
 | `Lsp` | beast.libs.lsp | LSP infra: register, capabilities, on_attach |
@@ -171,7 +172,7 @@ loads via `packer.lazy(mod, opts)`. Trigger types:
 | keys | `keys` | always sync | user-initiated, must load before keystroke |
 | filetype | `filetype` | always sync | render-critical |
 | module | `module` | always sync | direct `require("beast.libs.X")` from keymap bodies |
-| cmd | `cmd` | always sync | user command stub (e.g. `:Review`) loads the lib on first call |
+| cmd | `cmd` | always sync | lazy-load stub command for another plugin (a lib does not use it for its own commands: it registers them with `Command`, see `beast.command`) |
 | path | `path` | always sync | load when the opened file lives under a directory/glob |
 
 `module` was the most recent addition to the original set - closes the half-init hole where a keymap

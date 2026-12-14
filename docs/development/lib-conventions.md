@@ -205,12 +205,28 @@ anything else, so every module may call `Log.get` at the top of its file, includ
 loaded before `Log` exists fails on the nil global, on purpose.
 
 - `local log = Log.get(M.meta.name)` once at the top of the module, on the main thread. The lib
-  name in the log is the lib's `meta.name`, so `:BeastLog <name>` and `BEAST_LOG=<name>=debug` work.
+  name in the log is the lib's `meta.name`, so `:Beast log <name>` and `BEAST_LOG=<name>=debug` work.
 - Log lifecycle (INFO) and every caught-and-swallowed failure (ERROR, with the whole error). Do not
   log from `statusline`/`scroll`/decoration-provider/`on_key` paths.
 - Do not add per-lib log levels, files or notify fallbacks to a lib's own config: levels belong to
-  `Log` (`levels = { <name> = "debug" }` in the `log` settings, `BEAST_LOG`, `:BeastLog set`).
+  `Log` (`levels = { <name> = "debug" }` in the `log` settings, `BEAST_LOG`, `:Beast log set`).
 - Instrumenting an existing lib is its own change: one lib per spec/PR.
+
+## 11. User commands
+
+A lib never calls `nvim_create_user_command`. Its commands are actions of the one `:Beast` command
+(`:Beast <lib> <action> [args]`, see `lua/beast/command.lua`), registered from the lib's own `setup()`:
+
+```lua
+require("beast.command").register("<name>", {
+	["do-thing"] = { run = M.do_thing, desc = "One line" },
+	-- or one unnamed action that takes free-form args and completes them itself:
+	-- default = { run = function(args) end, complete = function(args, lead) return {} end },
+})
+```
+
+Action names are lowercase and dash-separated. A lib has commands only while it is loaded; the
+dispatcher loads a lazy lib on demand when its name is typed in full.
 
 ## Quick PR checklist
 

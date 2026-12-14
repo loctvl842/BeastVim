@@ -492,9 +492,14 @@ function M.setup(opts)
 		end,
 	})
 
-	vim.api.nvim_create_user_command("BeastStarter", function()
-		M.open()
-	end, { desc = "Open the BeastVim starter overlay on the current buffer" })
+	require("beast.command").register("starter", {
+		default = {
+			run = function()
+				M.open()
+			end,
+			desc = "Open the BeastVim starter overlay on the current buffer",
+		},
+	})
 end
 
 return M

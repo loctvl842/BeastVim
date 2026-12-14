@@ -141,10 +141,11 @@ end
 ---@param opts? Beast.Window.Config
 function M.setup(opts)
 	config.setup(opts)
-	local cmd = api.nvim_create_user_command
-	cmd("BeastWindowMaximize", M.maximize, { desc = "Toggle maximize current window" })
-	cmd("BeastWindowEqualize", M.equalize, { desc = "Equalize window sizes" })
-	cmd("BeastWindowToggleAutowidth", M.toggle, { desc = "Toggle autowidth" })
+	require("beast.command").register("window", {
+		maximize = { run = M.maximize, desc = "Toggle maximize current window" },
+		equalize = { run = M.equalize, desc = "Equalize window sizes" },
+		["toggle-autowidth"] = { run = M.toggle, desc = "Toggle autowidth" },
+	})
 	if config.autowidth.enable then
 		require("beast.libs.window.autocmds").register()
 	end

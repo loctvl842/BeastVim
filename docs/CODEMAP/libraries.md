@@ -620,7 +620,7 @@ Indent: `start_buf` assigns `vim.bo[buf].indentexpr` only when `vim.treesitter.q
 
 ```
 lsp/
-├── init.lua          ← setup, register(name, cfg), unregister(name), capabilities, add_capabilities, on_attach, :BeastLspInfo; calls vim.diagnostic.config(cfg.diagnostics) directly
+├── init.lua          ← setup, register(name, cfg), unregister(name), capabilities, add_capabilities, on_attach, :Beast lsp info; calls vim.diagnostic.config(cfg.diagnostics) directly
 ├── config.lua        ← diagnostics defaults (Icon.diagnostics.*), inlay_hints/codelens/fold toggles, read-only metatable
 ├── capabilities.lua  ← base() + contributors + get(); first_client_seen flag for late-add warning
 ├── attach.lua        ← single LspAttach autocmd on BeastVim-lsp augroup; servers map + subscribers list; inline keymap binding (method gated via client:supports_method, Key.safe_set, group defaults to "LSP"); apply_fold/inlay_hints/codelens (codelens via vim.lsp.codelens.enable); wraps client/registerCapability (reload-safe, identity-compared) to re-apply caps when servers announce them after handshake
@@ -953,8 +953,7 @@ window/
 
 API: `window.setup(opts)`, `window.maximize()`, `window.maximize_vertically()`,
 `window.maximize_horizontally()`, `window.equalize()`, `window.enable/disable/toggle()`.
-User commands: `BeastWindowMaximize{,Vertically,Horizontally}`, `BeastWindowEqualize`,
-`BeastWindowEnableAutowidth/DisableAutowidth/ToggleAutowidth`.
+User commands: `:Beast window maximize|equalize|toggle-autowidth`.
 Per-buffer opt-out: `vim.b[buf].beast_window_disabled = true`.
 Per-session opt-out: `vim.g.beast_window_disabled = true`.
 Loaded via: `packer.lazy()` on `WinNew` + `<leader>z` / `<leader>z=` keys (deferred).
@@ -978,10 +977,10 @@ Ports the layout core from `anuvyklack/windows.nvim`, dropping `middleclass` and
 
 ```
 review/
-├── init.lua        ← propose(path, contents, on_done) -> cancel, accept/reject/accept_all/reject_all/next_hunk/prev_hunk, start/stop/status, :Review, setup()
+├── init.lua        ← propose(path, contents, on_done) -> cancel, accept/reject/accept_all/reject_all/next_hunk/prev_hunk, start/stop/status, :Beast review, setup()
 ├── config.lua      ← enabled, focus
 ├── highlights.lua  ← BeastReviewCurrent / Incoming / Label
-├── notify.lua      ← every user notice goes through Toast (single-line); multi-line :Review status uses nvim_echo
+├── notify.lua      ← every user notice goes through Toast (single-line); multi-line :Beast review status uses nvim_echo
 ├── hunks.lua       ← pure: split(text), compute(old, new) -> {row, old_count, old, new}[]
 ├── render.lua      ← display-only extmark bands (red Current, green Incoming virt_lines); locate() reads positions back from extmarks
 ├── session.lua     ← one review of one buffer: per-hunk decide, save-on-finish, per-buffer queue, cancel handles
@@ -1007,7 +1006,7 @@ Keys are global, registered through `packer.lazy` in `lua/beast/init.lua` (so th
 lists them): `<leader>ra/rr` accept/reject hunk, `<leader>rA/rR` all, `]r`/`[r` navigate.
 Each acts on the current buffer's pending review and says so when there is none.
 
-Commands: `:Review start|stop|status|propose <file>`. `status` reports the port, connected
+Commands: `:Beast review start|stop|status|propose <file>`. `status` reports the port, connected
 sessions, last message, and the reason for the last refused connection.
 
 Claude Code flow: `/ide` lists editors by `~/.claude/ide/*.lock`; it connects with the lock
@@ -1019,7 +1018,7 @@ port): run `/ide` again after restarting Neovim.
 The IDE protocol is reverse-engineered (see `coder/claudecode.nvim` PROTOCOL.md), not
 official; every protocol-facing name lives in `server/mcp.lua` and `server/tools.lua`.
 Opt-in: `review = { enabled = true }` in the `setup()` opts starts the server at VimEnter;
-`:Review` always lazy-loads the lib.
+`:Beast review` loads the lib on demand.
 
 Tests: `tests/test-review-{hunks,session,ws,protocol}.lua` (shared fake client:
 `tests/review_ws_client.lua`).
