@@ -187,6 +187,23 @@ function M.current()
 	return instance
 end
 
+--- True when nothing is waiting any more: no typed text still in its debounce, no search or scoring
+--- running, no preview update or chain request on the way. What is on screen will not change by itself.
+---@return boolean
+function M:idle()
+	-- stylua: ignore
+	if self.closed or not self.view then return true end
+	local query = self.level.query
+	return not (
+		self.pending
+		or query.loading
+		or query.matching
+		or ui.input.pending(self.view.input)
+		or (self.view.preview ~= nil and ui.preview.pending(self.view.preview))
+		or require("beast.libs.finder.render").preview_pending(query)
+	)
+end
+
 --- Stop waiting for a chain request: its answer will not open anything.
 function M:cancel_pending()
 	self.pending = nil

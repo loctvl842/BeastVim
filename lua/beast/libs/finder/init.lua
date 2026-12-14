@@ -62,6 +62,16 @@ function M.open(source_name, opts)
 	Session.open(source_name, opts)
 end
 
+--- True when the finder has nothing in flight: no pre-flight check, and the open picker (if any)
+--- has settled (see `Session:idle`). Meant for tests and tooling that wait for the picker to finish.
+---@return boolean
+function M.idle()
+	-- stylua: ignore
+	if require("beast.libs.finder.preflight").running() then return false end
+	local session = Session.current()
+	return session == nil or session:idle()
+end
+
 --- The built-in chain from one source to another; raises for any other pair.
 ---@param from Beast.Finder.Source
 ---@param to Beast.Finder.Source
