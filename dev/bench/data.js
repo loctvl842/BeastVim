@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796623560548,
+  "lastUpdate": 1797255158806,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -3957,6 +3957,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) max",
             "value": 35.150073000000006,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "loctvl842",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "loclepnvx@gmail.com",
+            "name": "loctvl842",
+            "username": "loctvl842"
+          },
+          "distinct": true,
+          "id": "4600c1709adfb793a5a3d3f21830daa3c950516a",
+          "message": "fix(log): q also deletes the log buffer so it leaves the buffer list",
+          "timestamp": "2026-12-13T12:10:03+09:00",
+          "tree_id": "0a883a7be65e0e796362c0487f83f1499bde085a",
+          "url": "https://github.com/loctvl842/BeastVim/commit/4600c1709adfb793a5a3d3f21830daa3c950516a"
+        },
+        "date": 1797255158139,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 51.543510350000005,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) stddev",
+            "value": 17.700920993196174,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 42.044509,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) max",
+            "value": 109.99699900000002,
             "unit": "ms"
           }
         ]
