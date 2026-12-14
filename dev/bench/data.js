@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797255158806,
+  "lastUpdate": 1797260348145,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4001,6 +4001,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) max",
             "value": 109.99699900000002,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "137ab5142fc40a9eaa185ea5a8c8713063ae0e94",
+          "message": "Merge pull request #4 from loctvl842/fix/ci-lint-test\n\nfix(ci): make Lint and Test pass on nvim 0.13",
+          "timestamp": "2026-12-14T21:58:42+07:00",
+          "tree_id": "a7c55aacd39797bb8c818ed8f7c77f7cde7d0cb3",
+          "url": "https://github.com/loctvl842/BeastVim/commit/137ab5142fc40a9eaa185ea5a8c8713063ae0e94"
+        },
+        "date": 1797260347238,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 60.210420500000005,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) stddev",
+            "value": 1.0963735465311129,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 58.863317,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) max",
+            "value": 63.254871,
             "unit": "ms"
           }
         ]
