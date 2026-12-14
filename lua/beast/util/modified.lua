@@ -12,6 +12,9 @@ local has_buf_modified_set = vim.fn.exists("##BufModifiedSet") == 1
 ---@param callback fun(buf: integer)
 function M.on_change(group, callback)
 	if has_buf_modified_set then
+		-- TODO(nvim-0.13): drop this BufModifiedSet branch and the suppression once 0.13 is the minimum
+		-- supported version, the event was removed in favor of `OptionSet modified` (neovim#35610)
+		---@diagnostic disable-next-line: param-type-mismatch
 		vim.api.nvim_create_autocmd("BufModifiedSet", {
 			group = group,
 			callback = function(args)

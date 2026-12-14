@@ -64,7 +64,7 @@ if vim.env.SSH_TTY and (vim.env.DISPLAY or "") == "" and (vim.env.WAYLAND_DISPLA
 	}
 end
 
-local o = vim.opt
+local o = vim.o
 -- stylua: ignore start
 o.backup            = false                             -- creates a backup file
 o.clipboard         = "unnamedplus"                     -- allows neovim to access the system clipboard
@@ -130,8 +130,8 @@ o.grepformat = "%f:%l:%c:%m"
 -- session
 o.sessionoptions = { "buffers", "curdir", "tabpages", "winsize", "help", "globals", "skiprtp", "folds" }
 
-o.shortmess:append("cS") -- search count is shown by beast.libs.searchcount
-o.viewoptions:remove("curdir") -- disable saving current directory with views
+vim.opt.shortmess:append("cS") -- search count is shown by beast.libs.searchcount
+vim.opt.viewoptions:remove("curdir") -- disable saving current directory with views
 
 -- vim.opt.listchars:append "space:⋅"
 -- vim.opt.listchars:append "eol:↴"

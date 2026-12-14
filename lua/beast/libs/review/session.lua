@@ -126,7 +126,9 @@ end
 ---@param self Beast.Review.Session
 ---@param dir 1|-1
 function Session:step(dir)
-	local cur, list = cursor_row(self), {}
+	local cur = cursor_row(self)
+	---@type { item: table, row: integer }[]
+	local list = {}
 	for _, item in ipairs(pending(self)) do
 		local row = render.locate(self.buf, item.marks)
 		if row then
@@ -142,10 +144,12 @@ function Session:step(dir)
 	local pick
 	if dir == 1 then
 		pick = vim.iter(list):find(function(e)
+			---@diagnostic disable-next-line: undefined-field
 			return e.row > cur
 		end) or list[1]
 	else
 		pick = vim.iter(list):rfind(function(e)
+			---@diagnostic disable-next-line: undefined-field
 			return e.row < cur
 		end) or list[#list]
 	end
