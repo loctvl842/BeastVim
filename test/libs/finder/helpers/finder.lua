@@ -27,7 +27,8 @@
 --   F.press(lhs, opts?)         opts = { pane = "input"|"list"|"preview", mode = "i"|"n" }; returns
 --                               true when a mapping callback was found and run
 --   F.type(text, wait_ms?)      set the prompt to `text`, fire TextChangedI, wait (default 300ms)
---   F.settle(ms?)               let timers run in the child (default 150ms)
+--   F.settle(ms?)               wait until `finder.idle()` (nothing pending), at most `ms` (default 150): a ceiling,
+--                               not a cost. With no picker open it waits the whole `ms` (timers have to run)
 --   F.prompt() F.count() F.hint() F.title()   strings read from the picker ("" when absent)
 --   F.rows()                    string[] of the list rows (trimmed, headers included)
 --   F.has_row(needle)           plain-substring search over F.rows()
@@ -43,7 +44,7 @@
 --   FH.fake_source(name, spec)          register a source for `finder.open(name)`
 --   FH.list_source(name, texts, extra?) a sync match source over `texts`
 --   FH.panes()                          { input = {win, buf}, list = ..., preview = ..., backdrop = ... }
---   FH.wait(cond, ms?) / FH.settle(ms?) vim.wait helpers
+--   FH.wait(cond, ms?) / FH.settle(ms?) vim.wait helpers (`settle` as F.settle)
 -- Pass values into exec_lua as extra arguments; function bodies cannot capture upvalues, and a `nil`
 -- in the middle of the argument list fails (pass one table instead). To wait for something in the child:
 --   n.exec_lua(function() FH.wait(function() return FH.has_row("x") end, 2000) end)
