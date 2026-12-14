@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797270681582,
+  "lastUpdate": 1797271204381,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4265,6 +4265,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) max",
             "value": 67.53621600000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8c70cd39c3957b771c1ed08a92c3260d62c5bac8",
+          "message": "Merge pull request #10 from loctvl842/fix/bench-alert-noise\n\nci(bench): publish only mean and min and alert at 150% to ignore runner noise",
+          "timestamp": "2026-12-15T00:59:39+07:00",
+          "tree_id": "0f1039a8e76d51e9418f81bb51e985ddceac1c99",
+          "url": "https://github.com/loctvl842/BeastVim/commit/8c70cd39c3957b771c1ed08a92c3260d62c5bac8"
+        },
+        "date": 1797271203461,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 42.19911275000001,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 41.347321,
             "unit": "ms"
           }
         ]
