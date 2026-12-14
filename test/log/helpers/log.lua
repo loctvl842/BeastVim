@@ -19,6 +19,7 @@ function M.start(opts)
 	end
 	return n.exec_lua(function(setup)
 		_G.Log = require("beast.log")
+		require("beast.command").setup() -- beast.setup does this before Log.setup: Log registers `:Beast log`
 		Log.setup(setup)
 		return require("beast.log.config").path
 	end, vim.tbl_extend("keep", opts.setup or {}, { rotate = false })) -- rotation only when a spec asks for it
