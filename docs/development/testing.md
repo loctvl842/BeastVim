@@ -48,5 +48,11 @@ end)
   libs call `Log.get` at the top of their file and specs must not depend on the real log or write a file.
   Only `test/log/` loads the real one (`test/log/helpers/log.lua`, with a private state dir).
 - **Wait with `vim.wait` in the child**, never `sleep` in the spec.
+- **Wait for a condition, not for a time.** `vim.wait(ms, cond)` returns as soon as `cond` holds; `ms` is a
+  ceiling. Finder specs use `F.settle(ms)`, which waits until `finder.idle()` (no debounce, search, preview
+  request or pre-flight pending) and so costs only as long as the picker needs. With no picker open there is
+  nothing to watch and it waits the whole `ms`.
+- **`vim.fn.writefile` does not `fsync` in specs** (`h.clear` turns the `fsync` option off): fixtures with
+  many files would otherwise spend milliseconds per file syncing to disk.
 - Test through the public surface so tests survive refactors of the internals.
 - UI libs: attach a `Screen` (`require("test.functional.ui.screen")`) and use `screen:expect`.

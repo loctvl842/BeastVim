@@ -23,12 +23,39 @@ function H.boot()
 	package.loaded["beast.libs.finder.source.live_grep.engine.index"] = { setup = function() end }
 end
 
---- Let timers and scheduled callbacks run.
+--- Let the picker finish what it is doing: waits until `finder.idle()` holds, at most `ms` (so `ms` is
+--- a ceiling, not a cost). Idle on two polls in a row, because `vim.wait` checks before it runs queued
+--- callbacks, so a single check can see the state before a `vim.schedule`d action (a back key, an open) ran.
+--- With no picker open and no pre-flight running there is nothing to watch (headless searches, "nothing
+--- arrives after close" checks): it waits the whole `ms`, as timers have to run.
 ---@param ms? integer
 function H.settle(ms)
+	local watching = H.watching()
+	local was_idle = false
 	vim.wait(ms or 150, function()
-		return false
-	end, 10)
+		if not watching then
+			return false
+		end
+		local now = H.idle()
+		local settled = now and was_idle
+		was_idle = now
+		return settled
+	end, 5)
+end
+
+--- True while there is a picker or a pre-flight check whose end `finder.idle()` can tell.
+---@return boolean
+function H.watching()
+	local session = package.loaded["beast.libs.finder.session"]
+	local preflight = package.loaded["beast.libs.finder.preflight"]
+	return (session ~= nil and session.current() ~= nil) or (preflight ~= nil and preflight.running())
+end
+
+--- True when no picker work is pending (also when the finder was never loaded).
+---@return boolean
+function H.idle()
+	local finder = package.loaded["beast.libs.finder"]
+	return finder == nil or finder.idle()
 end
 
 --- Wait until `cond()` is truthy (true) or give up (false).
