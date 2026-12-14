@@ -105,20 +105,32 @@ local function is_normal_file_window(win)
 	return vim.bo[buf].buftype == "" and vim.api.nvim_buf_get_name(buf) ~= ""
 end
 
+--- Stamp the window-local defaults once per window. `foldlevel` and friends
+--- are window-local, so the global defaults set in `setup()` never reach a
+--- window that already existed (e.g. the starter window, which holds an unnamed
+--- buffer at setup time). Without the stamp such a window opens a file with
+--- foldlevel=0 and a markdown/treesitter file collapses into one closed fold.
+---@param win integer
+local function stamp_window(win)
+	if not is_normal_file_window(win) or vim.w[win].beast_statuscolumn_stamped then
+		return
+	end
+	vim.w[win].beast_statuscolumn_stamped = true
+	vim.api.nvim_set_option_value("number", true, { win = win })
+	vim.api.nvim_set_option_value("signcolumn", "yes", { win = win })
+	vim.api.nvim_set_option_value("foldlevel", 99, { win = win })
+	-- Setup is deferred, so treesitter/LSP may already have set foldmethod=expr
+	if vim.wo[win].foldmethod ~= "expr" then
+		vim.api.nvim_set_option_value("foldmethod", "indent", { win = win })
+	end
+	vim.api.nvim_set_option_value("foldenable", true, { win = win })
+	vim.api.nvim_set_option_value("foldcolumn", "1", { win = win })
+	vim.api.nvim_set_option_value("foldtext", "", { win = win })
+end
+
 local function apply_window_defaults()
 	for _, win in ipairs(vim.api.nvim_list_wins()) do
-		if is_normal_file_window(win) then
-			vim.api.nvim_set_option_value("number", true, { win = win })
-			vim.api.nvim_set_option_value("signcolumn", "yes", { win = win })
-			vim.api.nvim_set_option_value("foldlevel", 99, { win = win })
-			-- Setup is deferred, so treesitter/LSP may already have set foldmethod=expr
-			if vim.wo[win].foldmethod ~= "expr" then
-				vim.api.nvim_set_option_value("foldmethod", "indent", { win = win })
-			end
-			vim.api.nvim_set_option_value("foldenable", true, { win = win })
-			vim.api.nvim_set_option_value("foldcolumn", "1", { win = win })
-			vim.api.nvim_set_option_value("foldtext", "", { win = win })
-		end
+		stamp_window(win)
 	end
 end
 
@@ -139,6 +151,14 @@ function methods.setup(opts)
 	-- runs; stamp all normal file windows so they don't keep stale local
 	-- defaults (e.g. nonumber/foldcolumn=0 on one split).
 	apply_window_defaults()
+
+	-- Windows that held no file at setup time get stamped when one lands in them.
+	vim.api.nvim_create_autocmd("BufWinEnter", {
+		group = vim.api.nvim_create_augroup("BeastStatuscolumnWindow", { clear = true }),
+		callback = function()
+			stamp_window(vim.api.nvim_get_current_win())
+		end,
+	})
 end
 
 local M = setmetatable({}, {
