@@ -3,6 +3,8 @@
 ---@field reason string Short reason shown to the user
 ---@field at integer os.time() of the failed attempt
 
+local log = Log.get("packer")
+
 local M = {}
 
 local records ---@type table<string, Beast.Packer.Failure>|nil Lazily read from disk
@@ -23,6 +25,8 @@ local function all()
 		f:close()
 		if ok and type(data) == "table" then
 			records = data
+		else
+			log.warn("failure record unreadable", { path = path(), err = data })
 		end
 	end
 	return records
@@ -34,6 +38,8 @@ local function save()
 	if f then
 		f:write(vim.json.encode(all()))
 		f:close()
+	else
+		log.warn("failure record not written", { path = path() })
 	end
 end
 
