@@ -167,6 +167,7 @@ function M.setup(opts)
 					return vim.bo.buftype == "" and vim.api.nvim_buf_get_name(0) ~= ""
 				end,
 			},
+			{ name = "FileType", pattern = "beastlog", defer = true },
 		},
 		setup = function(breadcrumb)
 			breadcrumb.setup(cfg.breadcrumb or {})
@@ -237,6 +238,7 @@ function M.setup(opts)
 				name = "BufWritePost",
 				defer = true,
 			},
+			{ name = "FileType", pattern = "beastlog", defer = true },
 		},
 	  -- stylua: ignore
 		keys = {
@@ -276,6 +278,7 @@ function M.setup(opts)
 					return vim.bo.buftype == "" and vim.api.nvim_buf_get_name(0) ~= ""
 				end,
 			},
+			{ name = "FileType", pattern = "beastlog", defer = true },
 		},
 		setup = function(stc)
 			stc.setup({})
