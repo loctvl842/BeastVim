@@ -44,6 +44,8 @@ function M.setup(opts)
 	-- everything loaded below (packer, option, every Util.mod lib) needs the global to exist. Nothing
 	-- guards this: a module loaded before it fails on `Log` being nil.
 	_G.Log = require("beast.log") ---@type Beast.Log
+	-- `:Beast` exists before Log: Log registers its actions from its own setup.
+	require("beast.command").setup()
 	Log.setup(cfg.log or {})
 
 	local packer = require("beast.libs.packer")
