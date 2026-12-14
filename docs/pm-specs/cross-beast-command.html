@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: Beast command</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --code:#f2efe8; --err:#b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --code:#26231f; --err:#ff8a80; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:32px 0; }
+  h1 { margin:0 0 8px; } h2 { margin:0 0 12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  .muted { color:var(--muted); }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:8px 0; overflow-x:auto; font:13.5px/1.45 ui-monospace, Menlo, monospace; }
+  .mock { border-left:3px solid var(--accent); }
+  .label { font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--accent); font-weight:600; }
+  .err { color:var(--err); }
+  code { background:var(--code); padding:1px 5px; border-radius:4px; font:13.5px ui-monospace, Menlo, monospace; }
+  .step { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:6px 0; }
+  .step b { color:var(--accent); }
+  ul.check { list-style:none; padding-left:0; } ul.check li::before { content:"\2610  "; color:var(--accent); }
+  details > summary { cursor:pointer; font-weight:600; }
+  svg { width:100%; height:auto; color:var(--fg); }
+</style>
+</head>
+<body>
+<main>
+<header data-spec="summary">
+  <h1>One <code>:Beast</code> command</h1>
+  <p>Shape: <code>:Beast &lt;lib&gt; &lt;action&gt; [args]</code>. It replaces <code>:BeastLog</code>, <code>:BeastLspInfo</code>, <code>:BeastStarter</code>, <code>:BeastWindow*</code> and <code>:Review</code>, and completes with Tab at every level.</p>
+  <svg viewBox="0 0 760 110" role="img" aria-label="Command shape">
+    <g font-family="ui-monospace, Menlo, monospace" font-size="15" fill="currentColor">
+      <rect x="10" y="20" width="90" height="40" rx="8" fill="none" stroke="currentColor"/><text x="35" y="45">Beast</text>
+      <rect x="120" y="20" width="110" height="40" rx="8" fill="none" stroke="currentColor"/><text x="150" y="45">window</text>
+      <rect x="250" y="20" width="190" height="40" rx="8" fill="none" stroke="currentColor"/><text x="268" y="45">toggle-autowidth</text>
+      <rect x="460" y="20" width="120" height="40" rx="8" fill="none" stroke="currentColor" stroke-dasharray="4 3"/><text x="478" y="45">[args]</text>
+      <text x="22" y="86" font-size="12" opacity=".7">one command</text>
+      <text x="140" y="86" font-size="12" opacity=".7">lib</text>
+      <text x="318" y="86" font-size="12" opacity=".7">action</text>
+      <text x="480" y="86" font-size="12" opacity=".7">optional</text>
+    </g>
+  </svg>
+</header>
+
+<section data-spec="problem">
+  <h2>Problem</h2>
+  <p>Every lib invents its own command name. You must remember exact spellings like <code>BeastWindowToggleAutowidth</code>, Tab after <code>:Beast</code> shows a flat jumble, and some commands take sub-words while others do not. Nothing tells you what BeastVim can do.</p>
+  <p class="muted" data-spec="why-now">Why now: more libs keep adding commands. One fixed shape makes all of them discoverable and gives new libs an obvious home.</p>
+</section>
+
+<section data-spec="target-behavior">
+  <h2>Target behavior</h2>
+  <div class="card mock" data-spec="target-behavior-commands">
+<pre>:Beast log                          open the log
+:Beast log packer                   only lines of the packer lib
+:Beast log packer level=warn        filters combine, as before
+:Beast log archives                 pick an archive
+:Beast log set finder debug         change a lib's log level
+:Beast window maximize
+:Beast window equalize
+:Beast window toggle-autowidth
+:Beast lsp info
+:Beast starter
+:Beast review start
+:Beast review propose &lt;file&gt;</pre>
+    <p class="muted">A single-purpose lib has no action (<code>:Beast starter</code>). A lib with free-form arguments (<code>log</code>) takes them right after the lib name.</p>
+  </div>
+  <div class="card mock" data-spec="state-1">
+    <div class="label">State 1 - Tab after <code>:Beast </code></div>
+<pre>:Beast ▏
+┌──────────┐
+│ log      │
+│ lsp      │
+│ review   │
+│ starter  │
+│ window   │
+└──────────┘</pre>
+    <p class="muted">Only libs active in this session appear.</p>
+  </div>
+  <div class="card mock" data-spec="state-2">
+    <div class="label">State 2 - Tab after <code>:Beast window </code></div>
+<pre>:Beast window ▏
+┌───────────────────┐
+│ equalize          │
+│ maximize          │
+│ toggle-autowidth  │
+└───────────────────┘</pre>
+  </div>
+  <div class="card mock" data-spec="state-3">
+    <div class="label">State 3 - deeper, the action owns completion</div>
+<pre>:Beast review propose src/▏      -> file names
+:Beast log set ▏                 -> lib names, then levels</pre>
+  </div>
+  <div class="card mock" data-spec="state-4">
+    <div class="label">State 4 - unknown or incomplete input (toasts)</div>
+<pre class="err">:Beast windw
+┌──────────────────────────────────────────────┐
+│ Beast: unknown lib "windw"                   │
+│ Try: log, lsp, review, starter, window       │
+└──────────────────────────────────────────────┘
+
+:Beast window
+┌──────────────────────────────────────────────┐
+│ Beast window: needs an action                │
+│ Try: equalize, maximize, toggle-autowidth    │
+└──────────────────────────────────────────────┘
+
+:Beast
+┌──────────────────────────────────────────────┐
+│ Beast: needs a lib                           │
+│ Try: log, lsp, review, starter, window       │
+└──────────────────────────────────────────────┘</pre>
+  </div>
+</section>
+
+<section data-spec="scenarios">
+  <h2>Scenarios</h2>
+  <details open data-spec="scenario-1"><summary>1 - Discover and run a command by Tab</summary>
+    <div class="step"><b>1</b><span>Type <code>:Beast </code>, press Tab: active libs listed (State 1).</span></div>
+    <div class="step"><b>2</b><span>Type <code>w</code>, Tab, Tab: <code>:Beast window </code> then its three actions (State 2).</span></div>
+    <div class="step"><b>3</b><span>Pick <code>maximize</code>, Enter: window maximized, same as the old command.</span></div>
+  </details>
+  <details data-spec="scenario-2"><summary>2 - A lib with no action</summary>
+    <div class="step"><b>1</b><span><code>:Beast starter</code> opens the start screen.</span></div>
+    <div class="step"><b>2</b><span>Space then Tab after it: nothing is offered.</span></div>
+  </details>
+  <details data-spec="scenario-3"><summary>3 - Log keeps its free-form arguments</summary>
+    <div class="step"><b>1</b><span><code>:Beast log</code>: beast.log opens in a right vertical split.</span></div>
+    <div class="step"><b>2</b><span><code>:Beast log packer level=warn</code>: only packer warnings and errors.</span></div>
+    <div class="step"><b>3</b><span><code>:Beast log set finder debug</code>: finder logs at debug this session; completion offers lib names then levels.</span></div>
+  </details>
+  <details data-spec="scenario-4"><summary>4 - Typo (error path)</summary>
+    <div class="step"><b>1</b><span><code>:Beast windw maximize</code>: toast "unknown lib", valid libs listed, nothing else happens.</span></div>
+    <div class="step"><b>2</b><span><code>:Beast window maximise</code>: toast "unknown action for window", valid actions listed.</span></div>
+  </details>
+  <details data-spec="scenario-5"><summary>5 - A lib that is turned off</summary>
+    <div class="step"><b>1</b><span>Disabled lib is absent from Tab completion.</span></div>
+    <div class="step"><b>2</b><span>Running it gives "unknown lib", listing only active libs.</span></div>
+  </details>
+  <details data-spec="scenario-6"><summary>6 - Old commands are gone</summary>
+    <div class="step"><b>1</b><span><code>:BeastLog</code> or <code>:Review start</code> gives Vim's "Not an editor command". Use <code>:Beast log</code> / <code>:Beast review start</code>.</span></div>
+  </details>
+</section>
+
+<section data-spec="behavior-rules">
+  <h2>Behavior rules</h2>
+  <ul>
+    <li><code>:Beast</code> is the only BeastVim command a user types. Old <code>Beast*</code> names and <code>:Review</code> are removed, no aliases.</li>
+    <li>Lowercase names; multi-word actions use a dash (<code>toggle-autowidth</code>).</li>
+    <li>Exact matching on Enter; Tab completes prefixes. No fuzzy matching.</li>
+    <li>Completion works at every level: lib, action, then what the action offers (files, levels, lib names).</li>
+    <li>Only active libs appear in completion and in "Try:" hints.</li>
+    <li>Each lib decides its shape: named actions, a single unnamed action, or a single action with free-form arguments.</li>
+    <li>Every command behaves exactly as before; only the way to invoke it changes.</li>
+    <li>Errors and hints are toasts, never raw Vim errors.</li>
+    <li>Each action has a one-line description, shown in the hint when the action is missing.</li>
+  </ul>
+</section>
+
+<section data-spec="success-criteria">
+  <h2>Success criteria</h2>
+  <ul class="check">
+    <li><code>:Beast</code> + Tab lists active libs; <code>:Beast window </code> + Tab lists its three actions.</li>
+    <li>The three window actions behave like the old three commands.</li>
+    <li><code>:Beast lsp info</code> and <code>:Beast starter</code> behave like the old commands.</li>
+    <li><code>:Beast log ...</code> accepts every form <code>:BeastLog</code> did, with the same completion.</li>
+    <li><code>:Beast review start|stop|status|propose &lt;file&gt;</code> replace <code>:Review</code>, file completion on propose.</li>
+    <li>A typo in lib or action shows a toast with valid choices and does nothing else.</li>
+    <li>A disabled lib is absent from completion.</li>
+    <li>No old <code>Beast*</code> command or <code>:Review</code> remains; docs mention only <code>:Beast</code>.</li>
+    <li>Startup time is unchanged.</li>
+  </ul>
+</section>
+
+<section data-spec="out-of-scope">
+  <h2>Out of scope</h2>
+  <ul>
+    <li>Aliases for old names: two ways to do everything is worse.</li>
+    <li>Fuzzy or abbreviated matching: predictable beats clever.</li>
+    <li>A <code>:Beast help</code> browser or menu: Tab completion is enough for now.</li>
+    <li>Lazy-load stub commands for other plugins and LSP server commands: not BeastVim commands.</li>
+    <li>Key mappings: they keep working, only the command they call is renamed.</li>
+    <li>Anything beyond routing and completion (history, favorites, shortcuts): the command stays minimal and leans on Neovim's built-in command and completion behavior, so it feels like any other <code>:</code> command.</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>

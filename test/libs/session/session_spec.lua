@@ -63,7 +63,7 @@ t.describe("session", function()
 					vim.fn.mkdir(vim.fn.fnamemodify(dir .. "/" .. path, ":h"), "p")
 					vim.fn.writefile({ content }, dir .. "/" .. path)
 				end
-				_G.sh(dir, "git add -A && git commit -q -m init")
+				_G.sh(dir, "git add -A && git -c user.name=t -c user.email=t@t commit -q -m init")
 				vim.fn.chdir(dir)
 				return vim.fn.getcwd()
 			end

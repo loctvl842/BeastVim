@@ -25,5 +25,8 @@ jobs:
           sudo ln -sf /opt/nvim-linux-x86_64/bin/nvim /usr/local/bin/nvim
           nvim --version | head -1
 
+      - name: Install ripgrep
+        run: sudo apt-get install -y ripgrep
+
       - name: Run specs
         run: make test

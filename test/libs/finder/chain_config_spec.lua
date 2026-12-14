@@ -97,8 +97,10 @@ t.describe("finder chain config", function()
 				true,
 				n.exec_lua(function()
 					return vim.iter(_G.chain.enabled()):all(function(edge)
+						---@diagnostic disable: undefined-field
 						local commits = edge.id == "gh_pr|gh_commits" or edge.id == "gl_mr|gh_commits" or edge.id == "git_branches|git_commits"
 						return edge.key == ((commits and "<C-t>") or (edge.id == "gh_commits|live_grep" and "<C-f>") or "<C-g>")
+						---@diagnostic enable: undefined-field
 					end)
 				end)
 			)

@@ -21,11 +21,11 @@ function M.is_floating(w)
 end
 
 function M.set_width(w, n)
-	pcall(api.nvim_win_set_width, w, n)
+	pcall(api.nvim_win_set_config, w, { width = n })
 end
 
 function M.set_height(w, n)
-	pcall(api.nvim_win_set_height, w, n)
+	pcall(api.nvim_win_set_config, w, { height = n })
 end
 
 function M.get_option(w, name)

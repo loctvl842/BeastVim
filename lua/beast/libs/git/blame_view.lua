@@ -134,7 +134,7 @@ local function fill_buffer(self, blame)
 	vim.bo[self.buf].modifiable = false
 	paint_hls(self.buf, hl_cols)
 	if api.nvim_win_is_valid(self.win) then
-		api.nvim_win_set_width(self.win, width)
+		api.nvim_win_set_config(self.win, { width = width })
 	end
 end
 
