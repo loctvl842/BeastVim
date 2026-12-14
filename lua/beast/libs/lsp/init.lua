@@ -48,6 +48,7 @@ end
 ---@param markers (string|string[])[]
 ---@return fun(bufnr: integer, on_dir: fun(root_dir?: string))
 local function scored_root_dir(markers)
+	---@diagnostic disable-next-line: undefined-field
 	local flat = vim.iter(markers):flatten():totable()
 	return function(bufnr, on_dir)
 		local name = vim.api.nvim_buf_get_name(bufnr)

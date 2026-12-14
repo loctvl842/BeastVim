@@ -200,7 +200,7 @@ function M.path.is_descendant(root, path)
 end
 
 function M.tbl_flatten(t)
-	--- @diagnostic disable-next-line:deprecated
+	--- @diagnostic disable-next-line:deprecated,undefined-field
 	return nvim_eleven and vim.iter(t):flatten(math.huge):totable() or vim.tbl_flatten(t)
 end
 
