@@ -174,12 +174,11 @@ function M.setup(opts)
 	})
 
 	-- Review (inline diff review of changes proposed by Claude Code). Always
-	-- reachable through :Review; the IDE server only starts when opted in via
-	-- `review = { enabled = true }`.
+	-- reachable through :Beast review (which loads the lib on demand); the IDE server
+	-- only starts when opted in via `review = { enabled = true }`.
 	-- Global keys (not buffer-local) so they are registered in the key lib and
 	-- listed in the cheatsheet; each one reports when no review is pending.
 	local review_spec = {
-		cmd = "Review",
 		-- stylua: ignore
 		keys = {
 			{ "<leader>ra", function() require("beast.libs.review").accept() end, mode = "n", desc = "Accept review hunk", group = "Review" },
