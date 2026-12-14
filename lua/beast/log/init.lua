@@ -16,8 +16,11 @@ local format = require("beast.log.format")
 ---@class Beast.Log
 local M = {}
 
----Name of the logger BeastVim's own log lines (start, rotated, BEAST_LOG problems) are written under.
+---Name of the logger the log's own lines (rotated, BEAST_LOG problems) are written under.
 local NAME = "log"
+
+---Name of the logger the session `start` line is written under: it is BeastVim's, not the log's.
+local BEAST = "beast"
 
 local levels = vim.log.levels
 
@@ -173,7 +176,7 @@ function M.setup(opts)
 	end
 
 	-- Created here, on the main thread: the rotation callbacks run in a fast event and cannot create it.
-	local own = M.get(NAME)
+	local own, beast = M.get(NAME), M.get(BEAST)
 	local invalid = config.env().invalid
 	if #invalid > 0 then
 		own.warn("ignored BEAST_LOG entries", { entries = table.concat(invalid, ",") })
@@ -181,7 +184,7 @@ function M.setup(opts)
 
 	local v = vim.version()
 	local start = { nvim = ("%d.%d.%d"):format(v.major, v.minor, v.patch), sha = git_sha(), cwd = vim.uv.cwd() }
-	own.info("start", start)
+	beast.info("start", start)
 
 	if config.rotate then
 		after_enter(group, function()
@@ -189,7 +192,7 @@ function M.setup(opts)
 				if rotated then
 					-- The live file was just emptied: begin it with this session's header.
 					own.info("rotated", { archive = rotated.archive and rotated.archive:match("[^/]+$") or "none", bytes = rotated.bytes })
-					own.info("start", start)
+					beast.info("start", start)
 				end
 			end)
 		end)
