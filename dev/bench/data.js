@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797271204381,
+  "lastUpdate": 1797272375496,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4299,6 +4299,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 41.347321,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2e58a29db734a3d6796a5fd1b7b9a4e2c6eb2034",
+          "message": "Merge pull request #11 from loctvl842/fix/statuscolumn-window-foldlevel\n\nfix(statuscolumn): stamp window defaults when a file first enters a window",
+          "timestamp": "2026-12-15T01:19:13+07:00",
+          "tree_id": "98a6c43858d7102f9b16c92cb6b1b28337294598",
+          "url": "https://github.com/loctvl842/BeastVim/commit/2e58a29db734a3d6796a5fd1b7b9a4e2c6eb2034"
+        },
+        "date": 1797272374918,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 40.1376604,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 38.00629000000001,
             "unit": "ms"
           }
         ]
