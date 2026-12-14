@@ -20,6 +20,8 @@ function M.clear(opts)
 	n.clear({ env = opts and opts.env and vim.tbl_extend("keep", opts.env, { LUA_PATH = os.getenv("LUA_PATH") }) })
 	n.exec_lua(function(globals)
 		vim.opt.runtimepath:prepend(vim.fn.getcwd())
+		-- writefile() syncs every file to disk by default (about 4 ms each on macOS): fixtures do not need it.
+		vim.o.fsync = false
 		if globals then
 			-- `beast.setup` publishes `Log` before anything else, and libs call `Log.get` at the top
 			-- of their file, so the global must exist. It is a stub: specs of other libs must not

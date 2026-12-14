@@ -62,6 +62,14 @@ function M.schedule_preview(session)
 	debounced()
 end
 
+--- True while a preview update for `query` is waiting out its debounce.
+---@param query Beast.Finder.Query
+---@return boolean
+function M.preview_pending(query)
+	local debounced = preview_debouncers[query]
+	return debounced ~= nil and debounced:pending()
+end
+
 --- Clean up the preview debouncer for a query (call from close).
 ---@param query Beast.Finder.Query
 function M.cleanup(query)
