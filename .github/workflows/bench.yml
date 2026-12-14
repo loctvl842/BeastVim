@@ -69,7 +69,7 @@ jobs:
           LATEST=$(ls -t "$HOME/.cache/beast-bench/"startup-BeastVim-warm-*.json | head -1)
           echo "Using: $LATEST"
           ./scripts/bench-to-benchmark-json.sh "$LATEST" "BeastVim startup (warm)" \
-            > bench-result.json
+            | jq '[.[] | select(.name | test("(mean|min)$"))]' > bench-result.json
           cat bench-result.json
 
       - name: Publish & compare
@@ -83,8 +83,11 @@ jobs:
           auto-push: ${{ github.event_name == 'push' }}
           gh-pages-branch: gh-pages
           benchmark-data-dir-path: dev/bench
-          # Regression alerting (flag if any metric exceeds 115% of prev best).
-          alert-threshold: '115%'
+          # Only mean and min are published: stddev and max of a 20-run sample on a
+          # shared runner swing 2-3x between identical commits. GitHub hands out
+          # runners of different speed (mean 32-65 ms for the same code), so the
+          # threshold is wide enough to ignore that and still catch a real 1.5x.
+          alert-threshold: '150%'
           fail-on-alert: false
           comment-on-alert: true
           summary-always: true
