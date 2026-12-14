@@ -1,3 +1,5 @@
+local log = Log.get("packer")
+
 local M = {}
 
 --- Setup command trigger for a plugin
@@ -25,6 +27,7 @@ function M.setup(plugin_spec, commands, load_fn)
         -- stylua: ignore
         local ok, err = pcall(function() vim.cmd(full_cmd) end)
 				if not ok then
+					log.error("command rerun failed", { cmd = cmd, err = err })
 					vim.notify("Error executing " .. cmd .. ": " .. tostring(err), vim.log.levels.ERROR)
 				end
 			end)

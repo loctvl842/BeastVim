@@ -29,6 +29,8 @@
 local operation = require("beast.libs.packer.operation")
 local profile = require("beast.libs.packer.profile")
 
+local log = Log.get("packer")
+
 ---@class Beast.Packer.State
 local M = {
 	plugins = {}, ---@type table<string, Beast.Packer.PluginSpec> All plugins
@@ -57,6 +59,7 @@ function M.check_circular_dependency(plugin_name)
 		if name == plugin_name then
 			table.insert(loading_stack, plugin_name) -- Add to show the cycle
 			local msg = "Circular dependency detected: " .. table.concat(loading_stack, " -> ")
+			log.error("dependency circular", { name = plugin_name, chain = table.concat(loading_stack, ">") })
 			vim.notify(msg, vim.log.levels.ERROR, { title = "BeastVim" })
 			error(msg)
 		end
@@ -88,6 +91,7 @@ function M.load_dependencies(spec)
 		elseif M.plugins[dep_name] then
 			M.load(dep_name, { type = "dependency", detail = spec.name })
 		else
+			log.warn("dependency unknown", { name = spec.name, dep = dep_name })
 			vim.notify(
 				string.format("packer: '%s' declares unknown dependency '%s' (not a registered plugin or lib)", tostring(spec.name), dep_name),
 				vim.log.levels.WARN,
@@ -143,6 +147,7 @@ function M.load(plugin_name, reason) -- Already loaded
 
 	if not ok_packadd then
 		finish_load(plugin_name, false, tostring(err_packadd))
+		log.error("plugin load failed", { name = plugin_name, err = err_packadd })
 		vim.notify("Failed to load " .. plugin_name .. ": " .. tostring(err_packadd), vim.log.levels.ERROR, { title = "BeastVim" })
 		return
 	end
@@ -152,6 +157,7 @@ function M.load(plugin_name, reason) -- Already loaded
 		local ok_cfg, err_cfg = profile.measure(plugin_name, "config_ms", spec.config)
 		if not ok_cfg then
 			finish_load(plugin_name, false, tostring(err_cfg))
+			log.error("plugin config failed", { name = plugin_name, err = err_cfg })
 			vim.notify("Error in config for " .. plugin_name .. ": " .. tostring(err_cfg), vim.log.levels.ERROR, { title = "BeastVim" })
 			return
 		end
@@ -160,6 +166,12 @@ function M.load(plugin_name, reason) -- Already loaded
 	-- Remove from loading stack (successfully loaded)
 	finish_load(plugin_name, true, "loaded")
 	-- Profile already recorded (packadd_ms, config_ms)
+	log.debug("plugin loaded", {
+		name = plugin_name,
+		trigger = reason and reason.type or "manual",
+		detail = reason and reason.detail,
+		ms = profile[plugin_name].total_ms,
+	})
 end
 
 --- Get total number of plugins
@@ -189,6 +201,7 @@ end
 function M.load_lib(lib_name, reason)
 	local entry = M.libs[lib_name]
 	if not entry then
+		log.warn("lib unknown", { name = lib_name })
 		vim.notify("packer: unknown lib '" .. lib_name .. "'", vim.log.levels.WARN, { title = "BeastVim" })
 		return
 	end

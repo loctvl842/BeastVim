@@ -1,3 +1,5 @@
+local log = Log.get("packer")
+
 local M = {}
 
 ---Get import path from spec
@@ -5,6 +7,7 @@ local M = {}
 ---@return string|nil
 local function maybe_import_path(spec)
 	if spec.src ~= nil and spec.import ~= nil then
+		log.error("spec invalid", { import = spec.import, err = "both src and import" })
 		vim.notify("Spec cannot have both 'src' and 'import' fields", vim.log.levels.ERROR, { title = "BeastVim" })
 		return nil
 	end
@@ -20,6 +23,7 @@ local function is_valid_spec(spec)
 		return false
 	end
 	if spec.src ~= nil and spec.import ~= nil then
+		log.error("spec invalid", { import = spec.import, err = "both src and import" })
 		vim.notify("Spec cannot have both 'src' and 'import' fields", vim.log.levels.ERROR, { title = "BeastVim" })
 		return false
 	end
@@ -33,12 +37,14 @@ end
 local function load_specs_from_module(module_path)
 	local ok, result = pcall(require, module_path)
 	if not ok then
+		log.warn("spec import failed", { import = module_path, err = result })
 		vim.notify("Failed to load specs from " .. module_path .. ": " .. result, vim.log.levels.WARN, { title = "BeastVim" })
 		return {}
 	end
 
 	-- Result should be a table of specs
 	if type(result) ~= "table" then
+		log.error("spec import failed", { import = module_path, err = "module did not return a table" })
 		vim.notify("Module " .. module_path .. " did not return a table", vim.log.levels.ERROR, { title = "BeastVim" })
 		return {}
 	end
@@ -77,6 +83,7 @@ function M.expand_imports(specs, processed)
 		if import_path then
 			-- Avoid circular imports
 			if processed[import_path] then
+				log.warn("import circular", { import = import_path })
 				Toast("Circular import detected: " .. import_path, vim.log.levels.WARN, { title = "BeastVim" })
 				goto continue
 			end
