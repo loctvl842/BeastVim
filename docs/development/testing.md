@@ -6,11 +6,18 @@ BeastVim's libs are tested with Neovim's own plugin test harness
 ([`:help dev-test-plugin`](https://neovim.io/doc/user/dev_test/#dev-test-plugin)).
 
 ```sh
-make test                                                             # everything under test/
+make test-parallel                                                    # everything, one process per spec file
+make test                                                             # everything under test/, one process
 make test TEST_FILE=test/libs/finder/bigram_spec.lua                  # one file
 make test TEST_FILE=test/libs/finder/bigram_spec.lua TEST_FILTER=tombstones
 rm -rf .deps                                                          # refresh the cached harness
 ```
+
+`make test-parallel` (`scripts/test-parallel.sh`) runs every `*_spec.lua` in its own harness process, `JOBS` at
+a time (default: the number of CPUs), the biggest files first. Each process has its own XDG dirs and log file, so
+specs must not share state outside their child Nvim (fixed paths, ports). On a 12-core machine the whole suite takes
+about 20 s, serial `make test` about 3 minutes. It prints one line per file and the output of failing files at the
+end; `TEST_FILE` (a file or directory) and `TEST_FILTER` work as for `make test`. CI runs this target.
 
 The harness modules are downloaded to `.deps/` from Neovim's `master`. The `Makefile` is vendored
 from `contrib/plugin_test.mk` (`NVIM_TEST_VERSION` and `NVIM_PRG` can be overridden).

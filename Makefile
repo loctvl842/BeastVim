@@ -40,3 +40,12 @@ test: $(TEST_DEPS)
 		"$(NVIM_PRG)" --clean -l "$(TEST_DEPS)/test/runner.lua" -X"$(abspath .deps/xdg)" -v \
 		--helper="$(TEST_DEPS)/test/functional/preload.lua" \
 		$(if $(TEST_FILTER),--filter="$(TEST_FILTER)") "$(TEST_FILE)"
+
+# Every spec file in its own process, JOBS at a time (default: the number of CPUs), see
+# scripts/test-parallel.sh. TEST_FILE (a file or directory under test/) narrows it.
+#   make test-parallel
+#   make test-parallel JOBS=4 TEST_FILE=test/libs/finder
+.PHONY: test-parallel
+test-parallel: $(TEST_DEPS)
+	NVIM_PRG="$(NVIM_PRG)" TEST_DEPS="$(TEST_DEPS)" TEST_FILTER="$(TEST_FILTER)" $(if $(JOBS),JOBS="$(JOBS)") \
+		scripts/test-parallel.sh $(if $(filter-out test,$(TEST_FILE)),"$(TEST_FILE)")
