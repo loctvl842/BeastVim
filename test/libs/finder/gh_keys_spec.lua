@@ -147,6 +147,21 @@ t.describe("finder gh keys", function()
 	t.describe("Ctrl-y", function()
 		t.before_each(function()
 			n.exec_lua(function()
+				-- The runner has no clipboard tool: an in-memory provider keeps register "+" working.
+				local store = { "", "v" }
+				vim.g.clipboard = {
+					name = "test",
+					copy = {
+						["+"] = function(lines, regtype)
+							store = { lines, regtype }
+						end,
+					},
+					paste = {
+						["+"] = function()
+							return store
+						end,
+					},
+				}
 				vim.fn.setreg("+", "untouched")
 			end)
 		end)
