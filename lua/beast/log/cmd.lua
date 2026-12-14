@@ -99,13 +99,17 @@ end
 local function scratch(label, lines)
 	vim.cmd.new({ mods = SIDE })
 	local buf = vim.api.nvim_get_current_buf()
-	vim.bo[buf].buftype, vim.bo[buf].bufhidden, vim.bo[buf].swapfile = "nofile", "wipe", false
+	-- "acwrite", not "nofile": statuscolumn and breadcrumb skip nofile buffers. `:w` is a no-op, the view has no file.
+	vim.bo[buf].buftype, vim.bo[buf].bufhidden, vim.bo[buf].swapfile = "acwrite", "wipe", false
+	vim.api.nvim_create_autocmd("BufWriteCmd", { buffer = buf, callback = function() end })
+	vim.wo.number = true
 	-- The name shows in the winbar: keep it plain, and add the buffer number only when it is taken.
 	local name = "beastlog://" .. label
 	if not pcall(vim.api.nvim_buf_set_name, buf, name) then
 		vim.api.nvim_buf_set_name(buf, ("%s#%d"):format(name, buf))
 	end
 	vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+	vim.bo[buf].modified = false -- an acwrite buffer would ask to save on close
 	vim.bo[buf].modifiable = false
 	vim.bo[buf].filetype = "beastlog"
 	vim.cmd.normal({ args = { "G" }, bang = true })
@@ -211,7 +215,10 @@ end
 ---@param lead string the word being typed
 ---@return string[]
 function M.complete(args, lead)
-	local libs = require("beast.log").names()
+	-- `log` and `beast` are BeastVim's own loggers (rotation, session start): not offered as libs to filter or set.
+	local libs = vim.tbl_filter(function(name)
+		return name ~= "log" and name ~= "beast"
+	end, require("beast.log").names())
 	if lead:match("^level=") then
 		return vim.tbl_map(function(name)
 			return "level=" .. name

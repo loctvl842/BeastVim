@@ -50,7 +50,7 @@ function M.entries(path, keep_start)
 	for _, line in ipairs(M.lines(path)) do
 		if line:sub(1, 1) == "\t" and #out > 0 then
 			out[#out] = out[#out] .. "\n" .. line
-		elseif not line:match("^%[START%]") and (keep_start or not line:match(" I log +%S+:%d+  start  cwd=")) then
+		elseif not line:match("^%[START%]") and (keep_start or not line:match(" I beast +%S+:%d+  start  cwd=")) then
 			out[#out + 1] = line
 		end
 	end

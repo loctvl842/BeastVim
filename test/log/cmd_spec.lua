@@ -127,7 +127,7 @@ t.describe("Beast log", function()
 		t.matches("pid=111 I finder", r.lines[1])
 		t.eq("\tstack traceback:", r.lines[3])
 		t.matches("pid=222 D finder", r.lines[5])
-		t.eq("nofile", r.bt)
+		t.eq("acwrite", r.bt)
 		t.eq("beastlog", r.ft)
 		t.eq(false, r.modifiable)
 		t.eq(#r.lines, r.cursor)
@@ -228,7 +228,7 @@ t.describe("Beast log", function()
 				end
 				vim.cmd("Beast log archives")
 				vim.wait(5000, function()
-					return vim.bo.buftype == "nofile" -- gzip -dc runs async; the scratch buffer appears when done
+					return vim.bo.buftype == "acwrite" -- gzip -dc runs async; the scratch buffer appears when done
 				end, 10)
 				return {
 					shown = shown,
@@ -244,7 +244,7 @@ t.describe("Beast log", function()
 	end)
 
 	t.describe("completion", function()
-		t.it("offers keywords and the libs that have a logger", function()
+		t.it("offers keywords and the libs that have a logger, not the log's own", function()
 			start()
 			n.exec_lua(function()
 				Log.get("finder")
@@ -254,9 +254,9 @@ t.describe("Beast log", function()
 					return vim.fn.getcompletion(l, "cmdline")
 				end, line)
 			end
-			t.eq({ "archives", "set", "level=", "pid=", "finder", "log" }, complete("Beast log "))
+			t.eq({ "archives", "set", "level=", "pid=", "finder" }, complete("Beast log "))
 			t.eq({ "finder" }, complete("Beast log f"))
-			t.eq({ "*", "finder", "log" }, complete("Beast log set "))
+			t.eq({ "*", "finder" }, complete("Beast log set "))
 			t.eq({ "trace", "debug", "info", "warn", "error", "off" }, complete("Beast log set finder "))
 			t.eq({ "level=warn" }, complete("Beast log finder level=w"))
 		end)

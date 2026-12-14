@@ -361,10 +361,15 @@ t.describe("finder diff rows", function()
 			local ms = n.exec_lua(function(f)
 				local cap = _G.diff.MAX_SYNTAX_ROWS
 				_G.diff.MAX_SYNTAX_ROWS = 5000
-				local t0 = vim.uv.hrtime()
-				_G.diff.rows(f)
+				-- Best of three: parsers loading cold and a busy runner only ever add time, a regression adds it every run.
+				local best = math.huge
+				for _ = 1, 3 do
+					local t0 = vim.uv.hrtime()
+					_G.diff.rows(f)
+					best = math.min(best, (vim.uv.hrtime() - t0) / 1e6)
+				end
 				_G.diff.MAX_SYNTAX_ROWS = cap
-				return (vim.uv.hrtime() - t0) / 1e6
+				return best
 			end, lua_rows({ additions = 0, deletions = 0, patch = table.concat(lines, "\n") }))
 			t.eq(true, ms < 100)
 		end)
