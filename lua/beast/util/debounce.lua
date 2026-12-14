@@ -10,7 +10,8 @@
 --   d:close()   -- stop + close timer (call from teardown)
 --
 -- The returned object is callable (via __call) and also exposes :call(...)
--- explicitly for clarity at call sites that prefer it.
+-- explicitly for clarity at call sites that prefer it. `d:pending()` tells whether
+-- a call is still waiting out its delay or queued to run on the main loop.
 
 local uv = vim.uv or vim.loop
 
@@ -18,6 +19,7 @@ local uv = vim.uv or vim.loop
 ---@operator call(...): nil
 ---@field call fun(self: Beast.Util.Debouncer, ...): nil
 ---@field cancel fun(self: Beast.Util.Debouncer): nil
+---@field pending fun(self: Beast.Util.Debouncer): boolean
 ---@field close fun(self: Beast.Util.Debouncer): nil
 
 ---@param ms integer
@@ -26,6 +28,7 @@ local uv = vim.uv or vim.loop
 local function debounce(ms, fn)
 	local timer
 	local args
+	local queued = 0 -- timer fired, `fn` not yet run by the main loop
 
 	local self = {}
 
@@ -35,15 +38,19 @@ local function debounce(ms, fn)
 			timer = assert(uv.new_timer(), "failed to create timer")
 		end
 		timer:stop()
-		timer:start(
-			ms,
-			0,
-			vim.schedule_wrap(function()
+		timer:start(ms, 0, function()
+			queued = queued + 1
+			vim.schedule(function()
+				queued = queued - 1
 				if args then
 					fn(unpack(args, 1, args.n))
 				end
 			end)
-		)
+		end)
+	end
+
+	function self:pending()
+		return args ~= nil and ((timer ~= nil and timer:is_active()) or queued > 0)
 	end
 
 	function self:cancel()
