@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797260348145,
+  "lastUpdate": 1797261027611,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4045,6 +4045,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) max",
             "value": 63.254871,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c4a95fa294870aa447b6a347f60c64f49c7da2f8",
+          "message": "Merge pull request #3 from loctvl842/feat/packer-logging\n\nfeat(packer): log through Log",
+          "timestamp": "2026-12-14T22:09:59+07:00",
+          "tree_id": "2cf199d6ea8f18a6ca1f117da41431641e71b87a",
+          "url": "https://github.com/loctvl842/BeastVim/commit/c4a95fa294870aa447b6a347f60c64f49c7da2f8"
+        },
+        "date": 1797261026736,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 39.64339615,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) stddev",
+            "value": 0.428019503279966,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 39.179268,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) max",
+            "value": 40.706086,
             "unit": "ms"
           }
         ]
