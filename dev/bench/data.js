@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797269305421,
+  "lastUpdate": 1797269909915,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4177,6 +4177,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) max",
             "value": 64.979044,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "005d891404c0c99955f09ce9854b178804466cd9",
+          "message": "Merge pull request #8 from loctvl842/feat/parallel-specs\n\nfeat(test): make test-parallel, one process per spec file",
+          "timestamp": "2026-12-15T00:38:06+07:00",
+          "tree_id": "030980a5d424de29f35b6b22c7a79736a90cb7d8",
+          "url": "https://github.com/loctvl842/BeastVim/commit/005d891404c0c99955f09ce9854b178804466cd9"
+        },
+        "date": 1797269909314,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 65.30205275,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) stddev",
+            "value": 1.2876136963629907,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 62.772533,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) max",
+            "value": 68.022263,
             "unit": "ms"
           }
         ]
