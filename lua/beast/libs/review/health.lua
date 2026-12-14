@@ -39,7 +39,7 @@ function M.check()
 			health.info(("%d proposed diff%s awaiting review"):format(status.pending, status.pending == 1 and "" or "s"))
 		end
 	else
-		health.info("Server not running (`:Review start`, or set `enabled = true`)")
+		health.info("Server not running (`:Beast review start`, or set `enabled = true`)")
 	end
 end
 

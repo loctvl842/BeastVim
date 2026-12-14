@@ -8,7 +8,7 @@ local M = {}
 local IDE_NAME = "BeastVim"
 
 --- The name `/ide` shows. Several instances can share a folder, so each one
---- carries its start time and pid; `:Review status` prints the same string.
+--- carries its start time and pid; `:Beast review status` prints the same string.
 ---@return string
 function M.name()
 	return ("%s (%s, pid %d)"):format(IDE_NAME, os.date("%H:%M:%S"), uv.os_getpid())
