@@ -72,6 +72,7 @@ function M.title(filter, items)
 	return out
 end
 
+---@param item Beast.Finder.Gh.FileItem
 function M.open(session, item)
 	require("beast.libs.finder.action").open_diff(session.main_win, item)
 end
