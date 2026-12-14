@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: Beast command</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --code:#f2efe8; --warn:#9a6700; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --code:#26231f; --warn:#e3b341; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:32px 0; } h1 { margin:0 0 8px; } h2 { margin:0 0 12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  .warn { border-left:4px solid var(--warn); }
+  .muted { color:var(--muted); }
+  code { background:var(--code); padding:1px 5px; border-radius:4px; font:13.5px ui-monospace, Menlo, monospace; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow-x:auto; font:13.5px/1.45 ui-monospace, Menlo, monospace; }
+  table { width:100%; border-collapse:collapse; font-size:14.5px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .tag { font-size:12px; color:var(--accent); font-weight:600; }
+  ul.check { list-style:none; padding-left:0; } ul.check li::before { content:"\2610  "; color:var(--accent); }
+  svg { width:100%; height:auto; color:var(--fg); }
+</style>
+</head>
+<body>
+<main>
+<header data-spec="summary">
+  <h1>Dev spec: one <code>:Beast</code> command</h1>
+  <p>A ~80-line core module owns the only <code>Beast</code> command and a registry <code>lib -> actions</code>. Each lib registers its own actions in its own <code>setup()</code>, so commands exist only while the lib is loaded. If you type the name of a lazy lib that is not loaded yet, the dispatcher loads it through the packer's own state and retries. Five old command definitions are deleted.</p>
+  <p class="muted">PM spec: <code>docs/pm-specs/cross-beast-command.md</code></p>
+  <svg viewBox="0 0 760 190" role="img" aria-label="Dispatch flow" data-spec="flow">
+    <title>:Beast dispatch flow</title>
+    <g font-family="ui-monospace, Menlo, monospace" font-size="13" fill="currentColor" stroke="currentColor">
+      <rect id="n-user" x="10" y="70" width="130" height="44" rx="8" fill="none"/><text x="22" y="97" stroke="none">:Beast window ma</text>
+      <rect id="n-disp" x="190" y="70" width="170" height="44" rx="8" fill="none"/><text x="205" y="97" stroke="none">beast/command.lua</text>
+      <rect id="n-reg" x="410" y="10" width="180" height="44" rx="8" fill="none" stroke-dasharray="4 3"/><text x="422" y="37" stroke="none">registry: window = {..}</text>
+      <rect id="n-act" x="410" y="130" width="180" height="44" rx="8" fill="none"/><text x="422" y="157" stroke="none">action.run(args)</text>
+      <rect id="n-lib" x="630" y="130" width="120" height="44" rx="8" fill="none"/><text x="640" y="157" stroke="none">require(lib)</text>
+      <path d="M140 92 H190 M360 82 L410 40 M360 102 L410 148 M590 152 H630" fill="none"/>
+      <text x="425" y="75" stroke="none" font-size="11" opacity=".7">lookup (Tab or Enter)</text>
+      <text x="610" y="195" stroke="none" font-size="11" opacity=".7"></text>
+      <text x="598" y="118" stroke="none" font-size="11" opacity=".7">lazy lib: load on demand</text>
+    </g>
+  </svg>
+</header>
+
+<section data-spec="context">
+  <h2>Context</h2>
+  <p data-spec="problem">Each lib calls <code>nvim_create_user_command</code> itself, with three argument-parsing styles and no shared completion.</p>
+  <p data-spec="solution">Two shapes cover every command: <b>named actions</b> (<code>window</code>, <code>lsp</code>, <code>review</code>) and a <b>default handler</b> that gets all remaining args and its own completion (<code>log</code>, <code>starter</code>).</p>
+</section>
+
+<section data-spec="research">
+  <h2>Research</h2>
+  <div class="card"><b>Repo search.</b> Five command definitions to remove (<code>log/init.lua:152</code>, <code>window/init.lua:144</code>, <code>lsp/init.lua:120</code>, <code>starter/init.lua:495</code>, <code>review/init.lua:308</code>). <code>log/cmd.lua</code> and review's <code>subcommands</code> table are reusable as is. The codemap is stale on window (3 commands exist, not 7).</div>
+  <div class="card warn" data-spec="lazy-hazard"><b>Lazy libs.</b> Window and review load lazily, so a lib that registers in its own <code>setup()</code> is only known once loaded. An independent check already exists: packer state keeps <code>state.libs[module]</code> (every lazy lib, with a <code>load</code> closure) and <code>state.loaded_libs[module]</code>, plus <code>state.load_lib(module)</code>. The dispatcher uses these: unknown lib name, but a lazy lib of that name is not loaded yet &rarr; load it, its <code>setup()</code> registers the commands, dispatch again. The dispatcher never knows any lib's actions.</div>
+  <table data-spec="research-decision"><tr><th>Need</th><th>Decision</th></tr>
+    <tr><td>Command, args, completion</td><td><b>Use</b> built-in <code>nvim_create_user_command</code> with a <code>complete</code> function</td></tr>
+    <tr><td>Log parsing, review actions, Toast, packer state</td><td><b>Reuse</b></td></tr>
+    <tr><td>Registry and dispatcher</td><td><b>Build</b> (~80 lines)</td></tr></table>
+</section>
+
+<section data-spec="architecture-changes">
+  <h2>Files</h2>
+  <table>
+    <tr><th>Path</th><th></th><th>What</th></tr>
+    <tr><td><code>lua/beast/command.lua</code></td><td class="tag">new</td><td>registry, <code>register</code>, <code>Beast</code> command, completion, load-on-demand, error toasts</td></tr>
+    <tr><td><code>test/command/command_spec.lua</code></td><td class="tag">new</td><td>dispatch and completion tests</td></tr>
+    <tr><td><code>lua/beast/init.lua</code></td><td class="tag">mod</td><td>setup before Log; drop <code>cmd = "Review"</code></td></tr>
+    <tr><td><code>lua/beast/log/init.lua</code>, <code>log/cmd.lua</code></td><td class="tag">mod</td><td>register <code>log</code>; completion takes <code>(args, lead)</code></td></tr>
+    <tr><td><code>libs/window|lsp|starter|review/init.lua</code></td><td class="tag">mod</td><td>register in own <code>setup()</code>; lsp exposes <code>info()</code></td></tr>
+    <tr><td><code>test/log/cmd_spec.lua</code>, review specs</td><td class="tag">mod</td><td>new invocation / completion signature</td></tr>
+    <tr><td>CODEMAP x2, <code>lib-conventions.md</code></td><td class="tag">mod</td><td>new names; "register through Command" rule</td></tr>
+  </table>
+  <div class="card" data-spec="contract"><b>Contract</b>
+<pre>Action  = { run = fun(args), desc?, complete? = fun(args, lead): string[] }
+Spec    = { [action_name] = Action, default? = Action }
+register(lib, spec)
+
+dispatch: first word of rest is a named action -> run it with the words after
+          else spec.default -> run it with ALL rest words
+unknown lib + lazy and not loaded -> state.load_lib, retry once
+          else toast usage (PM spec state 4)
+complete: loaded lib names -> action names (+ default.complete) -> action.complete
+          filtered with vim.startswith; trailing space means empty lead</pre></div>
+</section>
+
+<section data-spec="phases">
+  <h2>Phases (each mergeable alone)</h2>
+  <div class="card" data-spec="phase-1"><b>Phase 1 - core + log</b> <span class="muted">risk: medium</span>
+    <ol><li><code>command.lua</code>: register, dispatch, completion, toasts</li>
+    <li>spec tests first (levels, trailing space, <code>:silent Beast</code> prefix)</li>
+    <li>setup right before <code>Log.setup</code></li>
+    <li>move <code>log</code> to <code>default</code>; completion signature change</li></ol></div>
+  <div class="card" data-spec="phase-2"><b>Phase 2 - window, lsp, starter</b> <span class="muted">risk: medium</span>
+    <ol><li>window: 3 actions registered in <code>setup()</code></li><li>lsp: <code>info</code> (expose <code>M.info</code>)</li><li>starter: <code>default = M.open</code></li></ol></div>
+  <div class="card" data-spec="phase-3"><b>Phase 3 - review</b> <span class="muted">risk: medium</span>
+    <ol><li>4 actions, file completion on <code>propose</code>; drop <code>cmd = "Review"</code> (load-on-demand replaces it)</li></ol></div>
+  <div class="card" data-spec="phase-4"><b>Phase 4 - docs</b> <span class="muted">risk: low</span>
+    <ol><li>codemap, lib-conventions rule; changelog untouched</li></ol></div>
+</section>
+
+<section data-spec="testing-strategy">
+  <h2>Testing</h2>
+  <ul>
+    <li>Headless: new <code>test/command</code>; <code>test/log</code> and <code>test/libs/review</code> stay green.</li>
+    <li>Bench: no hot path touched; compare startup bench before and after.</li>
+    <li>Manual: PM scenarios 1-6, plus <code>:Beast window maximize</code> and <code>:Beast review start</code> as the very first action in a fresh session (proves load-on-demand).</li>
+  </ul>
+</section>
+
+<section data-spec="success-criteria">
+  <h2>Success criteria</h2>
+  <ul class="check">
+    <li>All PM spec success criteria.</li>
+    <li><code>nvim_create_user_command</code> remains only in <code>command.lua</code>, <code>packer/triggers/cmd.lua</code>, <code>util/lsp.lua</code>.</li>
+    <li>First action in a fresh session works for window and review.</li>
+    <li><code>make test</code> passes; no old name left outside history; no startup regression.</li>
+  </ul>
+</section>
+
+<section data-spec="open-questions">
+  <h2>Open questions</h2>
+  <div class="card">None. "Active lib" means loaded; Tab lists loaded libs by design. One PM spec wording conflict is flagged in chat (scenario 1 assumes window is loaded on a fresh start).</div>
+</section>
+</main>
+</body>
+</html>

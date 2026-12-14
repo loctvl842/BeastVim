@@ -22,6 +22,23 @@ t.describe("lsp infra hardening", function()
 		end)
 	end)
 
+	t.describe(":Beast lsp info", function()
+		t.it("notifies the LSP state of the current buffer", function()
+			local msg = n.exec_lua(function()
+				require("beast.command").setup() -- lsp.setup (before_each) already registered `info`
+				local shown
+				local real = vim.notify
+				vim.notify = function(m)
+					shown = m
+				end
+				vim.cmd("Beast lsp info")
+				vim.notify = real
+				return shown
+			end)
+			t.matches("^Registered servers %(%d+%)", msg)
+		end)
+	end)
+
 	t.describe("register / capabilities / unregister", function()
 		t.it("enabled=false still records the dispatcher extras", function()
 			t.eq(

@@ -1,11 +1,11 @@
--- :BeastLog. Loaded on first use.
+-- :Beast log. Loaded on first use.
 --
---   :BeastLog                     open beast.log in a vertical split on the right, cursor at the end
---   :BeastLog finder git          only lines of these libs
---   :BeastLog level=W             only warnings and errors (level=warn works too)
---   :BeastLog pid=8123            only one nvim instance
---   :BeastLog archives            pick an archive and open it (.gz is decompressed with gzip -dc)
---   :BeastLog set finder debug    change a lib's level for this session ("*" = every lib)
+--   :Beast log                     open beast.log in a vertical split on the right, cursor at the end
+--   :Beast log finder git          only lines of these libs
+--   :Beast log level=W             only warnings and errors (level=warn works too)
+--   :Beast log pid=8123            only one nvim instance
+--   :Beast log archives            pick an archive and open it (.gz is decompressed with gzip -dc)
+--   :Beast log set finder debug    change a lib's level for this session ("*" = every lib)
 --
 -- Filters combine. An entry is its first line plus the tab-indented lines after it (tracebacks);
 -- a filter keeps or drops them together.
@@ -22,7 +22,7 @@ local LEVEL_NAMES = { "trace", "debug", "info", "warn", "error", "off" }
 ---@param msg string
 ---@param level? integer
 local function notice(msg, level)
-	Toast(msg, level or vim.log.levels.INFO, { title = "BeastLog" })
+	Toast(msg, level or vim.log.levels.INFO, { title = "Beast log" })
 end
 
 ---@param text string a level letter (W) or name (warn)
@@ -198,7 +198,7 @@ function M.run(args)
 		archives()
 	elseif args[1] == "set" then
 		if #args ~= 3 then
-			return notice("usage: :BeastLog set <lib|*> <level>", vim.log.levels.WARN)
+			return notice("usage: :Beast log set <lib|*> <level>", vim.log.levels.WARN)
 		end
 		set(args[2], args[3])
 	else
@@ -206,29 +206,24 @@ function M.run(args)
 	end
 end
 
----@param line string the command line so far
+---Candidates for the word being typed; the caller keeps those that start with `lead`.
+---@param args string[] the arguments already finished
+---@param lead string the word being typed
 ---@return string[]
-function M.complete(line)
-	local words = vim.split(line, "%s+", { trimempty = true }) -- words[1] is the command
-	local partial = line:match("%s$") and "" or words[#words]
-	local done = #words - 1 - (partial == "" and 0 or 1) -- arguments already finished
+function M.complete(args, lead)
 	local libs = require("beast.log").names()
-	local candidates
-	if words[2] == "set" and done >= 1 then
-		candidates = done == 1 and vim.list_extend({ "*" }, libs) or (done == 2 and LEVEL_NAMES or {})
-	elseif done == 0 then
-		candidates = vim.list_extend({ "archives", "set", "level=", "pid=" }, libs)
-	else
-		candidates = vim.list_extend({ "level=", "pid=" }, libs)
-	end
-	if partial:match("^level=") then
-		candidates = vim.tbl_map(function(name)
+	if lead:match("^level=") then
+		return vim.tbl_map(function(name)
 			return "level=" .. name
 		end, LEVEL_NAMES)
 	end
-	return vim.tbl_filter(function(c)
-		return vim.startswith(c, partial)
-	end, candidates)
+	if args[1] == "set" then
+		return #args == 1 and vim.list_extend({ "*" }, libs) or (#args == 2 and LEVEL_NAMES or {})
+	end
+	if #args == 0 then
+		return vim.list_extend({ "archives", "set", "level=", "pid=" }, libs)
+	end
+	return vim.list_extend({ "level=", "pid=" }, libs)
 end
 
 return M

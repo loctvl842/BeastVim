@@ -214,32 +214,49 @@ local function show_status()
 	vim.api.nvim_echo(chunks, true, {})
 end
 
-local subcommands = {
-	start = function()
-		if M.start() then
+---@type table<string, Beast.Command.Action>
+local actions = {
+	start = {
+		desc = "Start the review host",
+		run = function()
+			if M.start() then
+				show_status()
+			end
+		end,
+	},
+	stop = {
+		desc = "Stop the review host",
+		run = function()
+			M.stop()
+			notify("Review: stopped")
+		end,
+	},
+	status = {
+		desc = "Show the review host status",
+		run = function()
 			show_status()
-		end
-	end,
-	stop = function()
-		M.stop()
-		notify("Review: stopped")
-	end,
-	status = function()
-		show_status()
-	end,
+		end,
+	},
 	-- Manual driver: treat a local file as the proposal for the current buffer.
-	propose = function(arg)
-		if not arg then
-			return notify("usage: :Review propose <file with proposed contents>", vim.log.levels.ERROR)
-		end
-		local f, err = io.open(vim.fn.expand(arg), "rb")
-		if not f then
-			return notify(err, vim.log.levels.ERROR)
-		end
-		local text = f:read("*a")
-		f:close()
-		M.propose(vim.api.nvim_buf_get_name(0), text)
-	end,
+	propose = {
+		desc = "Treat a file as the proposal for the current buffer",
+		run = function(args)
+			local arg = args[1]
+			if not arg then
+				return notify("usage: :Beast review propose <file with proposed contents>", vim.log.levels.ERROR)
+			end
+			local f, err = io.open(vim.fn.expand(arg), "rb")
+			if not f then
+				return notify(err, vim.log.levels.ERROR)
+			end
+			local text = f:read("*a")
+			f:close()
+			M.propose(vim.api.nvim_buf_get_name(0), text)
+		end,
+		complete = function(_, lead)
+			return vim.fn.getcompletion(lead, "file")
+		end,
+	},
 }
 
 --- The review pending on the current buffer, if any. Review keys are global
@@ -305,22 +322,7 @@ function M.setup(opts)
 	require("beast").apply_highlights("beast.libs.review.highlights")
 	config.setup(opts)
 
-	vim.api.nvim_create_user_command("Review", function(o)
-		local run = subcommands[o.fargs[1]]
-		if not run then
-			return notify("usage: :Review start|stop|status|propose <file>", vim.log.levels.ERROR)
-		end
-		run(o.fargs[2])
-	end, {
-		nargs = "+",
-		complete = function(_, line)
-			if line:match("^%S+%s+propose%s") then
-				return vim.fn.getcompletion(line:match("propose%s+(.*)$") or "", "file")
-			end
-			return vim.tbl_keys(subcommands)
-		end,
-		desc = "Review proposed file changes",
-	})
+	require("beast.command").register("review", actions)
 
 	-- Always remove our discovery file, even on :qa!.
 	vim.api.nvim_create_autocmd("VimLeavePre", {

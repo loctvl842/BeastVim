@@ -73,7 +73,7 @@ t.describe("log filetype", function()
 	t.it("is beastlog for beast.log however it is opened", function()
 		local path = L.start()
 		t.eq("beastlog", filetype_after("edit " .. vim.fn.fnameescape(path)))
-		t.eq("beastlog", filetype_after("BeastLog"))
+		t.eq("beastlog", filetype_after("Beast log"))
 	end)
 
 	t.it("is beastlog for a plain archive and not for other files in the log dir", function()
@@ -115,7 +115,7 @@ t.describe("log highlight on screen", function()
 		f:close()
 		Screen.new(100, 12)
 		n.exec_lua(function()
-			vim.cmd("BeastLog level=I") -- all three lines, in a scratch buffer
+			vim.cmd("Beast log level=I") -- all three lines, in a scratch buffer
 			vim.cmd("redraw!")
 		end)
 		local function col(lnum, needle)

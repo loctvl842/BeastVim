@@ -44,6 +44,8 @@ function M.setup(opts)
 	-- everything loaded below (packer, option, every Util.mod lib) needs the global to exist. Nothing
 	-- guards this: a module loaded before it fails on `Log` being nil.
 	_G.Log = require("beast.log") ---@type Beast.Log
+	-- `:Beast` exists before Log: Log registers its actions from its own setup.
+	require("beast.command").setup()
 	Log.setup(cfg.log or {})
 
 	local packer = require("beast.libs.packer")
@@ -172,12 +174,11 @@ function M.setup(opts)
 	})
 
 	-- Review (inline diff review of changes proposed by Claude Code). Always
-	-- reachable through :Review; the IDE server only starts when opted in via
-	-- `review = { enabled = true }`.
+	-- reachable through :Beast review (which loads the lib on demand); the IDE server
+	-- only starts when opted in via `review = { enabled = true }`.
 	-- Global keys (not buffer-local) so they are registered in the key lib and
 	-- listed in the cheatsheet; each one reports when no review is pending.
 	local review_spec = {
-		cmd = "Review",
 		-- stylua: ignore
 		keys = {
 			{ "<leader>ra", function() require("beast.libs.review").accept() end, mode = "n", desc = "Accept review hunk", group = "Review" },
