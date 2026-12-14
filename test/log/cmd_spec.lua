@@ -127,7 +127,7 @@ t.describe("Beast log", function()
 		t.matches("pid=111 I finder", r.lines[1])
 		t.eq("\tstack traceback:", r.lines[3])
 		t.matches("pid=222 D finder", r.lines[5])
-		t.eq("nofile", r.bt)
+		t.eq("acwrite", r.bt)
 		t.eq("beastlog", r.ft)
 		t.eq(false, r.modifiable)
 		t.eq(#r.lines, r.cursor)
@@ -228,7 +228,7 @@ t.describe("Beast log", function()
 				end
 				vim.cmd("Beast log archives")
 				vim.wait(5000, function()
-					return vim.bo.buftype == "nofile" -- gzip -dc runs async; the scratch buffer appears when done
+					return vim.bo.buftype == "acwrite" -- gzip -dc runs async; the scratch buffer appears when done
 				end, 10)
 				return {
 					shown = shown,
