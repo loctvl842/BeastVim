@@ -9,6 +9,13 @@
 local M = {}
 
 local generation = 0
+local running = false
+
+--- True from `check` until its source has delivered every result.
+---@return boolean
+function M.running()
+	return running
+end
 
 ---@param source Beast.Finder.ASource
 ---@param filter Beast.Finder.Filter
@@ -17,12 +24,14 @@ function M.check(source, filter, on_done)
 	generation = generation + 1
 	local my_generation = generation
 	local items = {}
+	running = true
 
 	source.get(filter, function(item)
 		if my_generation ~= generation then
 			return
 		end
 		if item == nil then
+			running = false
 			on_done(items)
 			return
 		end

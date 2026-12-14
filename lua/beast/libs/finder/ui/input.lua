@@ -205,6 +205,14 @@ function M.set_debounce(view, debounce_ms)
 	view._debounced = Util.debounce(debounce_ms or config.debounce.normal_ms, view._on_change)
 end
 
+--- True while the prompt still has work coming: a change waiting out the debounce (or queued to be
+--- searched), or the spinner going, which the pipelines stop only after their last render.
+---@param view Beast.Finder.InputView
+---@return boolean
+function M.pending(view)
+	return view._spinner_timer ~= nil or (view._debounced ~= nil and view._debounced:pending())
+end
+
 --- Show (or with nil, clear) a right-aligned dim label in the prompt row, e.g. the result count.
 ---@param view Beast.Finder.InputView
 ---@param text? string

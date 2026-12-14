@@ -124,4 +124,13 @@ function M.show(view, item)
 	state.proc = fetch(item, draw)
 end
 
+--- True while the request for this pane's preview is running.
+---@param view Beast.Finder.PreviewView
+---@return boolean
+function M.pending(view)
+	local state = states[view]
+	return state ~= nil and state.proc ~= nil
+end
+require("beast.libs.finder.ui.preview").on_pending(M.pending)
+
 return M
