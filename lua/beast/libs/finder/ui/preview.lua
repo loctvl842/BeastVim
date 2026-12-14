@@ -26,6 +26,28 @@ local M = {}
 
 local MAX_PREVIEW_LINES = 3000
 
+---@type (fun(view: Beast.Finder.PreviewView): boolean)[]
+local pending_checks = {}
+
+--- A source that fills the pane from a background request registers how to tell one is running,
+--- so `finder.idle()` knows the pane is not final yet.
+---@param check fun(view: Beast.Finder.PreviewView): boolean
+function M.on_pending(check)
+	pending_checks[#pending_checks + 1] = check
+end
+
+--- True while a registered source still has a request running for this pane.
+---@param view Beast.Finder.PreviewView
+---@return boolean
+function M.pending(view)
+	for _, check in ipairs(pending_checks) do
+		if check(view) then
+			return true
+		end
+	end
+	return false
+end
+
 --- Move the cursor to (line, col) in the preview window, centring vertically
 --- (`zz`) and horizontally (leftcol pan) so long lines remain visible. Vertical
 --- centring also ensures the smooth-scroll lib sees a topline change to animate
