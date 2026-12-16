@@ -200,17 +200,13 @@ function M.setup(opts)
 
 	-- Session (auto-save/restore per project dir + git branch)
 	packer.lazy("beast.libs.session", {
-		event = { name = "VimEnter", defer = true },
+		-- `:restart` re-sources its session right after VimEnter, so setup must already be
+		-- listening by then. Normal starts keep the deferred trigger.
+		event = { name = "VimEnter", defer = vim.v.startreason ~= "restart" },
 		setup = function(session)
 			session.setup(cfg.session or {})
-		end,
-	})
-	local session = require("beast.libs.session")
-	if session.exists() then
-		cfg.starter.keys[#cfg.starter.keys + 1] = { verb = "press", key = "<leader>s", desc = "to load last session" }
-		packer.lazy("beast.libs.session", {
-			keys = {
-				{
+			if session.exists() then
+				Key.set({
 					"<leader>s",
 					function()
 						session.load()
@@ -219,13 +215,10 @@ function M.setup(opts)
 					mode = "n",
 					desc = "Loading last session",
 					group = "Session",
-				},
-			},
-			setup = function(ses)
-				ses.setup(cfg.session or {})
-			end,
-		})
-	end
+				})
+			end
+		end,
+	})
 
 	-- Tabline (lazy — deferred past first screen update)
 	packer.lazy("beast.libs.tabline", {
