@@ -28,18 +28,31 @@ local function plain_path()
 	return Config.dir .. encode(project_dir()) .. ".vim"
 end
 
---- Current git branch, or nil if not in a git repo, on main/master, or
---- branch detection fails.
+--- Branch name from `.git/HEAD` (no process spawn: this runs on the startup
+--- path). `.git` is a file in worktrees and submodules, holding `gitdir: <path>`.
+---@return string?
+local function head_branch()
+	local stat = uv.fs_stat(".git")
+	if not stat then
+		return nil
+	end
+	local dir = ".git"
+	if stat.type == "file" then
+		dir = (vim.fn.readfile(".git", "", 1)[1] or ""):match("^gitdir:%s*(.+)$")
+		if not dir then
+			return nil
+		end
+	end
+	local head = vim.fn.readfile(dir .. "/HEAD", "", 1)[1]
+	return head and head:match("^ref: refs/heads/(.+)$")
+end
+
+--- Current git branch, or nil if not in a git repo, on main/master, on a
+--- detached HEAD, or branch detection fails.
 ---@return string?
 local function branch_name()
-	if not uv.fs_stat(".git") then
-		return nil
-	end
-	local branch = vim.fn.systemlist("git branch --show-current")[1]
-	if vim.v.shell_error ~= 0 or not branch or branch == "" then
-		return nil
-	end
-	if branch == "main" or branch == "master" then
+	local branch = head_branch()
+	if not branch or branch == "main" or branch == "master" then
 		return nil
 	end
 	return branch
@@ -62,6 +75,35 @@ local function has_real_buffer()
 		end
 	end
 	return false
+end
+
+--- Whether a session was sourced through `M.load()` in this run.
+local loaded = false
+
+--- A layout not worth overwriting a saved session with: one tab, at most one
+--- real-file window and at most one listed real buffer. The explorer is a
+--- `nofile` buffer, so it never counts.
+---@return boolean
+local function is_trivial()
+	if #vim.api.nvim_list_tabpages() > 1 then
+		return false
+	end
+	local function is_file(buf)
+		return vim.bo[buf].buftype == "" and vim.api.nvim_buf_get_name(buf) ~= ""
+	end
+	local wins = 0
+	for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+		if vim.api.nvim_win_get_config(win).relative == "" and is_file(vim.api.nvim_win_get_buf(win)) then
+			wins = wins + 1
+		end
+	end
+	local bufs = 0
+	for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+		if vim.bo[buf].buflisted and is_file(buf) then
+			bufs = bufs + 1
+		end
+	end
+	return wins <= 1 and bufs <= 1
 end
 
 ---@param vim_path string  path to a `.vim` session file (plain or branch identity)
@@ -109,45 +151,98 @@ local function capture_explorer_state()
 	return { root = root, open_dirs = open_dirs, focus = focus }
 end
 
-local function save()
+--- Write the persistent session for this project. `snapshot` is the explorer
+--- state captured by the caller (capturing closes the explorer, so it can only
+--- happen once per exit).
+---@param snapshot? { root: string, open_dirs: string[], focus: "explorer"|"main" }
+local function persist(snapshot)
 	if not has_real_buffer() then
 		return
 	end
 	local target = branch_path() or plain_path()
-	local explorer_snapshot = capture_explorer_state()
+	-- A quick visit must not replace a richer saved session.
+	if not loaded and is_trivial() and uv.fs_stat(target) then
+		return
+	end
 	vim.cmd("mksession! " .. vim.fn.fnameescape(target))
 	local visibility = require("beast.visibility")
 	vim.fn.writefile({ vim.json.encode({ hidden = visibility.hidden, gitignored = visibility.gitignored }) }, visibility_sidecar_path(target))
 	local sidecar = explorer_sidecar_path(target)
-	if explorer_snapshot then
-		vim.fn.writefile({ vim.json.encode(explorer_snapshot) }, sidecar)
+	if snapshot then
+		vim.fn.writefile({ vim.json.encode(snapshot) }, sidecar)
 	else
 		vim.fn.delete(sidecar)
 	end
 end
 
+--- Keyed by cwd (not project root): the restarted process starts in the same
+--- cwd, before any buffer exists for `Util.root()` to resolve from.
+---@return string
+local function restart_sidecar_path()
+	return Config.dir .. encode(vim.fn.getcwd()) .. ".restart.json"
+end
+
+local function save()
+	persist(capture_explorer_state())
+end
+
+--- `:restart` restores layout itself but cannot rebuild the explorer, so hand
+--- the explorer and visibility state to the next process through a sidecar
+--- that never mixes with the persistent session's files.
+local function on_leave()
+	local snapshot = capture_explorer_state()
+	if vim.v.exitreason == "restart" then
+		local visibility = require("beast.visibility")
+		vim.fn.writefile({
+			vim.json.encode({
+				explorer = snapshot,
+				visibility = { hidden = visibility.hidden, gitignored = visibility.gitignored },
+			}),
+		}, restart_sidecar_path())
+	end
+	persist(snapshot)
+end
+
 M.save = save
 
+local configured = false
+
+--- Idempotent: the first call wins, later calls are no-ops.
 ---@param opts? Beast.Session.Config
 function M.setup(opts)
+	if configured then
+		return
+	end
+	configured = true
 	Config.setup(opts)
 	vim.fn.mkdir(Config.dir, "p")
-	vim.api.nvim_create_autocmd("VimLeavePre", {
-		group = vim.api.nvim_create_augroup("BeastSession", { clear = true }),
-		callback = save,
-	})
+	local group = vim.api.nvim_create_augroup("BeastSession", { clear = true })
+	vim.api.nvim_create_autocmd("VimLeavePre", { group = group, callback = on_leave })
+
+	if vim.v.startreason == "restart" then
+		-- `:restart` re-sources its own session right after VimEnter, so setup has to
+		-- be listening by then (the caller must not defer it on a restart).
+		-- `nested`: the restore moves focus, and the explorer hides or shows the cursor
+		-- from WinEnter/WinLeave, which a non-nested autocmd does not trigger.
+		vim.api.nvim_create_autocmd("SessionLoadPost", {
+			group = group,
+			once = true,
+			nested = true,
+			callback = function()
+				M.restore_restart()
+			end,
+		})
+	else
+		-- A crash mid-restart would leave a stale sidecar for a later restart to pick up.
+		vim.fn.delete(restart_sidecar_path())
+	end
 end
 
 --- Restore the hidden/gitignored visibility flags saved by a prior save().
 --- Silently does nothing when there's no sidecar or it fails to decode.
----@param vim_path string  the `.vim` session file that was just sourced
-local function restore_visibility_state(vim_path)
-	local sidecar = visibility_sidecar_path(vim_path)
-	if vim.fn.filereadable(sidecar) ~= 1 then
-		return
-	end
-	local ok, snapshot = pcall(vim.json.decode, vim.fn.readfile(sidecar)[1])
-	if not ok or type(snapshot) ~= "table" then
+---@param snapshot? table  `{ hidden?: boolean, gitignored?: boolean }`
+local function apply_visibility(snapshot)
+	if type(snapshot) ~= "table" then
 		return
 	end
 	local visibility = require("beast.visibility")
@@ -158,19 +253,28 @@ local function restore_visibility_state(vim_path)
 	end
 end
 
---- Reopen the explorer from a `.explorer.json` sidecar (if any) written by a
---- prior save(): same root, same expanded folders, same focus. Silently does
---- nothing when there's no sidecar, it fails to decode, or its root no
---- longer exists on disk.
----@param vim_path string  the `.vim` session file that was just sourced
-local function restore_explorer_state(vim_path)
-	local sidecar = explorer_sidecar_path(vim_path)
-	if vim.fn.filereadable(sidecar) ~= 1 then
-		return
+--- Decode a one-line JSON sidecar; nil when missing or malformed.
+---@param path string
+---@return table?
+local function read_json(path)
+	if vim.fn.filereadable(path) ~= 1 then
+		return nil
 	end
+	local ok, data = pcall(vim.json.decode, vim.fn.readfile(path)[1])
+	return ok and type(data) == "table" and data or nil
+end
 
-	local ok, snapshot = pcall(vim.json.decode, vim.fn.readfile(sidecar)[1])
-	if not ok or type(snapshot) ~= "table" or vim.fn.isdirectory(snapshot.root) ~= 1 then
+---@param vim_path string  the `.vim` session file that was just sourced
+local function restore_visibility_state(vim_path)
+	apply_visibility(read_json(visibility_sidecar_path(vim_path)))
+end
+
+--- Reopen the explorer from a snapshot written by a prior save(): same root,
+--- same expanded folders, same focus. Silently does nothing when the snapshot
+--- is missing or its root no longer exists on disk.
+---@param snapshot? table
+local function apply_explorer(snapshot)
+	if type(snapshot) ~= "table" or vim.fn.isdirectory(snapshot.root) ~= 1 then
 		return
 	end
 
@@ -194,6 +298,23 @@ local function restore_explorer_state(vim_path)
 	end)
 end
 
+---@param vim_path string  the `.vim` session file that was just sourced
+local function restore_explorer_state(vim_path)
+	apply_explorer(read_json(explorer_sidecar_path(vim_path)))
+end
+
+--- Restore what `:restart` cannot: explorer and visibility flags, read from the
+--- restart sidecar, which is deleted once consumed.
+function M.restore_restart()
+	local path = restart_sidecar_path()
+	local snapshot = read_json(path)
+	vim.fn.delete(path)
+	if snapshot then
+		apply_visibility(snapshot.visibility)
+		apply_explorer(snapshot.explorer)
+	end
+end
+
 --- Load the session for the current directory + git branch, falling back to
 --- the plain directory session if no branch-specific one exists. No-op if
 --- neither exists.
@@ -202,6 +323,7 @@ function M.load()
 	local file = (bp and vim.fn.filereadable(bp) == 1) and bp or plain_path()
 	if vim.fn.filereadable(file) == 1 then
 		vim.cmd("silent! source " .. vim.fn.fnameescape(file))
+		loaded = true
 		restore_visibility_state(file)
 		restore_explorer_state(file)
 	end

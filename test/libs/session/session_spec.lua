@@ -180,6 +180,42 @@ t.describe("session", function()
 		end)
 	end)
 
+	t.describe("branch detection from .git/HEAD", function()
+		t.it("names a linked worktree's session after its branch (.git is a file)", function()
+			t.eq(
+				true,
+				n.exec_lua(function()
+					local cwd = _G.make_repo("wt-main", { ["a.lua"] = "a" })
+					local wt = _G.root .. "/wt-linked"
+					_G.sh(cwd, "git worktree add -q " .. wt .. " -b feature/wt")
+					vim.fn.chdir(wt)
+					local wt_cwd = vim.fn.getcwd()
+					_G.wipe_buffers()
+					vim.cmd("edit a.lua")
+					_G.trigger_save()
+					return vim.uv.fs_stat(_G.sessions_dir .. _G.encode(wt_cwd) .. "%%" .. _G.encode("feature/wt") .. ".vim") ~= nil
+				end)
+			)
+		end)
+
+		t.it("uses the plain session on a detached HEAD", function()
+			t.eq(
+				{ plain = true, branch_suffixed = false },
+				n.exec_lua(function()
+					local cwd = _G.make_repo("detached", { ["a.lua"] = "a" })
+					_G.sh(cwd, "git checkout -q --detach")
+					_G.wipe_buffers()
+					vim.cmd("edit a.lua")
+					_G.trigger_save()
+					return {
+						plain = vim.uv.fs_stat(_G.sessions_dir .. _G.encode(cwd) .. ".vim") ~= nil,
+						branch_suffixed = #vim.fn.glob(_G.sessions_dir .. "*%%*.vim", false, true) > 0,
+					}
+				end)
+			)
+		end)
+	end)
+
 	t.describe("non-git directory", function()
 		t.before_each(function()
 			n.exec_lua(function()
@@ -307,9 +343,9 @@ t.describe("session", function()
 
 		t.it("keeps a closed explorer closed and clears a stale sidecar", function()
 			t.eq(
-				{ written = true, cleared = true, closed = true, names = { "keep.lua" } },
+				{ written = true, cleared = true, closed = true, names = { "extra.lua", "keep.lua" } },
 				n.exec_lua(function()
-					local cwd = _G.make_repo("explorer-c", { ["keep.lua"] = "note" })
+					local cwd = _G.make_repo("explorer-c", { ["keep.lua"] = "note", ["extra.lua"] = "x" })
 					local sidecar = _G.sessions_dir .. _G.encode(cwd) .. ".explorer.json"
 					_G.explorer.close()
 					_G.wipe_buffers()
@@ -320,6 +356,8 @@ t.describe("session", function()
 
 					-- The first save closed the explorer; a second save must clear the
 					-- now-stale sidecar rather than leave it pointing at open state.
+					-- (Two windows: a trivial layout would be skipped over this session.)
+					vim.cmd("vsplit extra.lua")
 					_G.trigger_save()
 					local cleared = vim.uv.fs_stat(sidecar) == nil
 
@@ -362,6 +400,136 @@ t.describe("session", function()
 						closed = not view or not view:is_valid(),
 						names = _G.open_buffer_names(),
 					}
+				end)
+			)
+		end)
+	end)
+
+	t.describe("trivial layout guard", function()
+		t.it("saves a trivial layout on a first visit", function()
+			t.eq(
+				true,
+				n.exec_lua(function()
+					local cwd = _G.make_repo("guard-a", { ["a.lua"] = "a" })
+					_G.wipe_buffers()
+					vim.cmd("edit a.lua")
+					_G.trigger_save()
+					return vim.uv.fs_stat(_G.sessions_dir .. _G.encode(cwd) .. ".vim") ~= nil
+				end)
+			)
+		end)
+
+		t.it("keeps a richer saved session when a one-file visit quits", function()
+			t.eq(
+				{ same = true, names = { "a.lua", "b.lua" } },
+				n.exec_lua(function()
+					local cwd = _G.make_repo("guard-b", { ["a.lua"] = "a", ["b.lua"] = "b" })
+					local file = _G.sessions_dir .. _G.encode(cwd) .. ".vim"
+					_G.wipe_buffers()
+					vim.cmd("edit a.lua | vsplit b.lua")
+					_G.trigger_save()
+					local rich = vim.fn.readfile(file)
+
+					_G.wipe_buffers()
+					vim.cmd("only | edit a.lua")
+					_G.trigger_save()
+					local same = vim.deep_equal(rich, vim.fn.readfile(file))
+
+					_G.wipe_buffers()
+					_G.session.load()
+					return { same = same, names = _G.open_buffer_names() }
+				end)
+			)
+		end)
+
+		t.it("still treats one file plus the explorer as trivial", function()
+			t.eq(
+				true,
+				n.exec_lua(function()
+					local cwd = _G.make_repo("guard-c", { ["a.lua"] = "a", ["b.lua"] = "b" })
+					local file = _G.sessions_dir .. _G.encode(cwd) .. ".vim"
+					_G.wipe_buffers()
+					vim.cmd("edit a.lua | vsplit b.lua")
+					_G.trigger_save()
+					local rich = vim.fn.readfile(file)
+
+					_G.wipe_buffers()
+					vim.cmd("only | edit a.lua")
+					require("beast.libs.explorer").open(cwd)
+					_G.trigger_save()
+					return vim.deep_equal(rich, vim.fn.readfile(file))
+				end)
+			)
+		end)
+
+		t.it("saves a trivial layout once a session was loaded in this run", function()
+			t.eq(
+				{ "c.lua" },
+				n.exec_lua(function()
+					local cwd = _G.make_repo("guard-d", { ["a.lua"] = "a", ["b.lua"] = "b", ["c.lua"] = "c" })
+					_G.wipe_buffers()
+					vim.cmd("edit a.lua | vsplit b.lua")
+					_G.trigger_save()
+
+					_G.wipe_buffers()
+					_G.session.load()
+					vim.cmd("only | silent! %bwipeout! | edit c.lua")
+					_G.trigger_save()
+
+					_G.wipe_buffers()
+					_G.session.load()
+					return _G.open_buffer_names()
+				end)
+			)
+		end)
+	end)
+
+	t.describe("restart sidecar", function()
+		t.before_each(function()
+			n.exec_lua(function()
+				_G.explorer = require("beast.libs.explorer")
+				_G.explorer_state = require("beast.libs.explorer.state")
+			end)
+		end)
+
+		t.it("reopens the explorer with expanded folders and deletes the sidecar", function()
+			t.eq(
+				{ consumed = true, root = true, src = true, hidden = true },
+				n.exec_lua(function()
+					local cwd = _G.make_repo("restart-a", { ["src/x.lua"] = "x", ["a.lua"] = "a" })
+					_G.explorer.close()
+					_G.wipe_buffers()
+					vim.cmd("edit a.lua")
+					local path = _G.sessions_dir .. _G.encode(cwd) .. ".restart.json"
+					vim.fn.writefile({
+						vim.json.encode({
+							explorer = { root = cwd, open_dirs = { cwd .. "/src" }, focus = "explorer" },
+							visibility = { hidden = true, gitignored = false },
+						}),
+					}, path)
+
+					_G.session.restore_restart()
+					local state = _G.explorer_state
+					local nodes = state.tree and state.tree.nodes
+					return {
+						consumed = vim.uv.fs_stat(path) == nil,
+						root = state.tree ~= nil and state.tree.root.path == cwd,
+						src = nodes ~= nil and nodes[cwd .. "/src"] ~= nil and nodes[cwd .. "/src"].open == true,
+						hidden = require("beast.visibility").hidden == true,
+					}
+				end)
+			)
+		end)
+
+		t.it("does nothing when there is no restart sidecar", function()
+			t.eq(
+				true,
+				n.exec_lua(function()
+					_G.make_repo("restart-b", { ["a.lua"] = "a" })
+					_G.explorer.close()
+					_G.session.restore_restart()
+					local view = _G.explorer_state.view
+					return not view or not view:is_valid()
 				end)
 			)
 		end)
