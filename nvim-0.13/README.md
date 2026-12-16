@@ -3,6 +3,8 @@
 Snapshot: 2026-12-01. Installed: v0.12.6. Upstream: milestone 0.13 due today with 3 open issues, nightly = master 3811b8440.
 Sources: `_source/news.txt`, `_source/deprecated.txt`, `_source/pack.txt`. Shared agent brief: `_source/BRIEF.md`.
 
+Progress per lib: [`TRACKER.md`](TRACKER.md).
+
 ## TL;DR
 
 - No hard blockers, but two P0 items would break things on 0.13: `BufModifiedSet` (removed) and the ui2 config keys in `libs/messages`.
