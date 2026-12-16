@@ -361,12 +361,13 @@ t.describe("finder diff rows", function()
 			local ms = n.exec_lua(function(f)
 				local cap = _G.diff.MAX_SYNTAX_ROWS
 				_G.diff.MAX_SYNTAX_ROWS = 5000
-				-- Best of three: parsers loading cold and a busy runner only ever add time, a regression adds it every run.
+				-- CPU time, not wall clock: specs run in parallel on a small runner and a descheduled process
+				-- inflates wall time several-fold. Best of three: cold parser loading only ever adds time, a regression adds it every run.
 				local best = math.huge
 				for _ = 1, 3 do
-					local t0 = vim.uv.hrtime()
+					local t0 = os.clock()
 					_G.diff.rows(f)
-					best = math.min(best, (vim.uv.hrtime() - t0) / 1e6)
+					best = math.min(best, (os.clock() - t0) * 1e3)
 				end
 				_G.diff.MAX_SYNTAX_ROWS = cap
 				return best
