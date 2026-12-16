@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797430380300,
+  "lastUpdate": 1797430706678,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4401,6 +4401,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 46.297982000000005,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ba13993f50cb9119ac25c0262cf8803a7b943f8e",
+          "message": "Merge pull request #12 from loctvl842/docs/nvim-013-tracker\n\ndocs(nvim-0.13): add per-lib upgrade tracker",
+          "timestamp": "2026-12-16T21:17:57+07:00",
+          "tree_id": "1a3031a616258102791550a72ce585334272505f",
+          "url": "https://github.com/loctvl842/BeastVim/commit/ba13993f50cb9119ac25c0262cf8803a7b943f8e"
+        },
+        "date": 1797430706130,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 59.298582249999995,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 56.708026000000004,
             "unit": "ms"
           }
         ]
