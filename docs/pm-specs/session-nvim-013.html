@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: session-nvim-013</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --bad:#b3261e; --good:#1e7a3c; --mono:#f3f0e8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --bad:#f2837b; --good:#6fcf8e; --mono:#12110f; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:32px 0; }
+  h1 { margin:0 0 6px; } h2 { margin:0 0 10px; border-bottom:1px solid var(--line); padding-bottom:4px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:10px 0; }
+  .lead { color:var(--muted); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; }
+  .label { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 4px; }
+  .bad .label { color:var(--bad); } .good .label { color:var(--good); }
+  pre { background:var(--mono); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:6px 0; overflow-x:auto; font:13px/1.35 ui-monospace, Menlo, monospace; }
+  ul { padding-left:20px; } li { margin:3px 0; }
+  .rec { border-color:var(--accent); } .rec .label { color:var(--accent); }
+  details { margin:8px 0; } summary { cursor:pointer; font-weight:600; }
+  code { background:var(--mono); padding:1px 5px; border-radius:4px; }
+  .step { display:grid; grid-template-columns:70px 1fr; gap:8px; padding:4px 0; border-top:1px dashed var(--line); }
+  .step:first-of-type { border-top:0; } .step b { color:var(--muted); font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+
+<header data-spec="summary">
+  <h1>Session lib in Neovim 0.13</h1>
+  <p class="lead">Neovim's <code>:restart</code> now restores tabs, splits and buffers on its own. The session lib is still needed (it survives a full quit and relaunch, per project and branch), but it must cooperate with <code>:restart</code> and stop a quick quit from wiping a richer saved layout.</p>
+</header>
+
+<section data-spec="problem">
+  <h2>What is wrong today</h2>
+  <div class="card"><b>1. <code>:restart</code> loses the explorer.</b> Tabs, splits and buffers return, the explorer side panel does not. Folders must be re-expanded by hand.</div>
+  <div class="card"><b>2. A quick quit destroys a good session.</b> Yesterday: 8 files in 3 splits. Today: open one file, quit. Yesterday's layout is gone.</div>
+  <div class="card"><b>3. Stale spec.</b> The old spec says identity is the launch directory; the feature really uses the project root.</div>
+  <p class="lead" data-spec="why-now">Why now: 0.13 makes <code>:restart</code> and <code>ZR</code> an everyday key, so the missing explorer shows up constantly.</p>
+</section>
+
+<section data-spec="target-behavior">
+  <h2>Target behavior</h2>
+  <div class="grid">
+    <div data-spec="state-1" class="card"><p class="label">State 1: before :restart</p>
+<pre>┌────────────┬─────────────┐
+│ EXPLORER   │ a.txt       │
+│ ▾ PROJ     │   1 hello   │
+│  ▾ sub     │             │
+│    b.txt   │             │
+│ ┃ a.txt    │             │
+└────────────┴─────────────┘</pre></div>
+    <div data-spec="state-2" class="card bad"><p class="label">State 2: after :restart (today)</p>
+<pre>┌──────────────────────────┐
+│ a.txt                    │
+│   1 hello                │
+│                          │
+│                          │
+└──────────────────────────┘
+ Explorer is gone.</pre></div>
+    <div data-spec="state-3" class="card good"><p class="label">State 3: after :restart (target)</p>
+<pre>┌────────────┬─────────────┐
+│ EXPLORER   │ a.txt       │
+│ ▾ PROJ     │   1 hello   │
+│  ▾ sub     │             │
+│    b.txt   │             │
+│ ┃ a.txt    │             │
+└────────────┴─────────────┘
+ Same root, folders, focus.</pre></div>
+  </div>
+</section>
+
+<section data-spec="scenarios">
+  <h2>Scenarios</h2>
+
+  <details open data-spec="scenario-1"><summary>1 - Restart with the explorer open</summary>
+    <div class="card">
+      <div class="step"><b>Step 1</b><span>Explorer open, "sub" expanded. User runs <code>:restart</code> (or <code>ZR</code>).</span></div>
+      <div class="step"><b>Step 2</b><span>Editor returns. Tabs, splits, buffers are back (Neovim). Explorer is open again with "sub" expanded and the same focus.</span></div>
+    </div></details>
+
+  <details data-spec="scenario-2"><summary>2 - Restart with the explorer closed</summary>
+    <div class="card">
+      <div class="step"><b>Step 1</b><span>No explorer open. User runs <code>:restart</code>.</span></div>
+      <div class="step"><b>Step 2</b><span>Layout returns, no explorer appears.</span></div>
+    </div></details>
+
+  <details open data-spec="scenario-3"><summary>3 - Quick visit does not overwrite a richer session</summary>
+    <div class="card">
+      <div class="step"><b>Step 1</b><span>Yesterday: quit with 8 files in 3 splits (saved).</span></div>
+      <div class="step"><b>Step 2</b><span>Today: <code>nvim notes.txt</code>, do not load, edit, quit.</span></div>
+      <div class="step"><b>Step 3</b><span>Next <code>&lt;leader&gt;s</code> in that project brings back the 8-file layout.</span></div>
+    </div></details>
+
+  <details data-spec="scenario-4"><summary>4 - Loaded session is saved normally</summary>
+    <div class="card">
+      <div class="step"><b>Step 1</b><span>Start nvim, press <code>&lt;leader&gt;s</code> to load.</span></div>
+      <div class="step"><b>Step 2</b><span>Close some splits, open one more file, quit.</span></div>
+      <div class="step"><b>Step 3</b><span>Saved session now reflects the new layout.</span></div>
+    </div></details>
+
+  <details data-spec="scenario-5"><summary>5 - First ever visit to a project</summary>
+    <div class="card">
+      <div class="step"><b>Step 1</b><span>No saved session. Open one file, quit.</span></div>
+      <div class="step"><b>Step 2</b><span>A one-file session IS saved (nothing richer to protect).</span></div>
+    </div></details>
+
+  <details data-spec="scenario-6"><summary>6 - Restart after a quick visit</summary>
+    <div class="card">
+      <div class="step"><b>Step 1</b><span>Open one file, never load, run <code>:restart</code>.</span></div>
+      <div class="step"><b>Step 2</b><span>Neovim restores that one file. The saved session on disk is not overwritten.</span></div>
+    </div></details>
+</section>
+
+<section data-spec="behavior-rules">
+  <h2>Behavior rules</h2>
+  <ul>
+    <li><code>:restart</code> never loses what a normal start restores: explorer root, expanded folders, focus, hidden/gitignored toggles.</li>
+    <li>A quit saves unless BOTH: no session was loaded in this run, AND the layout is "trivial".</li>
+    <li>Loading a session in this run means later quits save normally.</li>
+    <li>A restart that reopens the explorer shows no message and no extra flicker.</li>
+    <li>Session identity is the project root, as today.</li>
+    <li>The start screen no longer lists "press &lt;leader&gt;s to load last session" (it needed the session lookup at startup). <code>&lt;leader&gt;s</code> itself still loads the last session when one exists.</li>
+    <li>Startup never waits on a git process to find the session: the branch is read from the repository files (works in linked worktrees; a detached HEAD uses the plain session).</li>
+  </ul>
+</section>
+
+<section data-spec="decisions">
+  <h2>Decisions for you</h2>
+  <div class="card" data-spec="decision-d1">
+    <b>D1 - What is "trivial"?</b>
+    <div class="card rec"><p class="label">Recommended</p>One tab, one window, at most one file. Simple and predictable.</div>
+    <div class="card">Fewer files than the saved session. More precise, but a quit can silently skip saving when the user deliberately closed files.</div>
+  </div>
+  <div class="card" data-spec="decision-d2">
+    <b>D2 - How does the explorer come back after :restart?</b>
+    <div class="card rec"><p class="label">Recommended</p>Reopen it from the saved explorer state after Neovim restores the layout.</div>
+    <div class="card">Skip the lib's save during a restart so Neovim's own session keeps the explorer window. Risky: Neovim cannot rebuild a special panel window.</div>
+  </div>
+</section>
+
+<section data-spec="success-criteria">
+  <h2>Success criteria</h2>
+  <ul style="list-style:none;padding-left:0">
+    <li>☐ After <code>:restart</code> with explorer open and a folder expanded, both come back with the same focus.</li>
+    <li>☐ After <code>:restart</code> with no explorer, none appears.</li>
+    <li>☐ Quitting after a one-file visit (no load) leaves the previous saved session intact.</li>
+    <li>☐ Quitting after loading a session saves the new layout.</li>
+    <li>☐ A first visit to a project still saves.</li>
+    <li>☐ The original session spec names the project root as identity.</li>
+    <li>☐ Startup on a feature branch no longer spawns a git process.</li>
+    <li>☐ <code>&lt;leader&gt;s</code> still loads the last session; the start screen no longer lists it.</li>
+  </ul>
+</section>
+
+<section data-spec="out-of-scope">
+  <h2>Out of scope</h2>
+  <ul>
+    <li>Handling names that could collide (very unlikely).</li>
+    <li>Deleting stale session files (housekeeping, can come later).</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>

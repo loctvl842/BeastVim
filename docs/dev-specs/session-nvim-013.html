@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: session-nvim-013</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --mono:#f3f0e8; --ok:#1e7a3c; --warn:#b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --mono:#12110f; --ok:#6fcf8e; --warn:#f2837b; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:32px 0; }
+  h1 { margin:0 0 6px; } h2 { margin:0 0 10px; border-bottom:1px solid var(--line); padding-bottom:4px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:10px 0; }
+  .lead, .muted { color:var(--muted); }
+  code { background:var(--mono); padding:1px 5px; border-radius:4px; font-size:.9em; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  th { background:var(--mono); }
+  .tag { font-size:11px; padding:1px 6px; border-radius:99px; border:1px solid var(--line); }
+  .High { color:var(--warn); } .Medium { color:var(--accent); } .Low { color:var(--ok); }
+  svg { width:100%; height:auto; color:var(--fg); }
+  svg text { fill:currentColor; font:12px ui-monospace, Menlo, monospace; }
+  svg .box { fill:var(--card); stroke:var(--line); stroke-width:1.5; }
+  svg .hot { fill:var(--card); stroke:var(--accent); stroke-width:2; }
+  svg .arrow { stroke:currentColor; stroke-width:1.5; fill:none; }
+  ol, ul { padding-left:20px; } li { margin:3px 0; }
+  @media (max-width:600px){ th, td { font-size:12px; } }
+</style>
+</head>
+<body>
+<main>
+
+<header data-spec="summary">
+  <h1>Session lib: nvim 0.13 adaptation</h1>
+  <p class="lead">Three small changes to <code>lua/beast/libs/session/init.lua</code>: (1) skip a trivial save when it would overwrite a richer session, (2) on <code>:restart</code>, write a restart-only sidecar and restore the explorer from it after nvim restores the layout, (3) fix the stale identity wording in <code>session-init.md</code>. D1 and D2 use the recommended options from the PM spec.</p>
+</header>
+
+<section data-spec="context">
+  <h2>How :restart flows (measured on 0.13)</h2>
+  <svg viewBox="0 0 860 250" role="img" aria-label="restart event order">
+    <title>Event order across a :restart</title>
+    <rect class="box" x="10" y="20" width="400" height="210" rx="8"/>
+    <text x="20" y="40">OLD process</text>
+    <rect class="box" x="30" y="55" width="170" height="36" rx="5" id="n-exitpre"/><text x="40" y="78">ExitPre (exit=restart)</text>
+    <rect class="hot" x="30" y="105" width="360" height="52" rx="5" id="n-leave"/><text x="40" y="127">VimLeavePre (ours)</text><text x="40" y="146">+ write restart sidecar (NEW)</text>
+    <rect class="hot" x="30" y="170" width="360" height="42" rx="5" id="n-save"/><text x="40" y="196">+ skip guard on persistent save (NEW)</text>
+    <rect class="box" x="450" y="20" width="400" height="210" rx="8"/>
+    <text x="460" y="40">NEW process (startreason=restart)</text>
+    <rect class="box" x="470" y="55" width="170" height="36" rx="5"/><text x="480" y="78">init, VimEnter</text>
+    <rect class="box" x="470" y="105" width="360" height="36" rx="5"/><text x="480" y="128">SessionLoadPost (layout back)</text>
+    <rect class="hot" x="470" y="155" width="360" height="56" rx="5" id="n-restore"/><text x="480" y="178">restore explorer + visibility</text><text x="480" y="197">from restart sidecar, then delete it (NEW)</text>
+    <path class="arrow" d="M410 125 L450 125"/>
+  </svg>
+  <p class="muted">Key finding: the layout is restored AFTER <code>VimEnter</code>, and our lib sets up at a deferred <code>VimEnter</code>, so setup may run before or after <code>SessionLoadPost</code>. Phase 2 step 3 measures this first.</p>
+</section>
+
+<section data-spec="research">
+  <h2>Research</h2>
+  <div class="card"><b>Searched:</b> <code>startreason</code>, <code>exitreason</code>, <code>mksession</code>, <code>SessionLoadPost</code>, <code>restore = true</code>, session tests.<br>
+  <b>Found:</b> nothing uses start/exit reason yet; <code>explorer.open(dir, {restore=true})</code> and both restore functions already exist; no <code>test/libs/session/</code>.<br>
+  <b>Decision:</b> <b>Use</b> native signals, <b>Reuse</b> existing restore code, <b>Build</b> only the skip guard and restart sidecar path.</div>
+</section>
+
+<section data-spec="architecture-changes">
+  <h2>Files</h2>
+  <table>
+    <tr><th>Path</th><th>Change</th><th>Why</th></tr>
+    <tr><td><code>lua/beast/libs/session/init.lua</code></td><td>modify</td><td>skip guard, <code>loaded</code> flag, restart sidecar, idempotent setup, branch from <code>.git/HEAD</code></td></tr>
+    <tr><td><code>lua/beast/init.lua</code></td><td>modify</td><td>single <code>packer.lazy</code> registration, key inside setup</td></tr>
+    <tr><td><code>test/libs/session/session_spec.lua</code></td><td>new</td><td>skip-guard behavior in a child Nvim</td></tr>
+    <tr><td><code>docs/dev-specs/session-init.md</code></td><td>modify</td><td>identity is <code>Util.root()</code>, not <code>getcwd()</code></td></tr>
+    <tr><td><code>docs/CODEMAP/libraries.md</code></td><td>via <code>/update-codemap</code></td><td>only if it lists session save rules</td></tr>
+  </table>
+</section>
+
+<section data-spec="phases">
+  <h2>Phases</h2>
+
+  <div class="card" data-spec="phase-1">
+    <b>Phase 1: Skip guard</b> <span class="muted">(never clobber a richer session)</span>
+    <ol>
+      <li data-spec="phase-1-step-1"><code>loaded</code> flag, set by <code>M.load()</code> when it sources a file. <span class="tag Low">Low</span></li>
+      <li data-spec="phase-1-step-2"><code>is_trivial()</code>: 1 tab, at most 1 real-file window (explorer excluded), at most 1 listed real buffer. Evaluated before the explorer is closed. <span class="tag Low">Low</span></li>
+      <li data-spec="phase-1-step-3"><code>save()</code> returns early when <code>not loaded and is_trivial() and target exists</code>. First visit still saves. <span class="tag Medium">Medium</span></li>
+      <li data-spec="phase-1-step-4">Spec: first visit saves; trivial after existing does not; trivial after load saves; rich saves; explorer+one file is trivial. <span class="tag Low">Low</span></li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="phase-2">
+    <b>Phase 2: Restart restores the explorer</b> <span class="muted">(depends on Phase 1)</span>
+    <ol>
+      <li data-spec="phase-2-step-1"><code>restart_sidecar_path()</code> = <code>&lt;dir&gt;/&lt;project&gt;.restart.json</code>, holding explorer snapshot and visibility. <span class="tag Low">Low</span></li>
+      <li data-spec="phase-2-step-2">On <code>VimLeavePre</code> with <code>exitreason == "restart"</code>, capture once (it closes the explorer), write the restart sidecar, reuse the snapshot for the normal save. <span class="tag Medium">Medium</span></li>
+      <li data-spec="phase-2-step-3"><code>setup()</code> (idempotent) registers a one-shot <b>nested</b> <code>SessionLoadPost</code> handler on a restart; setup must not be deferred then (order is <code>VimEnter</code> then <code>SessionLoadPost</code>). Nested, so the explorer still sees focus changes and restores the cursor. <span class="tag Medium">Medium: ordering</span></li>
+      <li data-spec="phase-2-step-4">On a normal start, delete a leftover restart sidecar. <span class="tag Low">Low</span></li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="phase-3">
+    <b>Phase 3: Wiring and startup cost</b>
+    <ol>
+      <li data-spec="phase-3-step-1">One <code>packer.lazy</code> registration (<code>defer = startreason ~= "restart"</code>); <code>&lt;leader&gt;s</code> registered inside <code>setup</code> when a session exists. The starter hint is dropped: it forced <code>exists()</code> and an eager <code>require</code> onto the startup path. Replaces three registrations that could each run setup. <span class="tag Medium">Medium</span></li>
+      <li data-spec="phase-3-step-2">Branch from <code>.git/HEAD</code> (follows <code>gitdir:</code> in linked worktrees; detached HEAD = plain session) instead of spawning git (about 8 ms per launch). <span class="tag Low">Low</span></li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="phase-4">
+    <b>Phase 4: Docs</b>
+    <ol><li data-spec="phase-4-step-1">Fix identity wording in <code>session-init.md</code>. <span class="tag Low">Low</span></li></ol>
+  </div>
+</section>
+
+<section data-spec="risks">
+  <h2>Risks</h2>
+  <ul>
+    <li><b>Setup order vs <code>SessionLoadPost</code>:</b> measure real <code>:restart</code> ordering before writing step 3; use autocmd only, immediate only, or both guarded by a <code>restored</code> flag.</li>
+    <li><b>Explorer needs a source window:</b> restore only after <code>SessionLoadPost</code>.</li>
+  </ul>
+</section>
+
+<section data-spec="testing-strategy">
+  <h2>Testing</h2>
+  <ul>
+    <li><b>Headless:</b> <code>make test TEST_FILE=test/libs/session/session_spec.lua</code>, then <code>make test-parallel</code>.</li>
+    <li><b>Bench:</b> none (only <code>VimLeavePre</code> and one <code>SessionLoadPost</code>).</li>
+    <li><b>Manual in tmux:</b> PM scenarios 1 to 6, plus <code>ZR</code>, plus a killed restart leaves no <code>.restart.json</code>.</li>
+  </ul>
+</section>
+
+<section data-spec="success-criteria">
+  <h2>Success criteria</h2>
+  <ul style="list-style:none;padding-left:0">
+    <li>☐ Restart with explorer open and folder expanded: same state and focus returns.</li>
+    <li>☐ Restart with no explorer: none appears.</li>
+    <li>☐ One-file visit (no load) leaves the previous session intact.</li>
+    <li>☐ Quit after loading a session saves the new layout.</li>
+    <li>☐ First visit to a project still saves.</li>
+    <li>☐ <code>session-init.md</code> names the project root as identity.</li>
+    <li>☐ <code>make test-parallel</code> green; no <code>.restart.json</code> left after a restart.</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>
