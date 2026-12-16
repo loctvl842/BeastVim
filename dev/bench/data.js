@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797426291858,
+  "lastUpdate": 1797430380300,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4367,6 +4367,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 39.810876,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "615b81edbbbd0cc4850ddd2a881d896332aa8013",
+          "message": "Merge pull request #13 from loctvl842/fix/session-restart\n\nfix(session): coexist with nvim 0.13 :restart and stop clobbering richer sessions",
+          "timestamp": "2026-12-16T21:12:29+07:00",
+          "tree_id": "cf82185001b72ccf615ba260973e2310caf84693",
+          "url": "https://github.com/loctvl842/BeastVim/commit/615b81edbbbd0cc4850ddd2a881d896332aa8013"
+        },
+        "date": 1797430379883,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 50.34102845,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 46.297982000000005,
             "unit": "ms"
           }
         ]
