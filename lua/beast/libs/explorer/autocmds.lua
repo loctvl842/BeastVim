@@ -84,7 +84,7 @@ function M.mount()
 		return
 	end
 
-	state.augroup = vim.api.nvim_create_augroup("BeastExplorerUI_" .. tostring(vim.loop.hrtime()), { clear = true })
+	state.augroup = vim.api.nvim_create_augroup("BeastExplorerUI_" .. tostring(vim.uv.hrtime()), { clear = true })
 
 	vim.api.nvim_create_autocmd({ "WinEnter", "BufEnter" }, {
 		group = state.augroup,

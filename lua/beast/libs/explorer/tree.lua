@@ -86,7 +86,7 @@ local state = require("beast.libs.explorer.state")
 local visibility = require("beast.visibility")
 local watch = require("beast.libs.explorer.watch")
 
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 
 -- =============================================================================
 -- Utils

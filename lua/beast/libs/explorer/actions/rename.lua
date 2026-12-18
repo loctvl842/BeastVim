@@ -4,7 +4,7 @@ local prompt = require("beast.libs.explorer.prompt")
 local state = require("beast.libs.explorer.state")
 local ui = require("beast.libs.explorer.ui")
 
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 local M = setmetatable({}, {
 	__call = function(t, ...)
 		return t.run(...)

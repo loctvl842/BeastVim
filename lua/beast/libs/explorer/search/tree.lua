@@ -3,7 +3,7 @@
 --- refresh, watchers and actions cannot bring back files that do not match.
 local Tree = require("beast.libs.explorer.tree")
 
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 
 ---@class Beast.Explorer.SearchTree: Beast.Explorer.Tree
 ---@field positions table<string, table<integer, true>>  path -> 0-based byte offsets of matched letters in the node name
