@@ -369,15 +369,15 @@ function M:find(path)
 
 	local root_path = self.root.path
 
-	if path ~= root_path and path:sub(1, #root_path + 1) ~= root_path .. "/" then
+	local rel = vim.fs.relpath(root_path, path)
+	if not rel then
 		error("Path must live inside the tree root: " .. path)
 	end
 
-	if path == root_path then
+	if rel == "." then
 		return self.root
 	end
 
-	local rel = path:sub(#root_path + 2)
 	local parts = vim.split(rel, "/", { plain = true })
 
 	local node = self.root

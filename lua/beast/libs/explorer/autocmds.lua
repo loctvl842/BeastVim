@@ -106,7 +106,7 @@ function M.mount()
 			if path ~= "" and vim.fn.filereadable(path) == 1 then
 				path_norm = vim.fn.fnamemodify(path, ":p"):gsub("/$", "")
 				local root = state.tree.root.path
-				if path_norm == root or path_norm:sub(1, #root + 1) == (root .. "/") then
+				if vim.fs.relpath(root, path_norm) then
 					next_active = path_norm
 				end
 			end
