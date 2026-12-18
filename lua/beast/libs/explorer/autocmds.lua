@@ -84,7 +84,7 @@ function M.mount()
 		return
 	end
 
-	state.augroup = vim.api.nvim_create_augroup("BeastExplorerUI_" .. tostring(vim.loop.hrtime()), { clear = true })
+	state.augroup = vim.api.nvim_create_augroup("BeastExplorerUI_" .. tostring(vim.uv.hrtime()), { clear = true })
 
 	vim.api.nvim_create_autocmd({ "WinEnter", "BufEnter" }, {
 		group = state.augroup,
@@ -106,7 +106,7 @@ function M.mount()
 			if path ~= "" and vim.fn.filereadable(path) == 1 then
 				path_norm = vim.fn.fnamemodify(path, ":p"):gsub("/$", "")
 				local root = state.tree.root.path
-				if path_norm == root or path_norm:sub(1, #root + 1) == (root .. "/") then
+				if vim.fs.relpath(root, path_norm) then
 					next_active = path_norm
 				end
 			end
@@ -216,7 +216,7 @@ function M.mount()
 
 	vim.api.nvim_create_autocmd("CursorMoved", {
 		group = state.augroup,
-		buffer = state.view.buf,
+		buf = state.view.buf,
 		callback = function()
 			sticky.refresh()
 		end,
