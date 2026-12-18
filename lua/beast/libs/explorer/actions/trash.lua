@@ -144,7 +144,8 @@ function M.run_visual()
 	for _, node in ipairs(selected) do
 		local redundant = false
 		for _, other in ipairs(selected) do
-			if other ~= node and other.dir and node.path:sub(1, #other.path + 1) == other.path .. "/" then
+			local rel = other.dir and vim.fs.relpath(other.path, node.path)
+			if other ~= node and rel and rel ~= "." then
 				redundant = true
 				break
 			end
