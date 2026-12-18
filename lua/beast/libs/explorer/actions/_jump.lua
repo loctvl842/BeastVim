@@ -18,10 +18,11 @@ local M = {}
 ---@param root string
 ---@return string[]
 local function rel_segments(path, root)
-	if path == root then
+	local rel = vim.fs.relpath(root, path)
+	if not rel or rel == "." then
 		return {}
 	end
-	return vim.split(path:sub(#root + 2), "/", { plain = true })
+	return vim.split(rel, "/", { plain = true })
 end
 
 --- Compare two paths in tree-walk order. At the first differing segment, a
