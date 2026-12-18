@@ -146,7 +146,8 @@ function M.start()
 				if state.mode_state == ms and win ~= explorer_win and not floating then
 					-- Back to the file the user is on now, not to the row search left off at.
 					local file = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(win))
-					local inside = file:sub(1, #root + 1) == root .. "/" and vim.fn.filereadable(file) == 1
+					local rel = vim.fs.relpath(root, file)
+					local inside = rel ~= nil and rel ~= "." and vim.fn.filereadable(file) == 1
 					M.exit(inside and { path = file } or { reveal = false })
 				end
 			end)
