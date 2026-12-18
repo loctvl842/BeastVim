@@ -152,7 +152,7 @@ local function open_float(row, col, width, initial, on_confirm, on_cancel, clean
 	vim.keymap.set("n", "q", cancel, map_opts)
 
 	vim.api.nvim_create_autocmd("WinLeave", {
-		buffer = input_buf,
+		buf = input_buf,
 		once = true,
 		callback = function()
 			vim.schedule(cancel)

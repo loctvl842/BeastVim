@@ -216,7 +216,7 @@ function M.mount()
 
 	vim.api.nvim_create_autocmd("CursorMoved", {
 		group = state.augroup,
-		buffer = state.view.buf,
+		buf = state.view.buf,
 		callback = function()
 			sticky.refresh()
 		end,

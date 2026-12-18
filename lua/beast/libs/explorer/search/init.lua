@@ -137,7 +137,7 @@ function M.start()
 	-- <C-w>l, a click) ends it. Scheduled because the window switch is still in progress.
 	vim.api.nvim_create_autocmd("WinLeave", {
 		group = ms.augroup,
-		buffer = state.view.buf,
+		buf = state.view.buf,
 		callback = function()
 			vim.schedule(function()
 				local win = vim.api.nvim_get_current_win()
