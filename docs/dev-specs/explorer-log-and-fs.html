@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: explorer-log-and-fs</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --code:#f1eee6; --risk-low:#2f7d32; --risk-med:#b4540a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --code:#2a2723; --risk-low:#6fcf74; --risk-med:#e08a3c; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { margin:0 0 6px; font-size:1.6rem; }
+  h2 { margin:34px 0 10px; font-size:1.2rem; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  h3 { margin:0 0 6px; font-size:1.02rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:12px 0; }
+  table { width:100%; border-collapse:collapse; font-size:.9rem; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  code { background:var(--code); border-radius:4px; padding:1px 4px; font:.88em ui-monospace, Menlo, monospace; }
+  .muted { color:var(--muted); }
+  .risk { font-size:.75rem; padding:1px 8px; border-radius:99px; border:1px solid var(--line); }
+  .risk.low { color:var(--risk-low); border-color:var(--risk-low); }
+  .risk.med { color:var(--risk-med); border-color:var(--risk-med); }
+  ol.steps { padding-left:20px; margin:6px 0; }
+  ol.steps li { margin:8px 0; }
+  ul.check { list-style:none; padding-left:0; }
+  ul.check li::before { content:"\2610  "; color:var(--accent); }
+  @media (max-width:600px) { table { font-size:.82rem; } }
+</style>
+</head>
+<body>
+<main>
+
+<header data-spec="summary">
+  <h1>explorer-log-and-fs</h1>
+  <p>Scope 2 of 6 of the explorer Neovim 0.13 upgrade (P8, P9, P11). Four mergeable phases: logging with lifecycle and failure lines, <code>Tree:expand</code> on <code>vim.fs.dir</code> with the unreadable-folder fix and <code>vim.fs.mkdir</code>, <code>vim.notify</code> to Toast with failure logs, and the tracker row. Written against the scope 1 branch (PR #15); implementation starts after #15 is merged.</p>
+  <p class="muted">PM spec: <code>docs/pm-specs/explorer-log-and-fs.md</code></p>
+</header>
+
+<section data-spec="context">
+  <h2>Context</h2>
+  <p><b>Problem.</b> The explorer has no logger. <code>git status</code> failures, <code>fs_event</code> failures, scan failures and action failures are swallowed or go through <code>vim.notify</code>. There is also a real bug: when an expanded directory becomes unreadable, <code>Tree:expand</code> returns early on a failed scan and never clears <code>node.children</code> (reproduced on 0.13: after refresh and expand on a <code>chmod 000</code> directory the flat list still has <code>sub2,f.txt</code>).</p>
+  <p><b>Solution.</b> Modules that log get <code>local log = Log.get("explorer")</code> at the top. <code>Tree:expand</code> iterates <code>vim.fs.dir(path, { err = true, plain = true })</code>; on a scan error it clears the children, marks the node <code>unreadable</code>, and logs (WARN, DEBUG for ENOENT). <code>create</code> uses <code>vim.fs.mkdir</code>. <code>vim.notify</code> becomes <code>Toast(msg, level, { title = "Explorer" })</code> with the same words and level. Nothing logs on hot paths.</p>
+</section>
+
+<section data-spec="research">
+  <h2>Research</h2>
+  <div class="card">
+    <p><b>Repo search.</b> <code>Log.get</code>, <code>vim.notify</code>, <code>Toast(</code>, <code>fs_scandir</code>, <code>fs_event</code>, <code>result.code</code>, <code>expanded</code>, <code>unwatch_subtree</code>, <code>walk(</code>, the log lib, packer, the test helper, DEVELOPMENT.md logging convention.</p>
+    <ul>
+      <li>The shared logger is the <code>Log</code> global, used as <code>local log = Log.get("packer")</code> at module top. Convention: constant lowercase message, context table (<code>err</code>, <code>code</code>, <code>ms</code>, <code>n</code>, <code>path</code>, <code>buf</code>), whole error, never on hot paths. <code>Log.get</code> cannot create a logger in a fast event, so calls from <code>vim.uv</code> callbacks go through <code>vim.schedule</code>.</li>
+      <li><code>test/helper.lua</code> stubs <code>Log.get</code> with one no-op logger. A spec can replace <code>_G.Log.get</code> with a recorder before the modules load.</li>
+      <li>15 <code>vim.notify</code> sites (listed in the file table below).</li>
+      <li>Swallowed failures: <code>git.lua:471-476</code> and <code>365-368</code>, <code>watch.lua</code> (<code>new_fs_event</code> nil, the result of <code>handle:start</code> ignored so a <code>nil, err</code> return is stored as a live watcher, callback error dropped), <code>tree.lua:217-219</code>.</li>
+      <li>Restructure risk: <code>watch.lua</code> <code>flush()</code> re-scans only nodes with <code>expanded == true</code>, and <code>Tree:walk</code> re-expands open nodes that are not <code>expanded</code>. After a failed scan the node must not stay <code>expanded = false</code> (it would be rescanned and logged on every walk).</li>
+      <li><b>Reuse:</b> <code>Log</code>, <code>Toast</code>, the <code>paths_spec.lua</code> setup, <code>remove_subtree</code> for the stale children.</li>
+    </ul>
+    <p><b>Built-in check (probed on 0.13.0).</b></p>
+    <table>
+      <tr><th>Fact</th><th>Result</th></tr>
+      <tr><td><code>vim.fs.dir(..., { err = true })</code> on EACCES, ENOENT, ENOTDIR</td><td>one item <code>(path, nil, "CODE: message: path")</code>; same nil-type <code>lstat</code> fallback as the explorer copied</td></tr>
+      <tr><td><code>err = false</code> (default)</td><td>a failed scan is an empty listing, so every old child would look deleted: <code>err = true</code> is mandatory</td></tr>
+      <tr><td><code>vim.fs.mkdir</code></td><td>wrapper over <code>vim.fn.mkdir(path, "p", "493")</code>, same errors and mode</td></tr>
+      <tr><td><code>fs_event</code> on macOS for <code>chmod</code></td><td><code>chmod 000</code> and <code>chmod 755</code> fire <code>rename</code> on the parent and <code>change</code> on the directory itself, so the PM scenario holds with the existing watchers</td></tr>
+      <tr><td>Expand cost, 200 entries</td><td>76 us with <code>fs_scandir</code>, 81 us with <code>vim.fs.dir</code></td></tr>
+      <tr><td>Killed <code>git status</code></td><td>callback runs with non-zero <code>signal</code>: failure logging must ignore it</td></tr>
+    </table>
+    <p><b>Decision:</b> <b>Use</b> <code>vim.fs.dir</code>, <code>vim.fs.mkdir</code>, <code>Log</code>, <code>Toast</code>. <b>Build</b> the unreadable-node handling and the log call sites.</p>
+  </div>
+</section>
+
+<section data-spec="architecture-changes">
+  <h2>Files</h2>
+  <p class="muted">Paths under <code>lua/beast/libs/explorer/</code> unless noted.</p>
+  <table>
+    <tr><th>Path</th><th>New / modified</th><th>What</th></tr>
+    <tr><td><code>init.lua</code></td><td>modified</td><td><code>Log.get</code>; <code>opened</code> only when not already open, <code>closed</code>, <code>re-rooted</code> on the open-time outside-file branch</td></tr>
+    <tr><td><code>autocmds.lua</code></td><td>modified</td><td><code>re-rooted</code> (path, buf, why) at the BufEnter branch; the modified-buffer notify becomes Toast</td></tr>
+    <tr><td><code>git.lua</code></td><td>modified</td><td><code>git refresh start/done</code> INFO (full refresh); <code>git status failed</code> WARN (code) only for a real exit, not a kill</td></tr>
+    <tr><td><code>watch.lua</code></td><td>modified</td><td>check the result of <code>handle:start</code>, <code>watch failed</code> WARN, callback error logged via <code>vim.schedule</code></td></tr>
+    <tr><td><code>tree.lua</code></td><td>modified</td><td><code>Tree:expand</code> on <code>vim.fs.dir</code>, unreadable-node handling, <code>unreadable?</code> field on Node</td></tr>
+    <tr><td><code>actions/create.lua</code></td><td>modified</td><td><code>vim.fs.mkdir</code>, Toast, ERROR log on failure</td></tr>
+    <tr><td><code>actions/{rename,delete,trash,system_open,paste_from_clipboard,_jump}.lua</code>, <code>prompt.lua</code></td><td>modified</td><td><code>vim.notify</code> to Toast, failures logged (<code>err</code>, <code>path</code>)</td></tr>
+    <tr><td><code>actions/debug_node.lua</code></td><td>modified</td><td>debug-only message goes to <code>log.debug</code></td></tr>
+    <tr><td><code>test/libs/explorer/log_and_fs_spec.lua</code></td><td>new</td><td>Log and Toast recorder, logging, scan and Toast specs, static no-<code>vim.notify</code> check</td></tr>
+    <tr><td><code>nvim-0.13/TRACKER.md</code></td><td>modified</td><td>#15 merged, this scope listed</td></tr>
+  </table>
+</section>
+
+<section data-spec="phases">
+  <h2>Phases</h2>
+
+  <div class="card" data-spec="phase-1">
+    <h3>Phase 1 - Logging: lifecycle and failures (P8) <span class="risk med">medium</span></h3>
+    <ol class="steps">
+      <li><b>Recorder and specs first</b> (<code>log_and_fs_spec.lua</code>): replace <code>_G.Log.get</code> and <code>_G.Toast</code> with recorders before the modules load; failing specs for <code>opened</code> (once), <code>closed</code>, <code>re-rooted</code>, <code>git status failed</code> (empty <code>.git</code> dir, exit 128), no WARN for a killed refresh, <code>watch failed</code> for a nonexistent path with no handle stored, and no log call during cursor moves, <code>WinScrolled</code> or resize.</li>
+      <li><b>Logger and lifecycle</b> (<code>init.lua</code>, <code>autocmds.lua</code>): <code>was_open</code> before <code>ensure_explorer</code>, <code>opened</code> only when it was not open, <code>closed</code>, <code>re-rooted</code> with <code>path</code>, <code>buf</code>, <code>why = "file outside root"</code>. Logger calls are plain statements, never <code>return log.x()</code>.</li>
+      <li><b>Git lines</b> (<code>git.lua</code>): <code>git refresh start</code> when the job is created, <code>git refresh done</code> (<code>ms</code>, <code>n</code>) in the scheduled callback; <code>git status failed</code> only when <code>code ~= 0 and signal == 0</code>, in both refresh paths.</li>
+      <li><b>Watcher failures</b> (<code>watch.lua</code>): <code>local ok, started, err = pcall(handle.start, ...)</code>; on failure close the handle, warn, store nothing (today a <code>nil, err</code> return is kept as a live watcher). Callback error logged through <code>vim.schedule</code>.</li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="phase-2">
+    <h3>Phase 2 - <code>vim.fs.dir</code> scan and the unreadable-folder fix (P9) <span class="risk med">medium</span></h3>
+    <ol class="steps">
+      <li><b>Specs first</b> (root-skipped <code>chmod</code> specs): <code>chmod 000</code> then refresh and expand leaves no children and one WARN with <code>EACCES</code>; <code>chmod 755</code> brings the files back; a deleted folder logs no WARN (a DEBUG line) and the parent refresh removes it; first expansion of an unreadable folder is empty with one WARN; normal create, delete and rename still re-expand correctly; creating <code>docs/guides/intro.md</code> through the create callback creates both folders and the file.</li>
+      <li><b><code>Tree:expand</code></b> (<code>tree.lua</code>): iterate <code>vim.fs.dir(node.path, { err = true, plain = true })</code>. On an error item: <code>remove_subtree</code> on each child, <code>node.children = {}</code>, <code>node.unreadable</code> set, <code>node.expanded = true</code> with no watcher, <code>_touch()</code>, log (DEBUG for ENOENT, WARN otherwise) and return. A good scan clears <code>unreadable</code>. Recovery after <code>chmod 755</code> comes from the parent watcher: <code>unwatch_subtree</code> clears <code>expanded</code> on the unreadable node, so the next <code>walk</code> rescans it.</li>
+      <li><b><code>vim.fs.mkdir</code></b> (<code>actions/create.lua</code>): <code>vim.fs.mkdir(parent, { parents = true })</code>.</li>
+      <li><b>Expand cost</b>: uncommitted A/B on 200 entries (about +5 us) and <code>scripts/bench-explorer.lua</code>.</li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="phase-3">
+    <h3>Phase 3 - Toast and failure logs (P11) <span class="risk low">low</span></h3>
+    <ol class="steps">
+      <li><b>Specs first</b>: empty clipboard paste gives <code>Toast("Clipboard is empty", INFO, { title = "Explorer" })</code>; an empty jump gives its message at INFO; rename onto an existing name and create over an existing file give the same words at WARN; a static check fails if any file under <code>lua/beast/libs/explorer/</code> still contains <code>vim.notify</code>; a failed create or delete logs ERROR with <code>err</code> and <code>path</code>.</li>
+      <li><b>Replace the 15 calls</b>: same message, same level, <code>{ title = "Explorer" }</code>. Where a failure already had a message, also <code>log.error</code> once with <code>err</code> and <code>path</code> before the Toast. No wording changes.</li>
+      <li><b>Debug-only message</b> (<code>actions/debug_node.lua</code>): the "no node under cursor" message becomes <code>log.debug</code>.</li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="phase-4">
+    <h3>Phase 4 - Tracker row <span class="risk low">low</span></h3>
+    <ol class="steps">
+      <li>In <code>nvim-0.13/TRACKER.md</code>: <code>explorer-013-cleanup (#15) merged</code> and <code>explorer-log-and-fs</code> in Scopes; Status stays <code>in progress</code>. This PR's number is added by the next scope's PR. No <code>CHANGELOG.md</code> edits.</li>
+    </ol>
+  </div>
+</section>
+
+<section data-spec="testing-strategy">
+  <h2>Testing strategy</h2>
+  <ul>
+    <li><b>Headless:</b> <code>make test TEST_FILE=test/libs/explorer</code> after each phase (76 existing plus the new spec). <code>chmod</code> specs are skipped as root.</li>
+    <li><b>Bench:</b> <code>scripts/bench-explorer.lua</code> mixed stays about 490 to 520 us, run with and without <code>BEAST_LOG=*=off</code>; expand A/B about +5 us.</li>
+    <li><b>Manual</b> in the worktree with <code>NVIM_APPNAME=BeastVim-explorer-log-and-fs nvim</code> and a second terminal as the external agent: PM scenario 1 (<code>chmod 000</code> then <code>755</code>), scenario 2 (<code>rm -rf</code>, then <code>:Beast log set explorer debug</code>), scenarios 3 to 8.</li>
+    <li><b>Lint:</b> <code>stylua --check</code>; no <code>vim.notify</code> left in the lib.</li>
+  </ul>
+</section>
+
+<section data-spec="success-criteria">
+  <h2>Success criteria</h2>
+  <ul class="check">
+    <li>After <code>chmod 000</code> the old files are gone and a warning is in the log; after <code>chmod 755</code> they come back.</li>
+    <li>Deleting a folder from outside makes it disappear with no warning at the default level.</li>
+    <li><code>:Beast log explorer</code> shows opened, re-rooted, git refresh and closed lines.</li>
+    <li>A watcher that cannot start and a failing git each leave one warning; a killed in-flight refresh logs nothing.</li>
+    <li>Every message is a Toast with the same words and level; no <code>vim.notify</code> left.</li>
+    <li>Scrolling, cursor moves and resizing write nothing to the log.</li>
+    <li>Creating a file in new folders still works.</li>
+    <li>Tests pass, render bench has no regression, expand within about +5 us.</li>
+    <li>Tracker row updated.</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>
