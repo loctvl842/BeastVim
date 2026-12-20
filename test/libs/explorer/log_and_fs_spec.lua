@@ -285,6 +285,7 @@ t.describe("explorer folder scans", function()
 			_G.logs = {}
 			fx.lock(sub)
 			fx.rescan(sub)
+			fx.rescan(sub) -- the folder's watcher and its parent's fire together
 			local warn = fx.logged("cannot read folder", "warn")
 			return {
 				before = before,

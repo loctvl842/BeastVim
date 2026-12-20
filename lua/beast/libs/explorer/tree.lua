@@ -215,6 +215,7 @@ end
 ---@param node Beast.Explorer.Node
 ---@param err string  e.g. "EACCES: permission denied: /path"
 local function mark_unreadable(tree, node, err)
+	local already = node.unreadable
 	for _, child_path in pairs(node.children) do
 		remove_subtree(tree, child_path)
 	end
@@ -222,6 +223,10 @@ local function mark_unreadable(tree, node, err)
 	node.unreadable = true
 	node.expanded = true
 	tree:_touch()
+	-- The folder's own watcher and its parent's usually fire together: log the failure once.
+	if already then
+		return
+	end
 	if err:find("ENOENT", 1, true) then
 		-- A watched folder that was deleted: expected, its parent removes the node next.
 		log.debug("folder gone", { path = node.path, err = err })
