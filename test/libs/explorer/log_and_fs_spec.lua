@@ -324,6 +324,48 @@ t.describe("explorer folder scans", function()
 		t.eq(true, vim.tbl_contains(names, "f.txt"))
 	end)
 
+	t.it("recovers through its parent's watcher, which is how the explorer sees chmod 755", function()
+		if is_root() then
+			return
+		end
+		prepare()
+		local names = n.exec_lua(function()
+			local fx = _G.fx
+			local sub = fx.root .. "/secret"
+			fx.write(sub .. "/f.txt")
+			fx.tree:open(sub)
+			fx.lock(sub)
+			fx.rescan(sub)
+			fx.unlock(sub)
+			-- the parent's flush: refresh and expand the parent, then the next walk re-expands the child
+			fx.tree:refresh(fx.root)
+			fx.tree:expand(fx.tree.root)
+			return fx.names()
+		end)
+		t.eq(true, vim.tbl_contains(names, "f.txt"))
+	end)
+
+	t.it("does not rescan or log again on every walk of an unreadable folder", function()
+		if is_root() then
+			return
+		end
+		prepare()
+		local warns = n.exec_lua(function()
+			local fx = _G.fx
+			local sub = fx.root .. "/secret"
+			fx.write(sub .. "/f.txt")
+			fx.tree:open(sub)
+			fx.lock(sub)
+			fx.rescan(sub)
+			for _ = 1, 3 do
+				fx.tree:_touch() -- force a new flat list, and so a new walk
+				fx.names()
+			end
+			return #fx.logged("cannot read folder", "warn")
+		end)
+		t.eq(1, warns)
+	end)
+
 	t.it("expands a folder that is already unreadable as empty, with one warning", function()
 		if is_root() then
 			return

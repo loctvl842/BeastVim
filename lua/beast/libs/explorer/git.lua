@@ -374,8 +374,8 @@ local function refresh_file(file, on_done)
 				if result.signal == 0 then
 					log.warn("git status failed", { code = result.code, path = root, file = file })
 				end
-					-- stylua: ignore
-					if on_done then on_done() end
+				-- stylua: ignore
+				if on_done then on_done() end
 				return
 			end
 
