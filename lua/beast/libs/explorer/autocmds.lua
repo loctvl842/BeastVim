@@ -7,6 +7,8 @@ local sticky = require("beast.libs.explorer.sticky")
 local ui = require("beast.libs.explorer.ui")
 local watch = require("beast.libs.explorer.watch")
 
+local log = Log.get("explorer")
+
 local M = {}
 
 local HIDDEN_CURSOR = "a:block-BeastExplorerCursor"
@@ -119,6 +121,7 @@ function M.mount()
 				if path_norm then
 					local new_root = Util.root()
 					if new_root ~= state.tree.root.path then
+						log.info("re-rooted", { path = new_root, buf = vim.api.nvim_get_current_buf(), why = "file outside root" })
 						require("beast.libs.explorer").open(new_root)
 						return
 					end
