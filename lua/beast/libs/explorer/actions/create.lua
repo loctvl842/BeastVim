@@ -25,7 +25,7 @@ local function show_popup(target_dir, current_node)
 
 		return function()
 			local parent = is_dir and full_path or vim.fs.dirname(full_path)
-			vim.fn.mkdir(parent, "p")
+			vim.fs.mkdir(parent, { parents = true })
 
 			if not is_dir then
 				local fd = uv.fs_open(full_path, "w", 420) -- 0644
