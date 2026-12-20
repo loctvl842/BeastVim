@@ -7,6 +7,8 @@ local ui = require("beast.libs.explorer.ui")
 
 local uv = vim.uv
 
+local log = Log.get("explorer")
+
 local M = setmetatable({}, {
 	__call = function(t, ...)
 		return t.run(...)
@@ -84,7 +86,8 @@ function PasteSession:finish()
 	state.clipboard = nil
 
 	for _, err in ipairs(self.errors) do
-		vim.notify(err, vim.log.levels.WARN)
+		log.warn("paste failed", { err = err })
+		Toast(err, vim.log.levels.WARN, { title = "Explorer" })
 	end
 end
 
@@ -130,7 +133,7 @@ end
 function PasteSession:_rename(src_path, new_name)
 	local plan = make_plan(src_path, self.dest_dir_node.path, self.mode, new_name)
 	if path_exists(plan.dest_path) then
-		vim.notify("Already exists: " .. new_name, vim.log.levels.WARN)
+		Toast("Already exists: " .. new_name, vim.log.levels.WARN, { title = "Explorer" })
 		return false
 	end
 
@@ -163,7 +166,7 @@ function PasteSession:show_conflict_prompt(plan)
 	local function on_confirm(new_name)
 		local new_plan = make_plan(src_path, self.dest_dir_node.path, self.mode, new_name)
 		if path_exists(new_plan.dest_path) then
-			vim.notify("Already exists: " .. new_name, vim.log.levels.WARN)
+			Toast("Already exists: " .. new_name, vim.log.levels.WARN, { title = "Explorer" })
 			return false
 		end
 
@@ -283,7 +286,7 @@ end
 function M.run()
 	local clip = clipboard.read()
 	if not clip then
-		vim.notify("Clipboard is empty", vim.log.levels.INFO)
+		Toast("Clipboard is empty", vim.log.levels.INFO, { title = "Explorer" })
 		return
 	end
 	state.clipboard = clip

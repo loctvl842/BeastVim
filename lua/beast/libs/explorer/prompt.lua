@@ -124,7 +124,7 @@ local function open_float(row, col, width, initial, on_confirm, on_cancel, clean
 			return
 		end
 		if input:match("[%z\1-\31]") then
-			vim.notify("Invalid name", vim.log.levels.ERROR)
+			Toast("Invalid name", vim.log.levels.ERROR, { title = "Explorer" })
 			return
 		end
 		-- Caller validates and optionally returns an action to run after close

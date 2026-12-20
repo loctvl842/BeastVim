@@ -273,7 +273,7 @@ function M.mount()
 							buf_name = string.sub(filename, 11)
 							message = "Cannot close because an unnamed buffer is modified. Please save or discard this file."
 						end
-						vim.notify(message, vim.log.levels.WARN)
+						Toast(message, vim.log.levels.WARN, { title = "Explorer" })
 						local split_cmd = (config.side == "left") and "rightbelow vertical split" or "topleft vertical split"
 						pcall(function(...)
 							vim.cmd(...)

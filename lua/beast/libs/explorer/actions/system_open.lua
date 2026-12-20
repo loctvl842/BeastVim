@@ -1,6 +1,8 @@
 local config = require("beast.libs.explorer.config")
 local state = require("beast.libs.explorer.state")
 
+local log = Log.get("explorer")
+
 local M = setmetatable({}, {
 	__call = function(t, ...)
 		return t.run(...)
@@ -14,7 +16,8 @@ function M.run()
 
 	local _, err = vim.ui.open(node.path)
 	if err then
-		vim.notify("Failed to open `" .. node.path .. "`:\n- " .. err, vim.log.levels.ERROR)
+		log.error("open failed", { path = node.path, err = err })
+		Toast("Failed to open `" .. node.path .. "`:\n- " .. err, vim.log.levels.ERROR, { title = "Explorer" })
 	end
 end
 
