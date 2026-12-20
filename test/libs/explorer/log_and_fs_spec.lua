@@ -411,3 +411,151 @@ t.describe("explorer folder scans", function()
 		t.eq(true, r.file)
 	end)
 end)
+
+t.describe("explorer messages", function()
+	t.before_each(function()
+		h.clear()
+		setup()
+	end)
+
+	t.after_each(function()
+		n.exec_lua(function()
+			if _G.fx then
+				vim.fn.system({ "chmod", "-R", "755", _G.fx.base })
+				vim.fn.delete(_G.fx.base, "rf")
+			end
+		end)
+	end)
+
+	---Open the explorer with the cursor on the row that contains `name`, stub the inline prompt so its
+	---callback is captured, and count any `vim.notify` call. Returns nothing; state lives in `_G.fx`.
+	local function open_on(name)
+		n.exec_lua(function(row_name)
+			local fx = _G.fx
+			fx.prompt_cb = nil
+			local function capture(_, _, cb)
+				fx.prompt_cb = cb
+			end
+			-- `inline` is used by create, `overlay` by rename (the callback is its second argument)
+			package.loaded["beast.libs.explorer.prompt"] = {
+				inline = capture,
+				overlay = function(_, cb)
+					fx.prompt_cb = cb
+				end,
+			}
+			fx.notified = 0
+			vim.notify = function()
+				fx.notified = fx.notified + 1
+			end
+			fx.explorer.open(fx.root)
+			local win = fx.state.view.win
+			vim.api.nvim_set_current_win(win)
+			for i, line in ipairs(vim.api.nvim_buf_get_lines(fx.state.view.buf, 0, -1, false)) do
+				if line:find(row_name, 1, true) then
+					vim.api.nvim_win_set_cursor(win, { i, 0 })
+					return
+				end
+			end
+			error("no row for " .. row_name)
+		end, name)
+	end
+
+	---The last Toast as `{ msg, level, title }`.
+	local function last_toast()
+		return n.exec_lua(function()
+			local x = _G.toasts[#_G.toasts]
+			return x and { msg = x.msg, level = x.level, title = x.opts and x.opts.title }
+		end)
+	end
+
+	local levels = { INFO = vim.log.levels.INFO, WARN = vim.log.levels.WARN, ERROR = vim.log.levels.ERROR }
+
+	t.it("tells that an item already exists when creating over one, as a warning Toast", function()
+		open_on("src")
+		n.exec_lua(function()
+			require("beast.libs.explorer.actions.create").run()
+			vim.wait(500, function()
+				return _G.fx.prompt_cb ~= nil
+			end, 10)
+			_G.fx.prompt_cb("a.lua")
+		end)
+		local toast = last_toast()
+		t.eq("Already exists: a.lua", toast.msg)
+		t.eq(levels.WARN, toast.level)
+		t.eq("Explorer", toast.title)
+		t.eq(0, n.exec_lua("return _G.fx.notified"))
+	end)
+
+	t.it("tells that an item already exists when renaming onto one, as a warning Toast", function()
+		open_on("c.lua")
+		n.exec_lua(function()
+			require("beast.libs.explorer.actions.rename").run()
+			vim.wait(500, function()
+				return _G.fx.prompt_cb ~= nil
+			end, 10)
+			_G.fx.prompt_cb("src")
+		end)
+		local toast = last_toast()
+		t.eq("Already exists: src", toast.msg)
+		t.eq(levels.WARN, toast.level)
+		t.eq("Explorer", toast.title)
+	end)
+
+	t.it("says the clipboard is empty, as an info Toast", function()
+		open_on("c.lua")
+		n.exec_lua(function()
+			vim.fn.setreg("+", "")
+			require("beast.libs.explorer.clipboard").clear()
+			_G.fx.state.clipboard = nil
+			require("beast.libs.explorer.actions.paste_from_clipboard").run()
+		end)
+		local toast = last_toast()
+		t.eq("Clipboard is empty", toast.msg)
+		t.eq(levels.INFO, toast.level)
+		t.eq("Explorer", toast.title)
+		t.eq(0, n.exec_lua("return _G.fx.notified"))
+	end)
+
+	t.it("logs an error and shows an error Toast when a file cannot be created", function()
+		if n.exec_lua("return vim.uv.getuid() == 0") then
+			return
+		end
+		open_on("src")
+		local r = n.exec_lua(function()
+			local fx = _G.fx
+			vim.fn.system({ "chmod", "555", fx.root .. "/src" })
+			require("beast.libs.explorer.actions.create").run()
+			vim.wait(500, function()
+				return fx.prompt_cb ~= nil
+			end, 10)
+			local run = fx.prompt_cb("new.lua")
+			run()
+			local e = fx.logged("create failed", "error")[1]
+			return { logged = e ~= nil, path = e and e.ctx.path }
+		end)
+		t.eq(true, r.logged)
+		t.eq(n.exec_lua("return _G.fx.root") .. "/src/new.lua", r.path)
+		local toast = last_toast()
+		t.eq("Failed to create: new.lua", toast.msg)
+		t.eq(levels.ERROR, toast.level)
+	end)
+
+	t.it("leaves no vim.notify call in the explorer", function()
+		local offenders = n.exec_lua(function()
+			local out = {}
+			local dir = vim.fn.getcwd() .. "/lua/beast/libs/explorer"
+			for _, file in
+				ipairs(vim.fs.find(function(name)
+					return name:match("%.lua$") ~= nil
+				end, { path = dir, type = "file", limit = math.huge }))
+			do
+				local text = table.concat(vim.fn.readfile(file), "\n")
+				if text:find("vim.notify", 1, true) then
+					out[#out + 1] = file
+				end
+			end
+			return out
+		end)
+		t.eq({}, offenders)
+	end)
+end)
