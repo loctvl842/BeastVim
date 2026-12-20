@@ -15,6 +15,7 @@
 ---@field git_status? Beast.Explorer.GitStatus
 ---@field diagnostic? integer
 ---@field children   table<string, string>
+---@field unreadable? boolean  last scan failed (no permission and similar): shown empty
 ---@field parent?    string
 local Node = setmetatable({}, {
 	__call = function(t, ...)
@@ -86,7 +87,7 @@ local state = require("beast.libs.explorer.state")
 local visibility = require("beast.visibility")
 local watch = require("beast.libs.explorer.watch")
 
-local uv = vim.uv
+local log = Log.get("explorer")
 
 -- =============================================================================
 -- Utils
@@ -207,14 +208,31 @@ end
 -- Tree expansion / refresh
 -- =============================================================================
 
+--- The scan of `node` failed: show it empty instead of keeping stale children. The node counts as
+--- expanded without a watcher of its own, so it is not rescanned (and logged) on every walk; its
+--- parent's watcher fires when the permissions change and clears `expanded` again.
+---@param tree Beast.Explorer.Tree
+---@param node Beast.Explorer.Node
+---@param err string  e.g. "EACCES: permission denied: /path"
+local function mark_unreadable(tree, node, err)
+	for _, child_path in pairs(node.children) do
+		remove_subtree(tree, child_path)
+	end
+	node.children = {}
+	node.unreadable = true
+	node.expanded = true
+	tree:_touch()
+	if err:find("ENOENT", 1, true) then
+		-- A watched folder that was deleted: expected, its parent removes the node next.
+		log.debug("folder gone", { path = node.path, err = err })
+	else
+		log.warn("cannot read folder", { path = node.path, err = err })
+	end
+end
+
 ---@param node Beast.Explorer.Node
 function M:expand(node)
 	if not node.dir or node.expanded then
-		return
-	end
-
-	local fs = uv.fs_scandir(node.path)
-	if not fs then
 		return
 	end
 
@@ -222,15 +240,12 @@ function M:expand(node)
 	local found = {}
 	local changed = false
 
-	while true do
-		local name, ftype = uv.fs_scandir_next(fs)
-		if not name then
-			break
-		end
-
-		if ftype == nil then
-			local lstat = vim.uv.fs_lstat(node.path .. "/" .. name)
-			ftype = lstat and lstat.type or "unknown"
+	-- `err = true` is required: by default a failed scan looks like an empty folder and every
+	-- child below would be treated as deleted. A failed scan yields one `(path, nil, err)` item.
+	for name, ftype, err in vim.fs.dir(node.path, { err = true, plain = true }) do
+		if err then
+			mark_unreadable(self, node, err)
+			return
 		end
 		found[name] = true
 
@@ -261,6 +276,7 @@ function M:expand(node)
 		end
 	end
 
+	node.unreadable = nil
 	node.expanded = true
 	watch.watch(node.path)
 
