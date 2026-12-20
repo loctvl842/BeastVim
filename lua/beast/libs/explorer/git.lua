@@ -10,6 +10,14 @@
 
 local state = require("beast.libs.explorer.state")
 
+local log = Log.get("explorer")
+
+---@param started integer  vim.uv.hrtime() at the start
+---@return number ms  elapsed, one decimal
+local function ms_since(started)
+	return math.floor((vim.uv.hrtime() - started) / 1e5 + 0.5) / 10
+end
+
 local M = {}
 
 -- Internal state (was on state.lua; private to this module now).
@@ -362,11 +370,14 @@ local function refresh_file(file, on_done)
 					if on_done then on_done() end
 					return
 				end
-				-- stylua: ignore
-				if result.code ~= 0 then
-					if on_done then on_done() end
-					return
+			if result.code ~= 0 then
+				if result.signal == 0 then
+					log.warn("git status failed", { code = result.code, path = root, file = file })
 				end
+					-- stylua: ignore
+					if on_done then on_done() end
+				return
+			end
 
 			local single = M.parse(result.stdout or "", root)
 			local new_st = single[file] -- nil if file is now clean
@@ -452,6 +463,8 @@ function M.refresh(opts)
 		on_done()
 		return
 	end
+	local started = vim.uv.hrtime()
+	log.info("git refresh start", { path = root })
 	git_job = vim.system({ "git", "-C", root, "status", "--porcelain=v2", "--ignored", "-z" }, { text = true }, function(result)
 		git_job = nil
 		vim.schedule(function()
@@ -461,6 +474,10 @@ function M.refresh(opts)
 			end
 
 			if result.code ~= 0 then
+				-- A signal means a newer refresh killed this one: not a failure.
+				if result.signal == 0 then
+					log.warn("git status failed", { code = result.code, path = root })
+				end
 				M.clear()
 				git_output_cache = nil
 				on_done()
@@ -470,6 +487,7 @@ function M.refresh(opts)
 			local output = result.stdout or ""
 			-- Cache: skip parse+apply when output hasn't changed
 			if output == git_output_cache then
+				log.info("git refresh done", { ms = ms_since(started), path = root })
 				on_done()
 				return
 			end
@@ -479,6 +497,7 @@ function M.refresh(opts)
 			state.git.status = status
 			M.apply(status)
 
+			log.info("git refresh done", { ms = ms_since(started), n = vim.tbl_count(status), path = root })
 			on_done()
 		end)
 	end)
