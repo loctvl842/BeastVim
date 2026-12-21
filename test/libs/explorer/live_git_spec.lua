@@ -37,6 +37,40 @@ t.describe("explorer live git", function()
 		end)
 	end)
 
+	---Wait (child side) until a `git refresh done` entry beyond the first `seen` ones is logged.
+	local function wait_refresh(seen)
+		return n.exec_lua(function(count)
+			return vim.wait(3000, function()
+				return #_G.fx.logged("git refresh done") > count
+			end, 10)
+		end, seen)
+	end
+
+	local function refreshes()
+		return n.exec_lua(function()
+			return #_G.fx.logged("git refresh done")
+		end)
+	end
+
+	t.describe("directory watcher", function()
+		t.it("refreshes the badges when a file is created, with no focus event", function()
+			setup({ git = true })
+			commit_all()
+			open()
+			t.eq(true, wait_refresh(0))
+			local seen = refreshes()
+			n.exec_lua(function()
+				vim.fn.writefile({ "x" }, _G.fx.root .. "/new.lua")
+			end)
+			t.eq(true, wait_refresh(seen))
+			local kind = n.exec_lua(function()
+				local st = _G.fx.state.git.status[_G.fx.root .. "/new.lua"]
+				return st and st.kind
+			end)
+			t.eq("untracked", kind)
+		end)
+	end)
+
 	t.describe("read-only status", function()
 		t.it("runs every status without optional locks", function()
 			setup({ git = true })

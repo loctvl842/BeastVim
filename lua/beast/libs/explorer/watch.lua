@@ -1,4 +1,6 @@
+local git = require("beast.libs.explorer.git")
 local state = require("beast.libs.explorer.state")
+local sticky = require("beast.libs.explorer.sticky")
 local ui = require("beast.libs.explorer.ui")
 
 local uv = vim.uv
@@ -30,6 +32,11 @@ local function flush()
 	dirty_dirs = {}
 
 	ui.render()
+	-- The tree changed on disk, so git markers may have too (debounced, one job per burst).
+	git.schedule_refresh(function()
+		ui.flush()
+		sticky.refresh()
+	end)
 end
 
 -- Single reusable debouncer for batched refreshes.
