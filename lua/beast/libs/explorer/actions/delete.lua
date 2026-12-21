@@ -3,6 +3,8 @@ local confirm = require("beast.libs.confirm")
 local state = require("beast.libs.explorer.state")
 local ui = require("beast.libs.explorer.ui")
 
+local log = Log.get("explorer")
+
 local M = setmetatable({}, {
 	__call = function(t, ...)
 		return t.run(...)
@@ -95,7 +97,8 @@ local function on_confirm(choice, node)
 	-- Delete from filesystem
 	local ret = vim.fn.delete(path, "rf")
 	if ret ~= 0 then
-		vim.notify("Failed to delete: " .. node.name, vim.log.levels.ERROR)
+		log.error("delete failed", { path = path })
+		Toast("Failed to delete: " .. node.name, vim.log.levels.ERROR, { title = "Explorer" })
 		return
 	end
 
@@ -156,7 +159,8 @@ function M.run_visual()
 	for _, node in ipairs(selected) do
 		local redundant = false
 		for _, other in ipairs(selected) do
-			if other ~= node and other.dir and node.path:sub(1, #other.path + 1) == other.path .. "/" then
+			local rel = other.dir and vim.fs.relpath(other.path, node.path)
+			if other ~= node and rel and rel ~= "." then
 				redundant = true
 				break
 			end

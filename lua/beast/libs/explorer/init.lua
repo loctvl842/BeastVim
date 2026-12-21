@@ -11,6 +11,8 @@ local sticky = require("beast.libs.explorer.sticky")
 local ui = require("beast.libs.explorer.ui")
 local watch = require("beast.libs.explorer.watch")
 
+local log = Log.get("explorer")
+
 local M = setmetatable({}, {
 	__call = function(self, cwd)
 		return self.toggle(cwd)
@@ -52,6 +54,9 @@ function M.open(dir, opts)
 		return
 	end
 
+	local was_open = state.view and state.view:is_valid()
+	local src_buf = vim.api.nvim_get_current_buf()
+
 	-- Must read the current buffer's name BEFORE ensure_explorer(dir): on a
 	-- first open, ensure_explorer creates the split via ui.create(), which
 	-- runs `vsplit` and makes the new explorer window current. Reading the
@@ -69,6 +74,7 @@ function M.open(dir, opts)
 		if file_norm ~= root_path and file_norm:sub(1, #root_path + 1) ~= root_path .. "/" then
 			if vim.fn.isdirectory(file_dir) == 1 then
 				ensure_explorer(file_dir)
+				log.info("re-rooted", { path = state.tree.root.path, buf = src_buf, why = "file outside root" })
 			else
 				has_file = false
 			end
@@ -94,15 +100,22 @@ function M.open(dir, opts)
 	-- Initial diagnostic scan: stamp severities from any already-loaded buffers.
 	diagnostics.refresh()
 	ui.flush()
+	if not was_open then
+		log.info("opened", { path = state.tree.root.path })
+	end
 end
 
 function M.close()
+	local was_open = state.view and state.view:is_valid()
 	git.stop()
 	diagnostics.stop()
 	watch.stop_all()
 	sticky.close()
 	ui.close()
 	pcall(vim.api.nvim_set_current_win, state.source_win)
+	if was_open then
+		log.info("closed")
+	end
 end
 
 ---@param cwd? string  used only when there is no current file on first open

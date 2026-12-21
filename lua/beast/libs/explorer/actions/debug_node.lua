@@ -6,6 +6,8 @@ local config = require("beast.libs.explorer.config")
 local render = require("beast.libs.explorer.render")
 local state = require("beast.libs.explorer.state")
 
+local log = Log.get("explorer")
+
 local M = setmetatable({}, {
 	__call = function(t, ...)
 		return t.run(...)
@@ -119,7 +121,7 @@ end
 function M.run()
 	local node = state.current_node({ show_hidden = config.show_hidden })
 	if not node then
-		vim.notify("[explorer] no node under cursor", vim.log.levels.WARN)
+		log.debug("no node under cursor")
 		return
 	end
 	open_float(build_report(node))

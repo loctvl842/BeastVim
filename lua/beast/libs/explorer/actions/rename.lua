@@ -4,7 +4,9 @@ local prompt = require("beast.libs.explorer.prompt")
 local state = require("beast.libs.explorer.state")
 local ui = require("beast.libs.explorer.ui")
 
-local uv = vim.uv or vim.loop
+local uv = vim.uv
+local log = Log.get("explorer")
+
 local M = setmetatable({}, {
 	__call = function(t, ...)
 		return t.run(...)
@@ -27,14 +29,15 @@ function M.run()
 		local new_path = parent_path .. "/" .. input
 
 		if uv.fs_stat(new_path) then
-			vim.notify("Already exists: " .. input, vim.log.levels.WARN)
+			Toast("Already exists: " .. input, vim.log.levels.WARN, { title = "Explorer" })
 			return false
 		end
 
 		return function()
 			local ok, err = uv.fs_rename(node.path, new_path)
 			if not ok then
-				vim.notify("Rename failed: " .. (err or "unknown error"), vim.log.levels.ERROR)
+				log.error("rename failed", { path = node.path, err = err })
+				Toast("Rename failed: " .. (err or "unknown error"), vim.log.levels.ERROR, { title = "Explorer" })
 				return
 			end
 

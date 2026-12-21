@@ -1,6 +1,6 @@
 local M = {}
 
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 
 local function file_exists(path)
 	return vim.fn.filereadable(path) == 1 or vim.fn.isdirectory(path) == 1

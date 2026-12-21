@@ -7,6 +7,8 @@ local sticky = require("beast.libs.explorer.sticky")
 local ui = require("beast.libs.explorer.ui")
 local watch = require("beast.libs.explorer.watch")
 
+local log = Log.get("explorer")
+
 local M = {}
 
 local HIDDEN_CURSOR = "a:block-BeastExplorerCursor"
@@ -84,7 +86,7 @@ function M.mount()
 		return
 	end
 
-	state.augroup = vim.api.nvim_create_augroup("BeastExplorerUI_" .. tostring(vim.loop.hrtime()), { clear = true })
+	state.augroup = vim.api.nvim_create_augroup("BeastExplorerUI_" .. tostring(vim.uv.hrtime()), { clear = true })
 
 	vim.api.nvim_create_autocmd({ "WinEnter", "BufEnter" }, {
 		group = state.augroup,
@@ -106,7 +108,7 @@ function M.mount()
 			if path ~= "" and vim.fn.filereadable(path) == 1 then
 				path_norm = vim.fn.fnamemodify(path, ":p"):gsub("/$", "")
 				local root = state.tree.root.path
-				if path_norm == root or path_norm:sub(1, #root + 1) == (root .. "/") then
+				if vim.fs.relpath(root, path_norm) then
 					next_active = path_norm
 				end
 			end
@@ -119,6 +121,7 @@ function M.mount()
 				if path_norm then
 					local new_root = Util.root()
 					if new_root ~= state.tree.root.path then
+						log.info("re-rooted", { path = new_root, buf = vim.api.nvim_get_current_buf(), why = "file outside root" })
 						require("beast.libs.explorer").open(new_root)
 						return
 					end
@@ -216,7 +219,7 @@ function M.mount()
 
 	vim.api.nvim_create_autocmd("CursorMoved", {
 		group = state.augroup,
-		buffer = state.view.buf,
+		buf = state.view.buf,
 		callback = function()
 			sticky.refresh()
 		end,
@@ -270,7 +273,7 @@ function M.mount()
 							buf_name = string.sub(filename, 11)
 							message = "Cannot close because an unnamed buffer is modified. Please save or discard this file."
 						end
-						vim.notify(message, vim.log.levels.WARN)
+						Toast(message, vim.log.levels.WARN, { title = "Explorer" })
 						local split_cmd = (config.side == "left") and "rightbelow vertical split" or "topleft vertical split"
 						pcall(function(...)
 							vim.cmd(...)

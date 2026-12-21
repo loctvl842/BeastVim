@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: explorer cleanup for Neovim 0.13</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --bad:#b3261e; --good:#2f7d32; --code:#f1eee6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --bad:#f2796f; --good:#6fcf74; --code:#2a2723; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { margin:0 0 6px; font-size:1.6rem; }
+  h2 { margin:34px 0 10px; font-size:1.2rem; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  h3 { margin:0 0 8px; font-size:1rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:12px 0; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:700px) { .pair { grid-template-columns:1fr; } }
+  .panel { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:10px 12px; font:.82rem/1.45 ui-monospace, Menlo, monospace; white-space:pre; overflow-x:auto; }
+  .tag { display:inline-block; font-size:.75rem; padding:2px 8px; border-radius:99px; border:1px solid var(--line); margin-bottom:6px; }
+  .tag.bad { color:var(--bad); border-color:var(--bad); }
+  .tag.good { color:var(--good); border-color:var(--good); }
+  .steps { margin:0; padding-left:20px; }
+  .steps li { margin:6px 0; }
+  .see { color:var(--muted); display:block; font-size:.92rem; }
+  ul.check { list-style:none; padding-left:0; }
+  ul.check li::before { content:"\2610  "; color:var(--accent); }
+  code { background:var(--code); border-radius:4px; padding:1px 4px; font:.88em ui-monospace, Menlo, monospace; }
+  .muted { color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+
+<header data-spec="summary">
+  <h1>Explorer cleanup for Neovim 0.13</h1>
+  <p>Neovim 0.13 is now the minimum version, and it opens its own folder listing whenever a folder is opened. This cleanup stops that listing from appearing next to the explorer, and tidies the explorer's internals for 0.13. <b>Nothing else the user sees or does changes.</b></p>
+</header>
+
+<section data-spec="problem">
+  <h2>Problem</h2>
+  <p>Open Neovim on a folder (<code>nvim .</code>) and two panels show the same folder: the explorer on the side, and Neovim's built-in listing in the main area. The built-in listing brings its own keys (open, split, go up, reload) that compete with the explorer's.</p>
+  <p>The explorer also carries leftovers from older Neovim versions: fallbacks that never run, an old option name that 0.13 renamed, and hand-written "is this file inside the project folder" checks. Nothing is broken, it is noise.</p>
+  <p class="muted"><b>Why now:</b> 0.12 is no longer supported, so the leftovers are dead weight and the duplicate listing is the one visible side effect of upgrading.</p>
+</section>
+
+<section data-spec="target-behavior">
+  <h2>Target behavior: <code>nvim .</code></h2>
+  <div class="pair">
+    <div><span class="tag bad">Before (0.13 today)</span>
+<div class="panel">┌──────────────┬──────────────────────┐
+│ EXPLORER     │ /home/me/project/    │
+│  src/        │ ../                  │
+│  docs/       │ src/                 │
+│  README.md   │ docs/                │
+│              │ README.md            │
+│              │ (built-in listing,   │
+│              │  same folder)        │
+└──────────────┴──────────────────────┘</div></div>
+    <div><span class="tag good">After</span>
+<div class="panel">┌──────────────┬──────────────────────┐
+│ EXPLORER     │                      │
+│  src/        │                      │
+│  docs/       │ (empty main area,    │
+│  README.md   │  as before 0.13)     │
+│              │                      │
+│              │                      │
+│              │                      │
+└──────────────┴──────────────────────┘</div></div>
+  </div>
+  <div class="card" data-spec="unchanged-states">
+    <h3>Everything else is identical to today</h3>
+    <ul>
+      <li><b>State 1, <code>nvim README.md</code>:</b> explorer and file open together, README.md highlighted.</li>
+      <li><b>State 2, a file from another project:</b> the explorer re-roots to that project and highlights the file.</li>
+      <li><b>State 3, prompts (new file, rename):</b> same inline prompt, keys and cancel behavior.</li>
+    </ul>
+  </div>
+</section>
+
+<section data-spec="scenarios">
+  <h2>Scenarios</h2>
+
+  <div class="card" data-spec="scenario-1">
+    <h3>1 - Start on a folder</h3>
+    <ol class="steps">
+      <li>Run <code>nvim .</code> or <code>nvim /path/to/project</code><span class="see">The explorer opens on that folder.</span></li>
+      <li>Look at the main area<span class="see">It is empty. No second listing of the same folder.</span></li>
+      <li>Press Enter on a file in the explorer<span class="see">The file opens in the main area, as always.</span></li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="scenario-2">
+    <h3>2 - Start on a file</h3>
+    <ol class="steps">
+      <li>Run <code>nvim src/main.lua</code><span class="see">The file opens and the explorer opens beside it on the project.</span></li>
+      <li>Press the explorer toggle key twice<span class="see">It closes, then reopens at the same place.</span></li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="scenario-3">
+    <h3>3 - Open a folder from inside Neovim</h3>
+    <ol class="steps">
+      <li>Type <code>:edit docs/</code><span class="see">Neovim does not show its built-in listing. The main area does not become a folder listing.</span></li>
+      <li>Move around with the explorer<span class="see">It works as before and is the way to browse folders.</span></li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="scenario-4">
+    <h3>4 - Everyday explorer use is unchanged</h3>
+    <ol class="steps">
+      <li>Expand, collapse, open and split files<span class="see">Same results as before.</span></li>
+      <li>Create, rename, copy, cut, paste, delete<span class="see">Same prompts, messages and results.</span></li>
+      <li>Edit a file from another terminal<span class="see">The tree updates like before. Git badges still refresh on focus, same as today.</span></li>
+      <li>Open a file outside the current project<span class="see">The explorer switches to that file's project, as before.</span></li>
+      <li>Search with <code>/</code> in the explorer and jump to a result<span class="see">Same as before.</span></li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="scenario-5">
+    <h3>5 - Files at the edge of the project folder (edge case)</h3>
+    <ol class="steps">
+      <li>Open a file directly in the project's top folder<span class="see">Counted as inside the project and highlighted.</span></li>
+      <li>Open a file in a sibling folder with a similar name, such as <code>project-old/</code> next to <code>project/</code><span class="see">Counted as outside, exactly as before.</span></li>
+      <li>Open a file through a shortcut (symlink) into the project, and one with a trailing slash in the path<span class="see">Inside or outside is decided the same way as before.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section data-spec="behavior-rules">
+  <h2>Behavior rules</h2>
+  <ul>
+    <li>The built-in folder listing never appears, neither at startup nor for <code>:edit</code> on a folder.</li>
+    <li>No explorer key, prompt, message, color or timing changes.</li>
+    <li>"Inside the project folder" gives the same answer as before in every case: the top folder itself, similarly named siblings, shortcuts, trailing slashes.</li>
+    <li>Rendering the explorer is no slower than before.</li>
+    <li>Only Neovim 0.13 and newer are supported. No fallback for older versions.</li>
+  </ul>
+</section>
+
+<section data-spec="success-criteria">
+  <h2>Success criteria</h2>
+  <ul class="check">
+    <li><code>nvim .</code> shows the explorer and an empty main area, with no second listing.</li>
+    <li><code>:edit &lt;folder&gt;</code> does not open the built-in listing.</li>
+    <li>Every scenario above behaves the same as before the cleanup.</li>
+    <li>The inside-or-outside decision matches the old behavior for the top folder, a similar sibling, a shortcut and a trailing slash.</li>
+    <li>All existing explorer tests pass.</li>
+    <li>The explorer render benchmark shows no regression against the 0.13 baseline (about 520 microseconds for the standard tree).</li>
+    <li>No deprecation warning from the explorer on Neovim 0.13.</li>
+  </ul>
+</section>
+
+<section data-spec="out-of-scope">
+  <h2>Out of scope</h2>
+  <ul>
+    <li>Live git badges without focusing Neovim, logging and error handling, the notification style, async copy and delete, window pinning, per-buffer project folders. Each is a separate step of the 0.13 upgrade with its own spec.</li>
+    <li>Any change to other libraries.</li>
+    <li>Keeping the built-in folder listing as an extra browser. It is turned off on purpose.</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>

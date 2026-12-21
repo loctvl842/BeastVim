@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: explorer-013-cleanup</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --code:#f1eee6; --risk-low:#2f7d32; --risk-med:#b4540a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --code:#2a2723; --risk-low:#6fcf74; --risk-med:#e08a3c; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { margin:0 0 6px; font-size:1.6rem; }
+  h2 { margin:34px 0 10px; font-size:1.2rem; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  h3 { margin:0 0 6px; font-size:1.02rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:12px 0; }
+  table { width:100%; border-collapse:collapse; font-size:.9rem; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  code { background:var(--code); border-radius:4px; padding:1px 4px; font:.88em ui-monospace, Menlo, monospace; }
+  .muted { color:var(--muted); }
+  .risk { font-size:.75rem; padding:1px 8px; border-radius:99px; border:1px solid var(--line); }
+  .risk.low { color:var(--risk-low); border-color:var(--risk-low); }
+  .risk.med { color:var(--risk-med); border-color:var(--risk-med); }
+  ol.steps { padding-left:20px; margin:6px 0; }
+  ol.steps li { margin:8px 0; }
+  .meta { color:var(--muted); font-size:.88rem; display:block; }
+  ul.check { list-style:none; padding-left:0; }
+  ul.check li::before { content:"\2610  "; color:var(--accent); }
+  @media (max-width:600px) { table { font-size:.82rem; } }
+</style>
+</head>
+<body>
+<main>
+
+<header data-spec="summary">
+  <h1>explorer-013-cleanup</h1>
+  <p>Scope 1 of 6 of the explorer Neovim 0.13 upgrade (P1, P2, P3, P6). Behavior-preserving except that <code>nvim .</code> no longer opens the builtin directory listing next to the explorer. Four small phases: the <code>dir</code> plugin guard, mechanical <code>vim.uv</code> and <code>buf =</code> edits, <code>vim.fs.relpath</code> at six inside-root checks with tests, and the tracker row.</p>
+  <p class="muted">PM spec: <code>docs/pm-specs/explorer-013-cleanup.md</code></p>
+</header>
+
+<section data-spec="context">
+  <h2>Context</h2>
+  <p><b>Problem.</b> 0.13's builtin <code>dir</code> plugin turns any <code>:edit &lt;folder&gt;</code> into a <code>filetype=directory</code> listing. BeastVim disables only netrw (<code>init.lua:10-12</code>), so <code>nvim .</code> shows the explorer plus a duplicate listing (probe: windows <code>beast-explorer</code> and <code>directory</code> with <code>cpdoc/ gitp/ linksub/</code>). The explorer also has 0.12 leftovers: 7 <code>uv or vim.loop</code> fallbacks, one <code>vim.loop.hrtime()</code>, 3 autocmd <code>buffer =</code> keys, and 6 hand-written prefix checks.</p>
+  <p><b>Solution.</b> Guard in <code>init.lua</code>; <code>vim.uv</code>, <code>buf =</code> and <code>vim.fs.relpath</code> in the explorer. No other change.</p>
+</section>
+
+<section data-spec="research">
+  <h2>Research</h2>
+  <div class="card">
+    <p><b>Repo search.</b> Searched <code>vim.loop</code>, <code>uv or vim.loop</code>, <code>buffer =</code>, prefix and slice patterns, <code>loaded_nvim_dir</code>, <code>relpath</code>, existing explorer tests and specs.</p>
+    <ul>
+      <li><code>vim.loop</code>: <code>autocmds.lua:87</code> plus 7 fallbacks. Other libs also have the pattern (<code>git/init.lua:25</code>, <code>async.lua:1</code>), out of scope.</li>
+      <li>Autocmd <code>buffer =</code>: <code>autocmds.lua:219</code>, <code>prompt.lua:155</code>, <code>search/init.lua:140</code>. Keymap options with <code>buffer =</code> stay.</li>
+      <li>Six inside-root sites: <code>autocmds.lua:109</code>, <code>tree.lua:372,380</code>, <code>search/init.lua:149</code>, <code>actions/_jump.lua:24</code>, <code>actions/delete.lua:159</code> and <code>actions/trash.lua:147</code> (same block twice).</li>
+      <li>No existing "is inside" helper. Tests: <code>search_spec.lua</code> (46) and <code>clipboard_spec.lua</code>; no tree or path spec.</li>
+      <li><b>Reuse:</b> the <code>search_spec.lua</code> <code>open_explorer</code> setup for the new tests.</li>
+    </ul>
+    <p><b>Built-in check (probed on 0.13.0).</b></p>
+    <table>
+      <tr><th>Call</th><th>Result</th></tr>
+      <tr><td><code>relpath(root, root/a.lua)</code></td><td><code>"a.lua"</code></td></tr>
+      <tr><td><code>relpath(root, root)</code> and <code>root/</code></td><td><code>"."</code> (not nil: every site must handle it)</td></tr>
+      <tr><td>sibling <code>proj-old/a.lua</code>, relative target, symlink path outside root</td><td><code>nil</code></td></tr>
+      <tr><td><code>root//a.lua</code>, <code>root/sub/../a.lua</code></td><td><code>"a.lua"</code> (normalized)</td></tr>
+      <tr><td><code>nvim .</code> with the guard</td><td>explorer plus a blank <code>filetype=directory</code> buffer (one empty line, no mappings)</td></tr>
+    </table>
+    <p><b>Decision:</b> <b>Use</b> the builtins. <b>Build</b> only the tests.</p>
+  </div>
+</section>
+
+<section data-spec="architecture-changes">
+  <h2>Files</h2>
+  <table>
+    <tr><th>Path</th><th>New / modified</th><th>What</th></tr>
+    <tr><td><code>init.lua</code></td><td>modified</td><td><code>vim.g.loaded_nvim_dir_plugin = 1</code> beside the netrw guards</td></tr>
+    <tr><td><code>explorer/watch.lua</code>, <code>health.lua</code>, <code>tree.lua</code>, <code>search/tree.lua</code>, <code>actions/{rename,create,paste_from_clipboard}.lua</code></td><td>modified</td><td><code>local uv = vim.uv</code></td></tr>
+    <tr><td><code>explorer/autocmds.lua</code></td><td>modified</td><td><code>vim.uv.hrtime()</code> (87), <code>relpath</code> (109), <code>buf =</code> (219)</td></tr>
+    <tr><td><code>explorer/prompt.lua</code>, <code>search/init.lua</code></td><td>modified</td><td><code>buf =</code>; <code>search/init.lua:149</code> uses <code>relpath</code></td></tr>
+    <tr><td><code>explorer/tree.lua</code></td><td>modified</td><td><code>Tree:find</code> inside-root check and slicing</td></tr>
+    <tr><td><code>actions/_jump.lua</code>, <code>delete.lua</code>, <code>trash.lua</code></td><td>modified</td><td><code>relpath</code></td></tr>
+    <tr><td><code>test/libs/explorer/paths_spec.lua</code></td><td>new</td><td>inside-root cases, BufEnter re-root, redundant selection</td></tr>
+    <tr><td><code>nvim-0.13/TRACKER.md</code></td><td>modified</td><td>explorer row</td></tr>
+  </table>
+  <p class="muted">All <code>explorer/</code> paths are under <code>lua/beast/libs/explorer/</code>. The PM and dev spec files ship in the PR.</p>
+</section>
+
+<section data-spec="phases">
+  <h2>Phases</h2>
+
+  <div class="card" data-spec="phase-1">
+    <h3>Phase 1 - dir plugin guard <span class="risk low">low</span></h3>
+    <p class="muted">Goal: stop the duplicate listing. One file.</p>
+    <ol class="steps">
+      <li><b>Disable the builtin dir plugin</b> (<code>init.lua</code>): add <code>vim.g.loaded_nvim_dir_plugin = 1</code> after the netrw guards and extend the comment. It must run before <code>$VIMRUNTIME/plugin/dir.lua</code>, like the other guards.</li>
+      <li><b>Measure startup</b>: <code>scripts/bench-startup.sh</code> before and after, expect no change (the guard returns at line 1, 0.04 ms either way).</li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="phase-2">
+    <h3>Phase 2 - <code>vim.uv</code> and <code>buf =</code> <span class="risk low">low</span></h3>
+    <p class="muted">Goal: drop 0.12 leftovers. Depends on: nothing.</p>
+    <ol class="steps">
+      <li><b><code>vim.uv</code> everywhere</b>: <code>local uv = vim.uv or vim.loop</code> becomes <code>local uv = vim.uv</code> in the 7 files, and <code>autocmds.lua:87</code> uses <code>vim.uv.hrtime()</code>. <code>health.lua:24-27</code> checks <code>uv.new_fs_event</code> and stays valid.</li>
+      <li><b><code>buf =</code> autocmd key</b>: only in the three <code>nvim_create_autocmd</code> tables (<code>autocmds.lua:219</code>, <code>prompt.lua:155</code>, <code>search/init.lua:140</code>). Do not touch <code>vim.keymap.set</code> options.</li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="phase-3">
+    <h3>Phase 3 - <code>vim.fs.relpath</code> with tests <span class="risk med">medium</span></h3>
+    <p class="muted">Goal: replace six hand-written checks. Risk: <code>"."</code> must be handled at every site.</p>
+    <ol class="steps">
+      <li><b>Write the path tests first</b> (<code>paths_spec.lua</code>, passing on the old code): <code>Tree:find</code> for inside, root, trailing-slash root, sibling <code>&lt;root&gt;-old/x</code> (errors "Path must live inside the tree root"), <code>//</code>; BufEnter re-root for a sibling project versus a file inside; delete and trash redundancy (parent plus child deletes once, unrelated siblings both kept).</li>
+      <li><b>Replace the checks</b>, per site:
+        <ul>
+          <li><code>autocmds.lua:109</code>: <code>vim.fs.relpath(root, path_norm) ~= nil</code> (root itself and descendants count, as today).</li>
+          <li><code>tree.lua</code> <code>Tree:find</code>: <code>rel = vim.fs.relpath(root_path, path)</code>; nil raises the same error, <code>"."</code> returns the root, otherwise split <code>rel</code>.</li>
+          <li><code>search/init.lua:149</code>: <code>rel ~= nil and rel ~= "."</code> plus the existing <code>filereadable</code> (strictly inside).</li>
+          <li><code>actions/_jump.lua</code> <code>rel_segments</code>: <code>"."</code> or nil gives <code>{}</code>; check both callers (<code>:70</code>, <code>:87</code>) only pass inside paths.</li>
+          <li><code>delete.lua:159</code> and <code>trash.lua:147</code>: strict descendant, <code>rel ~= nil and rel ~= "."</code>.</li>
+        </ul>
+      </li>
+      <li><b>Note the duplicate block</b>: delete and trash carry the same redundancy filter. Both are edited identically; extracting a helper is pre-existing duplication, mention it in the PR.</li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="phase-4">
+    <h3>Phase 4 - tracker row <span class="risk low">low</span></h3>
+    <ol class="steps">
+      <li><b>Update <code>nvim-0.13/TRACKER.md</code></b>: Status <code>in progress</code>; Scopes: the six scope names (this PR's number is added by the next scope's PR); Notes: <code>set_lines</code> string form (about 1.5 us of 358 us), <code>vim.fs.rm</code> (P10 replaces those deletes), <code>DirReadPost</code> and <code>vim.pos</code> (no use), cursor-hiding, last-window-quit and sticky-header workarounds (no 0.13 replacement), <code>getcwd()</code> review in finder, review, git and statusline libs (follow-up of the <code>:bcd</code> scope), <code>.git</code> watcher in the git lib (follow-up). No <code>CHANGELOG.md</code> edits.</li>
+    </ol>
+  </div>
+</section>
+
+<section data-spec="testing-strategy">
+  <h2>Testing strategy</h2>
+  <ul>
+    <li><b>Headless:</b> <code>make test TEST_FILE=test/libs/explorer</code>, 62 existing plus the new path tests, after every phase.</li>
+    <li><b>Bench:</b> <code>nvim --clean --headless -l scripts/bench-explorer.lua</code>, mixed stays about 518 to 524 us (hard 2000 us). <code>scripts/bench-startup.sh</code> for Phase 1.</li>
+    <li><b>Manual</b>, in the implement-spec worktree with <code>NVIM_APPNAME=BeastVim-explorer-013-cleanup nvim</code>: PM scenarios 1 to 5 (<code>nvim .</code>, <code>nvim file</code>, <code>:edit docs/</code>, everyday use, edge paths).</li>
+    <li><b>Lint:</b> no <code>vim.loop</code> left in <code>lua/beast/libs/explorer</code>, no deprecation warning on 0.13.</li>
+  </ul>
+</section>
+
+<section data-spec="success-criteria">
+  <h2>Success criteria</h2>
+  <ul class="check">
+    <li><code>nvim .</code> shows the explorer and an empty main area, no second listing.</li>
+    <li><code>:edit &lt;folder&gt;</code> does not open the builtin listing.</li>
+    <li>Every PM scenario behaves as before.</li>
+    <li>Inside-or-outside matches the old behavior for the top folder, a similar sibling, a symlink and a trailing slash (<code>paths_spec.lua</code>).</li>
+    <li>All 62 explorer tests plus the new path tests pass.</li>
+    <li>Explorer bench about 520 us, startup bench unchanged.</li>
+    <li>No <code>vim.loop</code> or <code>uv or vim.loop</code> left in the explorer, no deprecation warning.</li>
+    <li>Tracker row is <code>in progress</code> with six scopes and the Notes.</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>

@@ -7,9 +7,12 @@ vim.g.loaded_tarPlugin = 1
 vim.g.loaded_zipPlugin = 1
 vim.g.loaded_tohtml = 1
 vim.g.loaded_tutor = 1
--- netrw: replaced by beast.libs.explorer (native split-panel explorer with git status)
+-- netrw and the builtin `dir` listing (0.13): replaced by beast.libs.explorer (native split-panel
+-- explorer with git status). Without the `dir` guard `nvim .` shows a second listing of the same
+-- folder next to the explorer.
 vim.g.loaded_netrw = 1
 vim.g.loaded_netrwPlugin = 1
+vim.g.loaded_nvim_dir_plugin = 1
 
 if os.getenv("BEAST_PROFILE") == "1" then
 	pcall(function()
