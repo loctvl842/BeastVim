@@ -214,7 +214,7 @@ t.describe("explorer logging", function()
 				vim.cmd("normal! jjjkk")
 				vim.cmd("normal! \5\25") -- <C-e> <C-y>
 				vim.api.nvim_exec_autocmds("WinScrolled", {})
-				vim.api.nvim_win_set_width(_G.fx.state.view.win, 30)
+				vim.api.nvim_win_set_config(_G.fx.state.view.win, { width = 30 })
 				vim.api.nvim_exec_autocmds("VimResized", {})
 				vim.wait(200)
 				return #_G.logs
