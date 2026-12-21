@@ -40,9 +40,8 @@ local FRAME_MS = 100
 ---@param cmd string[]
 ---@return vim.SystemCompleted
 function M.system(cmd)
-	---@type vim.SystemCompleted
 	local r = vim.async.await(3, vim.system, cmd, {})
-	return r
+	return r --[[@as vim.SystemCompleted]]
 end
 
 --- False, with a notice, while an operation runs. Ask before prompting the user for the next one.
