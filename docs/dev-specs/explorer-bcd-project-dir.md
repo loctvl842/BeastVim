@@ -139,12 +139,33 @@ Depends on Phase 1.
 - Follow-up, not in this scope (list in the PR): plain `getcwd()` callers in finder `format.lua` and `match_hl.lua`, `review/init.lua`, `review/server/tools.lua`.
 
 # Success Criteria
-- [ ] `:e` on a loose outside file moves the explorer to that file's folder and highlights the file.
-- [ ] `:e` on a file in another git project moves the explorer, `:pwd`, finder and `:grep` to that project.
-- [ ] Switching back to a file of the first project brings explorer and `:pwd` back.
-- [ ] Two windows, two projects: each uses its own.
-- [ ] Terminal, help, quickfix and the explorer buffer get no `:bcd` and do not move the explorer.
-- [ ] Session restore and `:restart` keep each file's project and pick the right session and sidecar.
-- [ ] Same-project switching unchanged; `bench-statusline` and `bench-explorer` within noise.
-- [ ] `Util.root.setup()` is called at startup and the cache is invalidated on `BufEnter`, `LspAttach`, `BufWritePost`, `FileType`.
-- [ ] All specs pass, stylua and lua-language-server clean.
+- [x] `:e` on a loose outside file moves the explorer to that file's folder and highlights the file.
+- [x] `:e` on a file in another git project moves the explorer, `:pwd`, finder and `:grep` to that project.
+- [x] Switching back to a file of the first project brings explorer and `:pwd` back.
+- [x] Two windows, two projects: each uses its own.
+- [x] Terminal, help, quickfix and the explorer buffer get no `:bcd` and do not move the explorer.
+- [x] Session restore and `:restart` keep each file's project and pick the right session and sidecar.
+- [x] Same-project switching unchanged; `bench-statusline` and `bench-explorer` within noise.
+- [x] `Util.root.setup()` is called at startup and the cache is invalidated on `BufEnter`, `LspAttach`, `BufWritePost`, `FileType`.
+- [x] All specs pass, stylua and lua-language-server clean.
+
+## Completed
+
+2026-12-21. Phase 1: loose outside files resolve to their own folder, cache invalidation wired. Phase 2: per-buffer `:bcd`, session sidecar fix. Phase 3: verified.
+
+- `7309df0` docs(explorer): add pm and dev spec for bcd project dir
+- `1a21393` fix(util): call Util.root.setup so the root cache is invalidated
+- `59bf2a3` feat(util): resolve a marker-less file outside the start directory to its own folder
+- `50e851f` style(util): format root spec
+- `4771c53` test(explorer): cover re-root on files outside the project
+- `6acf02c` fix(session): key the restart sidecar on the global directory
+- `dc6f050` feat(util): give file buffers their project as a buffer-local directory
+- `751f50d` test(explorer): cover the working directory following the explorer
+- `0d9ce5a` fix(session): write the restart sidecar under the directory the restarted process starts in
+- `7fe2aff` docs(codemap): note the per-buffer directory in util/root.lua
+- `2a2886a` fix(util): keep the file detector independent of the buffer-local directory
+- `6c3badd` test(util): cover the directory re-set on LspAttach
+
+Deviation from the spec: the restart sidecar is keyed by the directory the restarted process starts in. `:restart` starts the new process in the effective directory (a buffer's `:bcd` when it has one), so the writer uses `getcwd()` and the readers use `getcwd(-1, -1)`. A global-directory key on both sides left the explorer unrestored after `:restart` with a file from another project in front (found in tmux E2E). Also fixed after review: the `file` detector no longer reads the process directory, which follows `:bcd`.
+
+Verification: `make test-parallel` 2213 tests in 100 spec files pass, stylua clean. E2E in tmux (`NVIM_APPNAME=BeastVim-explorer-bcd-project-dir`): `:e` on a loose file re-roots the explorer to its folder, on a git project re-roots and moves `:pwd`, switching back restores both, `:restart` with a second-project file in front restores the explorer. Bench: `bench-statusline` 6.9 us (main 11.0 us, noise, the bench does not exercise roots), `bench-explorer` mixed render 547 us (main 520 us, noise, no explorer render code changed). The hook adds about 165 us per `:e` of a new file (1365 to 1531 us measured over 200 files).
