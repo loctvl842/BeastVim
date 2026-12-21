@@ -1,3 +1,5 @@
+local ops = require("beast.libs.explorer.ops")
+
 local M = {}
 
 ---@param path string
@@ -36,14 +38,16 @@ local function get_cmds(path)
 	return ret
 end
 
+--- Move to the trash with the first available command. Awaits the process: only call inside an
+--- `ops` task.
 ---@param path string
 ---@return boolean ok, string? err
 function M.move(path)
 	for _, cmd in ipairs(get_cmds(path)) do
 		if vim.fn.executable(cmd[1]) == 1 then
-			local ok, ret = pcall(vim.fn.system, cmd)
-			if not ok or vim.v.shell_error ~= 0 then
-				return false, string.format("- cmd: `%s`\n- error: %s", table.concat(cmd, " "), type(ret) == "string" and ret or "Unknown error")
+			local r = ops.system(cmd)
+			if r.code ~= 0 then
+				return false, string.format("- cmd: `%s`\n- error: %s", table.concat(cmd, " "), vim.trim((r.stderr or "") .. (r.stdout or "")))
 			end
 			return true
 		end

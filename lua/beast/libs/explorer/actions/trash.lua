@@ -1,11 +1,9 @@
 local config = require("beast.libs.explorer.config")
 local confirm = require("beast.libs.confirm")
+local ops = require("beast.libs.explorer.ops")
 local remove = require("beast.libs.explorer.actions._remove")
 local state = require("beast.libs.explorer.state")
 local trash_cmd = require("beast.libs.explorer.actions._trash_cmd")
-local ui = require("beast.libs.explorer.ui")
-
-local log = Log.get("explorer")
 
 local M = setmetatable({}, {
 	__call = function(t, ...)
@@ -13,49 +11,20 @@ local M = setmetatable({}, {
 	end,
 })
 
+---@param nodes Beast.Explorer.Node[]
 ---@param choice integer
----@param node table
-local function on_confirm(choice, node)
+local function on_confirm(nodes, choice)
 	if choice ~= 1 then
-		if state.view and state.view:is_valid() then
-			pcall(vim.api.nvim_set_current_win, state.view.win)
-		end
+		remove.focus_explorer()
 		return
 	end
-
-	local path = node.path
-	local parent_path = node.parent
-	local target_buf = vim.fn.bufnr(path)
-
-	local fallback_buf = nil
-	if target_buf > 0 and vim.api.nvim_buf_is_valid(target_buf) then
-		fallback_buf = remove.fallback_from_deleted_buffer(target_buf)
-	end
-
-	local ok, err = trash_cmd.move(path)
-	if not ok then
-		log.error("trash failed", { path = path, err = err })
-		Toast("Failed to move to trash: " .. node.name .. "\n" .. (err or ""), vim.log.levels.ERROR, { title = "Explorer" })
-		return
-	end
-
-	if target_buf > 0 and vim.api.nvim_buf_is_valid(target_buf) then
-		pcall(vim.api.nvim_buf_delete, target_buf, { force = true })
-	end
-
-	if parent_path then
-		state.tree:refresh(parent_path)
-	end
-
-	local fallback_path = fallback_buf and vim.api.nvim_buf_get_name(fallback_buf) or nil
-	if fallback_path and fallback_path ~= "" then
-		pcall(ui.focus_path, fallback_path)
-	end
-	ui.render(function()
-		if state.view and state.view:is_valid() then
-			pcall(vim.api.nvim_set_current_win, state.view.win)
-		end
-	end)
+	remove.run(nodes, {
+		name = "trash",
+		gerund = "Moving to trash",
+		past = "Moved to trash",
+		noun = "Trash",
+		remove = trash_cmd.move,
+	})
 end
 
 local function prompt(title, description)
@@ -69,6 +38,9 @@ local function prompt(title, description)
 end
 
 function M.run()
+  -- stylua: ignore
+  if not ops.available() then return end
+
 	local node = state.current_node({ show_hidden = config.show_hidden })
   -- stylua: ignore
   if not node then return end
@@ -76,11 +48,16 @@ function M.run()
   if node.depth == -1 then return end
 
 	local title = string.format('Are you sure you want to delete "%s"?', node.name)
-	on_confirm(prompt(title, "You can restore this file from the Trash."), node)
+	on_confirm({ node }, prompt(title, "You can restore this file from the Trash."))
 end
 
 function M.run_visual()
+  -- stylua: ignore
+  if not ops.available() then return end
+
 	local nodes_to_delete = remove.visual_nodes({ show_hidden = config.show_hidden })
+  -- stylua: ignore
+  if #nodes_to_delete == 0 then return end
 
 	local title, description
 	if #nodes_to_delete == 1 then
@@ -107,10 +84,7 @@ function M.run_visual()
 			description = description,
 		})
 	end
-	local choice = confirm(title, "&Move to Trash\n&Cancel", 1)
-	for _, node in ipairs(nodes_to_delete) do
-		on_confirm(choice, node)
-	end
+	on_confirm(nodes_to_delete, confirm(title, "&Move to Trash\n&Cancel", 1))
 end
 
 return M

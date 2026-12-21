@@ -31,6 +31,8 @@ local FRAME_MS = 100
 ---@field name string  log name: "delete", "paste", ...
 ---@field label string  progress text, e.g. `Deleting "src"`
 ---@field done string  success text, shown only when the progress toast was shown
+---@field fail string  failure headline, the reason follows on the next line
+---@field cancelled string  text for a cancel
 ---@field work fun(): boolean, string?  runs in the task; use `M.system`
 ---@field on_done fun(result: Beast.Explorer.OpResult)
 
@@ -44,6 +46,16 @@ end
 ---@return boolean
 function M.busy()
 	return state.op ~= nil
+end
+
+--- False, with a notice, while an operation runs. Ask before prompting the user for the next one.
+---@return boolean
+function M.available()
+	if state.op then
+		Toast("Another operation is running. Wait or cancel it with <Esc><Esc>.", vim.log.levels.WARN, { title = "Explorer" })
+		return false
+	end
+	return true
 end
 
 ---@param op Beast.Explorer.Op
@@ -74,8 +86,7 @@ end
 ---@param spec Beast.Explorer.OpSpec
 ---@return boolean started
 function M.start(spec)
-	if state.op then
-		Toast("Another operation is running. Wait or cancel it with <Esc><Esc>.", vim.log.levels.WARN, { title = "Explorer" })
+	if not M.available() then
 		return false
 	end
 
@@ -124,10 +135,10 @@ function M.start(spec)
 
 			if res.cancelled then
 				log.info("operation cancelled", { name = spec.name })
-				Toast(("%s cancelled\nA partial result may remain"):format(spec.label), vim.log.levels.WARN, { title = "Explorer" })
+				Toast(spec.cancelled .. "\nA partial result may remain", vim.log.levels.WARN, { title = "Explorer" })
 			elseif not res.ok then
 				log.error("operation failed", { name = spec.name, err = res.err })
-				Toast(("%s failed\n%s"):format(spec.label, res.err or ""), vim.log.levels.ERROR, { title = "Explorer" })
+				Toast(spec.fail .. "\n" .. (res.err or ""), vim.log.levels.ERROR, { title = "Explorer" })
 			else
 				log.info("operation done", { name = spec.name })
 				if shown then

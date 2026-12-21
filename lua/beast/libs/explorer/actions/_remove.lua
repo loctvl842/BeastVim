@@ -1,6 +1,9 @@
--- Pieces shared by delete and trash: which nodes a (visual) selection removes, and what the
--- windows of a removed file show instead.
+-- Pieces shared by delete and trash: which nodes a (visual) selection removes, the background
+-- operation that removes them, and what the windows of a removed file show instead.
+local git = require("beast.libs.explorer.git")
+local ops = require("beast.libs.explorer.ops")
 local state = require("beast.libs.explorer.state")
+local ui = require("beast.libs.explorer.ui")
 
 local M = {}
 
@@ -98,6 +101,87 @@ function M.visual_nodes(flat_opts)
 		end
 	end
 	return nodes
+end
+
+local function focus_explorer()
+	if state.view and state.view:is_valid() then
+		pcall(vim.api.nvim_set_current_win, state.view.win)
+	end
+end
+
+M.focus_explorer = focus_explorer
+
+---@param nodes Beast.Explorer.Node[]
+---@param removed Beast.Explorer.Node[]
+local function finish(nodes, removed)
+	local fallback_buf
+	for _, node in ipairs(removed) do
+		local target_buf = vim.fn.bufnr(node.path)
+		if target_buf > 0 and vim.api.nvim_buf_is_valid(target_buf) then
+			fallback_buf = M.fallback_from_deleted_buffer(target_buf) or fallback_buf
+			-- Wipe the buffer so it doesn't linger in memory
+			pcall(vim.api.nvim_buf_delete, target_buf, { force = true })
+		end
+	end
+
+	-- The explorer may have been closed while the operation ran: a reopen builds a fresh tree.
+	if not (state.tree and state.view and state.view:is_valid()) then
+		return
+	end
+
+	-- Refresh the parents of everything we touched, also the nodes that failed or were cancelled
+	-- (they may be partly removed).
+	local refreshed = {}
+	for _, node in ipairs(nodes) do
+		if node.parent and not refreshed[node.parent] then
+			refreshed[node.parent] = true
+			state.tree:refresh(node.parent)
+		end
+	end
+	git.schedule_refresh()
+
+	local fallback_path = fallback_buf and vim.api.nvim_buf_get_name(fallback_buf) or nil
+	if fallback_path and fallback_path ~= "" then
+		pcall(ui.focus_path, fallback_path)
+	end
+	ui.render(focus_explorer)
+end
+
+---@class Beast.Explorer.RemoveSpec
+---@field name string  log name
+---@field gerund string  "Deleting"
+---@field past string  "Deleted"
+---@field noun string  "Delete" (failure and cancel headline)
+---@field remove fun(path: string): boolean, string?  runs in the task, awaits its process
+
+--- Remove `nodes` in the background as one operation. A node that fails does not stop the others.
+---@param nodes Beast.Explorer.Node[]
+---@param spec Beast.Explorer.RemoveSpec
+function M.run(nodes, spec)
+	local what = #nodes == 1 and ('"%s"'):format(nodes[1].name) or ("%d items"):format(#nodes)
+	local removed, errors = {}, {}
+
+	ops.start({
+		name = spec.name,
+		label = ("%s %s"):format(spec.gerund, what),
+		done = ("%s %s"):format(spec.past, what),
+		fail = ("%s failed: %s"):format(spec.noun, what),
+		cancelled = ("%s of %s cancelled"):format(spec.noun, what),
+		work = function()
+			for _, node in ipairs(nodes) do
+				local ok, err = spec.remove(node.path)
+				if ok then
+					removed[#removed + 1] = node
+				else
+					errors[#errors + 1] = ("%s: %s"):format(node.name, err or "failed")
+				end
+			end
+			return #errors == 0, table.concat(errors, "\n")
+		end,
+		on_done = function()
+			finish(nodes, removed)
+		end,
+	})
 end
 
 return M
