@@ -176,4 +176,10 @@ function M.stop()
 	end
 end
 
+-- The explorer's own autocmds go away when it closes, but an operation outlives that: stop it on quit.
+vim.api.nvim_create_autocmd("VimLeavePre", {
+	group = vim.api.nvim_create_augroup("BeastExplorerOps", { clear = true }),
+	callback = M.stop,
+})
+
 return M
