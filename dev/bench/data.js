@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797863377830,
+  "lastUpdate": 1797864370551,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4469,6 +4469,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 43.951181000000005,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1d9de5e4d0c455ff6dda79aca2e3ad3e46a1fb66",
+          "message": "Merge pull request #15 from loctvl842/feat/explorer-013-cleanup\n\nfeat(explorer): 0.13 cleanup, disable builtin dir plugin and drop 0.12 leftovers",
+          "timestamp": "2026-12-21T21:45:41+07:00",
+          "tree_id": "b262d06b6485291f9e556804812b23d5291db858",
+          "url": "https://github.com/loctvl842/BeastVim/commit/1d9de5e4d0c455ff6dda79aca2e3ad3e46a1fb66"
+        },
+        "date": 1797864369991,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 62.468338700000004,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 57.80041700000001,
             "unit": "ms"
           }
         ]
