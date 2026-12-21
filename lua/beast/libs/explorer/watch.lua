@@ -48,6 +48,32 @@ function M._schedule_refresh(dir_path)
 	debounced_flush()
 end
 
+--- Create an `fs_event` handle on `path` and store it in `state.watchers[key]`.
+--- A handle that fails to start is closed, logged and not stored.
+---@param key string
+---@param path string
+---@param flags uv.fs_event_start_flags
+---@param on_event fun(err?: string, filename?: string, events?: table)  fast-event context
+---@return boolean started
+local function start(key, path, flags, on_event)
+	local handle, new_err = uv.new_fs_event()
+	if not handle then
+		log.warn("watch failed", { path = path, err = new_err })
+		return false
+	end
+
+	-- `start` returns 0, or nil plus an error message (not an exception): a nil result is a failure.
+	local ok, started, start_err = pcall(handle.start, handle, path, flags, on_event)
+	if not ok or not started then
+		pcall(handle.close, handle)
+		log.warn("watch failed", { path = path, err = ok and start_err or started })
+		return false
+	end
+
+	state.watchers[key] = handle
+	return true
+end
+
 --- Start watching a directory for filesystem changes.
 --- No-op if already watching this path.
 ---@param dir_path string
@@ -55,14 +81,7 @@ function M.watch(dir_path)
 	-- stylua: ignore
 	if state.watchers[dir_path] then return end
 
-	local handle, new_err = uv.new_fs_event()
-	if not handle then
-		log.warn("watch failed", { path = dir_path, err = new_err })
-		return
-	end
-
-	-- `start` returns 0, or nil plus an error message (not an exception): a nil result is a failure.
-	local ok, started, start_err = pcall(handle.start, handle, dir_path, {}, function(err)
+	start(dir_path, dir_path, {}, function(err)
 		if err then
 			-- Fast event context: the log is written from the main loop.
 			vim.schedule(function()
@@ -72,14 +91,6 @@ function M.watch(dir_path)
 		end
 		M._schedule_refresh(dir_path)
 	end)
-
-	if not ok or not started then
-		pcall(handle.close, handle)
-		log.warn("watch failed", { path = dir_path, err = ok and start_err or started })
-		return
-	end
-
-	state.watchers[dir_path] = handle
 end
 
 --- Stop watching a directory.
