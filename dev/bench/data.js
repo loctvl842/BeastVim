@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797868352042,
+  "lastUpdate": 1797870451464,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4571,6 +4571,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 46.51551800000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e5f92cb3ed964a813cff9ff8b45030f738be6d75",
+          "message": "Merge pull request #19 from loctvl842/feat/explorer-async-fs-ops\n\nfeat(explorer): run copy, move, delete and trash in the background",
+          "timestamp": "2026-12-21T23:27:01+07:00",
+          "tree_id": "de670c83b949e8c0cefb610ccece8a6abeba2901",
+          "url": "https://github.com/loctvl842/BeastVim/commit/e5f92cb3ed964a813cff9ff8b45030f738be6d75"
+        },
+        "date": 1797870450744,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 56.038766300000006,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 54.165378,
             "unit": "ms"
           }
         ]
