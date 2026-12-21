@@ -15,6 +15,7 @@ explorer/
 │   ├── tree.lua   ← SearchTree extends Tree: expand only prunes, from_matches(), positions/count
 │   ├── prompt.lua ← getcharstr key loop for the top-line query
 │   └── decorate.lua ← query line, count, empty row, matched letters (render hook)
+├── ops.lua        ← one background fs operation at a time (vim.async task over vim.system): delayed progress Toast, cancel, quit cleanup; state.op
 ├── clipboard.lua  ← "+" register read/write/toggle for cross-session copy/cut/paste
 ├── tree.lua       ← filesystem tree with flat cache, unwatch_subtree()
 ├── git.lua        ← async git status engine (vim.system, porcelain v1, propagation)
@@ -29,10 +30,11 @@ explorer/
 ├── highlights.lua ← BeastExplorer* groups (incl. Git{Added,Modified,Deleted,Untracked,Conflict,Renamed,Ignored})
 └── actions/       ← one file per action
     ├── open.lua, split_open.lua, system_open.lua
-    ├── create.lua, delete.lua, rename.lua
-    ├── trash.lua, _trash_cmd.lua (OS-specific trash command resolver)
+    ├── create.lua, delete.lua, rename.lua   (delete/trash/paste run through ops.lua)
+    ├── trash.lua, _trash_cmd.lua (OS-specific trash command resolver, awaits the process)
+    ├── _remove.lua (shared by delete and trash: visual selection, background removal, buffer fallback)
     ├── set_root.lua, navigate_up.lua, show_hidden.lua
-    ├── search.lua, search_exit.lua (`/` `?` and `<Esc><Esc>`; available() = finder session usable)
+    ├── search.lua, search_exit.lua (`/` `?`; `<Esc><Esc>` cancels a running op first, else leaves search)
     ├── next_git_file.lua, prev_git_file.lua, next_diag_file.lua, prev_diag_file.lua
     │   (candidates from _git_jump.lua / _diag_jump.lua; DFS order + wrap in _jump.lua)
     ├── debug_node.lua (dump node metadata to a float)

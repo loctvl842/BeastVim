@@ -18,9 +18,13 @@ local function setup(opts)
 		_G.Log.get = function()
 			return logger
 		end
-		_G.Toast = function(msg, level, topts)
-			_G.toasts[#_G.toasts + 1] = { msg = msg, level = level, opts = topts }
-		end
+		-- Callable like Toast, and returns a record so `Toast.update` / `Toast.dismiss_id` have a handle.
+		_G.Toast = setmetatable({ update = function() end, dismiss_id = function() end }, {
+			__call = function(_, msg, level, topts)
+				_G.toasts[#_G.toasts + 1] = { msg = msg, level = level, opts = topts }
+				return { id = #_G.toasts }
+			end,
+		})
 		_G.Icon = require("beast.icon")
 
 		local base = vim.fn.resolve(vim.fn.tempname())

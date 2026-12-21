@@ -1,18 +1,26 @@
+local ops = require("beast.libs.explorer.ops")
+
 local M = setmetatable({}, {
 	__call = function(t, ...)
 		return t.run(...)
 	end,
 })
 
---- Same condition as `search`: without the finder there is no search mode to leave.
+--- Always mapped: it cancels a running operation even where there is no search to leave.
 ---@return boolean
 function M.available()
-	return require("beast.libs.explorer.actions.search").available()
+	return true
 end
 
---- Leave search mode with the cursor on the row it was on.
+--- Cancel the running operation; with none running, leave search mode with the cursor on the row it
+--- was on (only when the finder, and so search, is available).
 function M.run()
-	require("beast.libs.explorer.search").exit()
+	if ops.cancel() then
+		return
+	end
+	if require("beast.libs.explorer.actions.search").available() then
+		require("beast.libs.explorer.search").exit()
+	end
 end
 
 return M
