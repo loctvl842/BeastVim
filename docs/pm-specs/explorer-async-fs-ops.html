@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Spec: explorer-async-fs-ops</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1c1b19;--muted:#6b675f;--line:#dcd8cf;--card:#fff;--accent:#b4540a}
+@media(prefers-color-scheme:dark){:root{--bg:#161513;--fg:#ece8df;--muted:#a29d92;--line:#3a3732;--card:#1f1d1a;--accent:#e08a3c}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:24px 16px 80px}
+section{margin:24px 0} h1,h2{margin:.4em 0} h2{border-bottom:1px solid var(--line);padding-bottom:4px;margin-top:40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 16px}
+.panel{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:12px;overflow-x:auto;font:13px/1.4 ui-monospace,monospace}
+.muted{color:var(--muted)} .ck{list-style:none;padding-left:0}
+</style></head><body><main>
+<header data-spec="summary"><h1>explorer-async-fs-ops</h1>
+<p>Paste (copy or move), delete and trash run in the background. The editor stays usable, a progress notice shows what runs and when it ends, the tree and git markers update on completion, and the operation can be cancelled.</p></header>
+<section data-spec="problem"><h2>Problem</h2><p>Pasting or deleting a large folder freezes Neovim until it finishes: no redraw, no sign of progress, no way to stop. Small files hide this until the day it is a big folder.</p><p class="muted">Why now: the explorer sits next to coding agents that create large trees; a frozen editor is worst exactly then.</p></section>
+<section data-spec="target-behavior"><h2>Target behavior</h2><p class="muted">Small operations look exactly as today. Big ones show a progress notice.</p><section data-spec="state-1"><h3>STATE 1 - paste of a large folder is running (editor fully usable)</h3><pre class="panel">┌ Explorer ───────────────────────────────┐
+│ ⠹ Copying &quot;node_modules&quot; ...            │
+│   &lt;Esc&gt;&lt;Esc&gt; in the explorer to cancel       │
+└─────────────────────────────────────────┘
+
+▾ myproject
+  ▸ lua
+    node_modules     (copy)   &lt;- source keeps its marker
+    a.txt</pre></section><section data-spec="state-2"><h3>STATE 2 - finished successfully</h3><pre class="panel">┌ Explorer ───────────────────────────────┐
+│ ✔ Copied &quot;node_modules&quot;                 │
+└─────────────────────────────────────────┘
+
+▾ myproject
+  ▸ lua
+  ▸ node_modules
+  ▸ node_modules_copy      markers update as usual
+    a.txt</pre></section><section data-spec="state-3"><h3>STATE 3 - failed</h3><pre class="panel">┌ Explorer ───────────────────────────────┐
+│ ✘ Copy failed: &quot;node_modules&quot;           │
+│   Permission denied                     │
+└─────────────────────────────────────────┘</pre></section><section data-spec="state-4"><h3>STATE 4 - cancelled</h3><pre class="panel">┌ Explorer ───────────────────────────────┐
+│ Copy of &quot;node_modules&quot; cancelled        │
+│ A partial copy may remain at the target │
+└─────────────────────────────────────────┘</pre></section></section>
+<section data-spec="scenarios"><h2>Scenarios</h2><section class="card" data-spec="scenario-1"><h3>1 - Paste a large folder (copy)</h3><ol><li>Copy a big folder, move to another folder, press paste. A name clash shows the same rename prompt as today.</li><li>The copy starts and the progress notice appears. Explorer and all windows stay responsive.</li><li>Done: success line, new entry in the tree, git markers update, source &#x27;(copy)&#x27; marker cleared.</li></ol></section><section class="card" data-spec="scenario-2"><h3>2 - Paste a large folder (move)</h3><ol><li>Cut a big folder, paste elsewhere. Same disk: instant, no notice.</li><li>Other disk (copy then remove original): notice &#x27;Moving ...&#x27; while it runs.</li><li>Done: original gone, new location shown, &#x27;(cut)&#x27; marker cleared.</li></ol></section><section class="card" data-spec="scenario-3"><h3>3 - Delete a large folder</h3><ol><li>Delete, confirm Remove. Notice &#x27;Deleting ...&#x27;, editor responsive.</li><li>Done: folder gone, open files from it closed (previous buffer shown, as today), git markers update.</li></ol></section><section class="card" data-spec="scenario-4"><h3>4 - Move to trash</h3><ol><li>Trash, confirm. Notice &#x27;Moving ... to trash ...&#x27;.</li><li>Done: same as delete; restorable from system Trash.</li></ol></section><section class="card" data-spec="scenario-5"><h3>5 - Delete or trash several items</h3><ol><li>Select three entries, confirm. One notice for the batch: &#x27;Deleting 3 items ...&#x27;.</li><li>Done: successes are gone; a failure names the item and does not stop the others.</li></ol></section><section class="card" data-spec="scenario-6"><h3>6 - Failure</h3><ol><li>Paste into a folder you cannot write to: error line with the reason.</li><li>Tree refreshes to the true state; clipboard marker stays so the paste can be retried.</li></ol></section><section class="card" data-spec="scenario-7"><h3>7 - Cancel</h3><ol><li>Press Esc twice in the explorer during a running operation. Process stops, notice &#x27;... cancelled&#x27;.</li><li>Tree refreshes to the real state. Partial results stay (no rollback). A cancelled paste keeps its clipboard marker.</li></ol></section><section class="card" data-spec="scenario-8"><h3>8 - Second operation while one runs</h3><ol><li>Press delete or paste again: refused with &#x27;Another operation is running. Wait or cancel it with Esc Esc.&#x27; The first is undisturbed.</li></ol></section><section class="card" data-spec="scenario-9"><h3>9 - Close the explorer while running</h3><ol><li>Close the explorer: the operation keeps running, the notice stays, the result appears when it ends. Reopening shows the current tree.</li></ol></section><section class="card" data-spec="scenario-10"><h3>10 - Quit Neovim while running</h3><ol><li>The operation is stopped on exit, no orphan process. The folder may be partial.</li></ol></section><section class="card" data-spec="scenario-11"><h3>11 - Small paste</h3><ol><li>Paste one small file: no notice, no delay, same as today.</li></ol></section></section>
+<section data-spec="behavior-rules"><h2>Behavior rules</h2><ul><li>Only the running of copy, move, delete and trash goes to the background. Questions (confirm delete, name exists) are unchanged and come first.</li><li>One operation at a time; a second is refused.</li><li>The progress notice appears only after a short moment, so quick operations do not flash.</li><li>The result is always reported: success, error with reason, or cancelled. Failures also go to the log.</li><li>Tree, git and clipboard markers update when the operation ends. On failure the clipboard is kept; on success it is cleared as today.</li><li>Buffers of deleted files close when the deletion has really happened.</li><li>Cancel is Esc Esc in the explorer, only while an operation runs; otherwise Esc Esc is unchanged.</li><li>A cancelled operation is never rolled back.</li><li>Symbolic links are removed, never followed into their target.</li></ul></section>
+<section data-spec="success-criteria"><h2>Success criteria</h2><ul class='ck'><li><input type=checkbox> A very large paste or delete does not freeze Neovim.</li><li><input type=checkbox> A progress notice shows and is replaced by a success, error or cancelled line.</li><li><input type=checkbox> After completion tree and git markers are true; clipboard markers behave as in scenarios 1, 2 and 6.</li><li><input type=checkbox> Failures are reported with a reason.</li><li><input type=checkbox> Esc Esc cancels and leaves no process running.</li><li><input type=checkbox> A second operation is refused with a clear notice.</li><li><input type=checkbox> Quitting Neovim leaves no background process.</li><li><input type=checkbox> Small operations feel the same as today.</li></ul></section>
+<section data-spec="out-of-scope"><h2>Out of scope</h2><ul><li>Percentage progress or file counts (spinner with the name only).</li><li>Queueing several operations (refused instead).</li><li>Automatic rollback.</li><li>Undo for delete.</li><li>Create, rename and existing prompts: unchanged.</li></ul></section>
+</main></body></html>
