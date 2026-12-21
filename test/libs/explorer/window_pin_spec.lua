@@ -167,6 +167,7 @@ t.describe("explorer window pin", function()
 						return count
 					end
 					local before = #vim.api.nvim_tabpage_list_wins(0)
+					---@type table<string, any>
 					local out = { before = before }
 					for _, keys in ipairs({ "vsplit", "split", "wincmd v", "wincmd s" }) do
 						vim.api.nvim_set_current_win(ex)
