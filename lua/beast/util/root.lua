@@ -45,16 +45,20 @@ M.cache = {}
 ---@type table<string, string[]>?
 M._lang_patterns = nil
 
--- CWD detector - returns current working directory or directory from argv
-function M.detectors.cwd()
-	-- Check if nvim was launched with a directory argument
+-- Directory nvim was launched with (`nvim <dir>`), if any
+---@return string?
+local function argv_dir()
 	for i = 0, vim.fn.argc() - 1 do
 		local arg = vim.fn.argv(i)
 		if arg and arg ~= "" and vim.fn.isdirectory(arg) == 1 then
-			return { vim.fn.fnamemodify(arg, ":p"):gsub("/$", "") }
+			return (vim.fn.fnamemodify(arg, ":p"):gsub("/$", ""))
 		end
 	end
-	return { vim.uv.cwd() }
+end
+
+-- CWD detector - returns current working directory or directory from argv
+function M.detectors.cwd()
+	return { argv_dir() or vim.uv.cwd() }
 end
 
 -- File detector - a normal file outside the starting directory (and the directory argument) that no
@@ -66,7 +70,7 @@ function M.detectors.file(buf)
 	local path = vim.bo[buf].buftype == "" and M.bufpath(buf)
 	-- stylua: ignore
 	if not path then return {} end
-	for _, start in ipairs({ vim.fn.getcwd(-1, -1), M.detectors.cwd()[1] }) do
+	for _, start in ipairs({ vim.fn.getcwd(-1, -1), argv_dir() }) do
 		start = M.realpath(start)
 		if start and vim.fs.relpath(start, path) then
 			return {}
