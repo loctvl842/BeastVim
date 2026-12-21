@@ -9,7 +9,8 @@
 --      - Add more in lua/beastvim/plugins/coding/lang/*.lua (root_spec field)
 --   2. "lsp" - Uses LSP workspace folders and root_dir from attached clients
 --   3. { ".git", "lua" } - Common project markers
---   4. "cwd" - Falls back to current working directory
+--   4. "file" - A file outside the starting directory with no markers: its own folder
+--   5. "cwd" - Falls back to current working directory
 --
 -- Customization:
 --   vim.g.root_spec = { "lang", "lsp", { ".git", "Cargo.toml" }, "cwd" }
@@ -31,7 +32,7 @@ local M = setmetatable({}, {
 
 -- Default detection spec: try language-specific patterns first, then LSP, then .git/lua, then cwd
 ---@type BeastRootSpec[]
-M.spec = { "lang", "lsp", { ".git", "lua" }, "cwd" }
+M.spec = { "lang", "lsp", { ".git", "lua" }, "file", "cwd" }
 
 -- Detectors registry
 M.detectors = {}
@@ -54,6 +55,24 @@ function M.detectors.cwd()
 		end
 	end
 	return { vim.uv.cwd() }
+end
+
+-- File detector - a normal file outside the starting directory (and the directory argument) that no
+-- marker claimed: its own folder is its project. Files inside the starting directory fall through to
+-- "cwd", so they keep resolving to it.
+---@param buf number
+---@return string[]
+function M.detectors.file(buf)
+	local path = vim.bo[buf].buftype == "" and M.bufpath(buf)
+	-- stylua: ignore
+	if not path then return {} end
+	for _, start in ipairs({ vim.fn.getcwd(-1, -1), M.detectors.cwd()[1] }) do
+		start = M.realpath(start)
+		if start and vim.fs.relpath(start, path) then
+			return {}
+		end
+	end
+	return { vim.fs.dirname(path) }
 end
 
 -- LSP detector - extracts roots from attached LSP clients
@@ -215,7 +234,14 @@ end
 ---@param buf number
 ---@return string?
 function M.bufpath(buf)
-	return M.realpath(vim.api.nvim_buf_get_name(assert(buf)))
+	local name = vim.api.nvim_buf_get_name(assert(buf))
+	local path = M.realpath(name)
+	if path or name == "" then
+		return path
+	end
+	-- Not on disk yet (`:e new.txt`): resolve through the folder it will be saved in.
+	local dir = M.realpath(vim.fs.dirname(name))
+	return dir and vim.fs.joinpath(dir, vim.fs.basename(name))
 end
 
 -- Get realpath of current working directory
