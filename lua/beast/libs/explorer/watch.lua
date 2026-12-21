@@ -15,6 +15,18 @@ local dirty_dirs = {}
 
 local DEBOUNCE_MS = 100
 
+-- Root of the git repo whose `.git` is being watched; nil when not watching.
+---@type string?
+local git_root = nil
+
+-- Keys in `state.watchers` that cannot collide with an absolute directory path.
+local GIT_DIR_KEY = "<git-dir>"
+
+local function on_git_done()
+	ui.flush()
+	sticky.refresh()
+end
+
 local function flush()
 	if not state.tree or not state.view or not state.view:is_valid() then
 		dirty_dirs = {}
@@ -33,10 +45,7 @@ local function flush()
 
 	ui.render()
 	-- The tree changed on disk, so git markers may have too (debounced, one job per burst).
-	git.schedule_refresh(function()
-		ui.flush()
-		sticky.refresh()
-	end)
+	git.schedule_refresh(on_git_done)
 end
 
 -- Single reusable debouncer for batched refreshes.
@@ -53,6 +62,15 @@ function M._schedule_refresh(dir_path)
 		debounced_flush = Util.debounce(DEBOUNCE_MS, flush)
 	end
 	debounced_flush()
+end
+
+--- Fast event context: the log is written from the main loop.
+---@param path string
+---@param err string
+local function event_failed(path, err)
+	vim.schedule(function()
+		log.warn("watch event failed", { path = path, err = err })
+	end)
 end
 
 --- Create an `fs_event` handle on `path` and store it in `state.watchers[key]`.
@@ -90,14 +108,41 @@ function M.watch(dir_path)
 
 	start(dir_path, dir_path, {}, function(err)
 		if err then
-			-- Fast event context: the log is written from the main loop.
-			vim.schedule(function()
-				log.warn("watch event failed", { path = dir_path, err = err })
-			end)
-			return
+			return event_failed(dir_path, err)
 		end
 		M._schedule_refresh(dir_path)
 	end)
+end
+
+--- Start the watchers that keep git markers live: `.git` for `git add`, `commit`, `checkout`
+--- (they only touch `.git`, so no directory watcher sees them). No-op when already started or
+--- when the tree is not inside a git repository.
+function M.start_git()
+	-- stylua: ignore
+	if git_root or not state.tree then return end
+	local root = git.resolve_root()
+	-- stylua: ignore
+	if not root then return end
+
+	git_root = root
+	local git_dir = root .. "/.git"
+	if vim.fn.isdirectory(git_dir) == 1 then
+		start(GIT_DIR_KEY, git_dir, {}, function(err, filename)
+			if err then
+				return event_failed(git_dir, err)
+			end
+			-- The lock files (`index.lock`, `HEAD.lock`, ...) come and go inside every git command.
+			if filename == "index" or filename == "HEAD" then
+				vim.schedule(function()
+					git.schedule_refresh(on_git_done)
+				end)
+			end
+		end)
+	else
+		-- A worktree or submodule: `.git` is a file. Not watched (focus and save still refresh).
+		log.debug("git dir not watched", { path = git_dir })
+	end
+	log.info("git watcher started", { path = root })
 end
 
 --- Stop watching a directory.
@@ -121,6 +166,11 @@ function M.stop_all()
 	end
 
 	dirty_dirs = {}
+
+	if git_root then
+		log.info("git watcher stopped", { path = git_root })
+		git_root = nil
+	end
 
 	if debounced_flush then
 		debounced_flush:close()

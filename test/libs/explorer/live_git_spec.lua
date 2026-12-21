@@ -71,6 +71,116 @@ t.describe("explorer live git", function()
 		end)
 	end)
 
+	---Child side: the git status entry (`{ kind, phase }`) for a project file, or nil.
+	local function status_of(name)
+		return n.exec_lua(function(f)
+			return _G.fx.state.git.status and _G.fx.state.git.status[_G.fx.root .. "/" .. f]
+		end, name)
+	end
+
+	---Run a git command in the fixture project (child side).
+	local function git(...)
+		n.exec_lua(function(...)
+			_G.fx.git(...)
+		end, ...)
+	end
+
+	---Open on a repo whose c.lua is modified, and wait for the first refresh to settle.
+	local function open_modified()
+		setup({ git = true })
+		commit_all()
+		n.exec_lua(function()
+			vim.fn.writefile({ "changed" }, _G.fx.root .. "/c.lua")
+		end)
+		open()
+		t.eq(true, wait_refresh(0))
+		return refreshes()
+	end
+
+	t.describe("git directory watcher", function()
+		t.it("updates the markers on git add and git restore --staged, with no change to the files", function()
+			local seen = open_modified()
+			local unstaged = status_of("c.lua").phase
+			git("add", "c.lua")
+			t.eq(true, wait_refresh(seen))
+			local staged = status_of("c.lua").phase
+			t.eq(false, staged == unstaged)
+			seen = refreshes()
+			git("restore", "--staged", "c.lua")
+			t.eq(true, wait_refresh(seen))
+			t.eq(unstaged, status_of("c.lua").phase)
+		end)
+
+		t.it("clears the marker on git commit", function()
+			local seen = open_modified()
+			git("add", "c.lua")
+			t.eq(true, wait_refresh(seen))
+			seen = refreshes()
+			git("commit", "-qm", "wip")
+			t.eq(true, wait_refresh(seen))
+			t.eq(nil, status_of("c.lua"))
+		end)
+
+		t.it("refreshes on a branch switch", function()
+			local seen = open_modified()
+			git("checkout", "-qb", "feature")
+			t.eq(true, wait_refresh(seen))
+		end)
+
+		t.it("does not refresh again by itself: one change gives one refresh", function()
+			local seen = open_modified()
+			git("add", "c.lua")
+			t.eq(true, wait_refresh(seen))
+			vim.uv.sleep(1500)
+			-- One refresh for the change; the explorer's own status must not have caused another.
+			t.eq(seen + 1, refreshes())
+		end)
+
+		t.it("keeps working after the explorer is closed and reopened", function()
+			local seen = open_modified()
+			n.exec_lua(function()
+				_G.fx.explorer.close()
+			end)
+			t.eq(0, n.exec_lua("return vim.tbl_count(_G.fx.state.watchers)"))
+			open()
+			t.eq(true, wait_refresh(seen))
+			seen = refreshes()
+			git("add", "c.lua")
+			t.eq(true, wait_refresh(seen))
+		end)
+
+		t.it("starts nothing outside a git repository", function()
+			setup()
+			open()
+			local keys = n.exec_lua(function()
+				local out = {}
+				for k in pairs(_G.fx.state.watchers) do
+					if k:sub(1, 1) ~= "/" then
+						out[#out + 1] = k
+					end
+				end
+				return out
+			end)
+			t.eq({}, keys)
+		end)
+
+		t.it("logs a warning and still opens when the watcher cannot start", function()
+			setup({ git = true })
+			commit_all()
+			local r = n.exec_lua(function()
+				local new = vim.uv.new_fs_event
+				vim.uv.new_fs_event = function()
+					return nil, "EMFILE"
+				end
+				_G.fx.explorer.open(_G.fx.root)
+				vim.uv.new_fs_event = new
+				return { valid = _G.fx.state.view:is_valid(), warned = #_G.fx.logged("watch failed", "warn") > 0 }
+			end)
+			t.eq(true, r.valid)
+			t.eq(true, r.warned)
+		end)
+	end)
+
 	t.describe("read-only status", function()
 		t.it("runs every status without optional locks", function()
 			setup({ git = true })

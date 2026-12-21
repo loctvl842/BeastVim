@@ -329,6 +329,27 @@ local function resolve_git_root()
 	return vim.fn.fnamemodify(git_dir, ":h")
 end
 
+--- True when `path` is an ignored entry, or lies inside an ignored directory, per the last status.
+--- Pure string and table work, so it is safe in a fast event callback.
+---@param path string  absolute
+---@return boolean
+function M.is_ignored(path)
+	local status = state.git.status
+	-- stylua: ignore
+	if not status then return false end
+
+	while path and path ~= "" do
+		local st = status[path]
+		if st and st.kind == "ignored" then
+			return true
+		end
+		path = path:match("^(.*)/[^/]*$")
+	end
+	return false
+end
+
+M.resolve_root = resolve_git_root
+
 local DEBOUNCE_MS = 200
 
 --- argv for a read-only `git status` (see the header on `--no-optional-locks`).
