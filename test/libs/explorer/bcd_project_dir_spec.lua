@@ -76,4 +76,37 @@ t.describe("explorer follows files from other projects", function()
 			end)
 		)
 	end)
+
+	t.it("moves the working directory with the explorer", function()
+		t.eq(
+			{ "other", "proj" },
+			n.exec_lua(function()
+				_G.bp.edit("other/o.lua", "other")
+				local outside = vim.fn.fnamemodify(vim.fn.getcwd(), ":t")
+				_G.bp.edit("proj/b.lua", "proj")
+				return { outside, vim.fn.fnamemodify(vim.fn.getcwd(), ":t") }
+			end)
+		)
+	end)
+
+	t.it("gives the explorer buffer no directory of its own", function()
+		t.eq(
+			false,
+			n.exec_lua(function()
+				_G.bp.edit("other/o.lua", "other")
+				return vim.fn.haslocaldir(-1, -1, _G.bp.state.view.buf) == 1
+			end)
+		)
+	end)
+
+	t.it("follows a file into another project with the explorer closed", function()
+		t.eq(
+			"other",
+			n.exec_lua(function()
+				require("beast.libs.explorer").close()
+				vim.cmd.edit(vim.fn.fnameescape(_G.bp.base .. "/other/o.lua"))
+				return vim.fn.fnamemodify(vim.fn.getcwd(), ":t")
+			end)
+		)
+	end)
 end)
