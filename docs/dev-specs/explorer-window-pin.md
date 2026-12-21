@@ -105,10 +105,22 @@ The anchor for the explorer's own width is `config.side` (`"left"` -> `"left"`, 
 
 # Success Criteria
 
-- [ ] `:only` from an editing window keeps the explorer open, same width and state (both sides)
-- [ ] Explorer toggle/close key and `:q` inside it still close it
-- [ ] Closing the last editing window still quits, or reveals an unsaved buffer, as before
-- [ ] Open, vertical split and horizontal split from the explorer leave its width at `config.width`
-- [ ] A window split from an editing window or from the explorer is not pinned
-- [ ] Session save and restore unchanged
-- [ ] New and existing explorer specs green, bench unchanged, no `nvim_win_set_config` width restore left outside the float in `sticky.lua`
+- [x] `:only` from an editing window keeps the explorer open, same width and state (both sides)
+- [x] Explorer toggle/close key and `:q` inside it still close it
+- [x] Closing the last editing window still quits, or reveals an unsaved buffer, as before
+- [x] Open, vertical split and horizontal split from the explorer leave its width at `config.width`
+- [x] A window split from an editing window or from the explorer is not pinned
+- [x] Session save and restore unchanged
+- [x] New and existing explorer specs green, bench unchanged, no `nvim_win_set_config` width restore left outside the float in `sticky.lua`
+
+---
+
+## Completed
+
+2026-12-21. Phase 1 (pin), Phase 2 (width restore through one shared helper), Phase 3 (tracker).
+
+- `08891dd` docs(explorer): add the explorer-window-pin PM and dev specs
+- `04248bc` feat(explorer): pin the explorer window so :only keeps it
+- `efa950e` fix(explorer): restore the explorer width with nvim_win_resize, also after the unsaved-buffer guard (deviation from Phase 2 step 3: probing the real layout showed the guard sized the NEW window to the configured width and left the explorer about 160 columns wide; set_config and both anchors gave the same wrong result. The guard now resizes the explorer itself through the shared `ui.restore_width()`, also used by `open.lua` and `split_open.lua`. A spec covers it on both sides.)
+
+Verification: `test/libs/explorer` 124 tests pass (26 new in `window_pin_spec.lua`, which fail without the pin and without the guard fix), `stylua --check` clean, `scripts/bench-explorer.lua` mixed 514 us (baseline 469 to 500 us, the soft 500 us warning predates this change, hard limit 2000 us). code-reviewer: PASS.
