@@ -7,6 +7,7 @@ local n = h.n
 ---child Nvim survives them.
 local function setup(side)
 	n.exec_lua(function(s)
+		vim.o.columns = 200
 		local base = vim.fn.resolve(vim.fn.tempname())
 		vim.fn.mkdir(base .. "/proj", "p")
 		for _, f in ipairs({ "a.lua", "b.lua", "c.lua" }) do
@@ -46,6 +47,17 @@ local function setup(side)
 				end
 			end
 			return out
+		end
+		---Put the cursor on the explorer row of `name`.
+		function _G.fx.cursor_on(name)
+			for i, line in ipairs(vim.api.nvim_buf_get_lines(state.view.buf, 0, -1, false)) do
+				if line:find(name, 1, true) then
+					vim.api.nvim_set_current_win(state.view.win)
+					vim.api.nvim_win_set_cursor(state.view.win, { i, 0 })
+					return
+				end
+			end
+			error("no row for " .. name)
 		end
 		explorer.open(base .. "/proj")
 	end, side)
@@ -196,6 +208,44 @@ t.describe("explorer window pin", function()
 				end)
 				t.eq(0, r.quits)
 				t.eq(1, r.editing)
+			end)
+
+			t.it("keeps its width when a file is opened from the explorer with no editing window", function()
+				setup(side)
+				local width = n.exec_lua(function()
+					vim.cmd("only")
+					_G.fx.state.source_win = _G.fx.state.view.win
+					_G.fx.cursor_on("b.lua")
+					require("beast.libs.explorer.actions.open")()
+					return vim.api.nvim_win_get_width(_G.fx.state.view.win)
+				end)
+				t.eq(30, width)
+			end)
+
+			t.it("keeps its width when a file is split-opened from the explorer with no editing window", function()
+				setup(side)
+				local width = n.exec_lua(function()
+					vim.cmd("only")
+					_G.fx.state.source_win = _G.fx.state.view.win
+					_G.fx.cursor_on("b.lua")
+					require("beast.libs.explorer.actions.split_open")()
+					return vim.api.nvim_win_get_width(_G.fx.state.view.win)
+				end)
+				t.eq(30, width)
+			end)
+
+			t.it("keeps its width when the unsaved-buffer guard reveals a buffer", function()
+				setup(side)
+				local width = n.exec_lua(function()
+					vim.api.nvim_set_current_win(_G.fx.editing()[1])
+					vim.api.nvim_buf_set_lines(0, 0, -1, false, { "changed" })
+					vim.cmd("hide")
+					vim.wait(500, function()
+						return #_G.fx.editing() > 0
+					end, 10)
+					return vim.api.nvim_win_get_width(_G.fx.state.view.win)
+				end)
+				t.eq(30, width)
 			end)
 
 			t.it("session capture closes the pinned explorer", function()

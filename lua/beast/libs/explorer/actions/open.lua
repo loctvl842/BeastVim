@@ -33,7 +33,7 @@ local function on_select(node)
 		end
 		vim.wo[new_win].winfixwidth = false
 		vim.wo[new_win].winfixbuf = false
-		vim.api.nvim_win_set_config(state.view.win, { width = config.width })
+		ui.restore_width()
 		vim.wo[state.view.win].winfixwidth = true
 	end
 	vim.cmd("edit " .. vim.fn.fnameescape(node.path))

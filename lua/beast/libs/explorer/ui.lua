@@ -142,6 +142,15 @@ function M.focus_path(path)
 	end
 end
 
+--- Put the explorer back to its configured width after a split changed it.
+--- The anchor is the explorer's outer edge, so only the inner edge moves.
+function M.restore_width()
+	local win = state.view and state.view.win
+	if win and vim.api.nvim_win_is_valid(win) then
+		vim.api.nvim_win_resize(win, config.width, -1, { anchor = config.side })
+	end
+end
+
 --- Close only the window; the buffer is kept alive for fast reopen.
 function M.close()
 	if state.view and state.view.win and vim.api.nvim_win_is_valid(state.view.win) then
