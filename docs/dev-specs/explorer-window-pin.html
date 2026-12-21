@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: explorer window pin</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --mono:#f3f1ec; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --mono:#262421; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { margin:0 0 6px; } h2 { margin:0 0 10px; }
+  section { margin:32px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  .muted { color:var(--muted); }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  code { background:var(--mono); padding:0 4px; border-radius:4px; font-size:13px; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid var(--line); color:var(--muted); }
+  ul, ol { padding-left:20px; } li { margin:4px 0; }
+  .wrap { overflow-x:auto; }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>Explorer window pin - dev spec</h1>
+    <p class="muted">PM spec: docs/pm-specs/explorer-window-pin.md. Generated 2026-12-21. Small, risk low to medium.</p>
+    <p>Set <code>winpinned</code> on the explorer window in <code>ui.lua</code> so <code>:only</code> and <code>:fclose</code> keep it. Move the width restores from <code>nvim_win_set_config</code> to <code>nvim_win_resize(win, width, -1, { anchor })</code>. Add one spec file. Nothing else changes.</p>
+    <p><b>Stacking:</b> PR #15 is still open, so branch from <code>feat/explorer-013-cleanup</code> and base the PR on it; retarget to <code>main</code> after #15 merges.</p>
+  </header>
+
+  <section data-spec="research">
+    <h2>Research: probed on 0.13 (headless)</h2>
+    <div class="card">
+      <table>
+        <tr><th>Question</th><th>Result</th></tr>
+        <tr><td><code>:only</code> from another window</td><td>keeps the pinned window</td></tr>
+        <tr><td><code>:fclose</code> on the pinned window</td><td>does not close it</td></tr>
+        <tr><td><code>nvim_win_close</code>, <code>:q</code> inside it</td><td>close it (so toggle, <code>explorer.close()</code>, session capture still work)</td></tr>
+        <tr><td><code>vsplit</code> from the pinned window</td><td>new window is NOT pinned: no clearing code needed</td></tr>
+        <tr><td><code>:q</code> in main window, pinned explorer left</td><td>main closes, explorer stays: the existing last-window handler still fires</td></tr>
+        <tr><td>Width: <code>set_config</code> vs <code>nvim_win_resize</code> with anchor</td><td>identical, left and right layouts</td></tr>
+        <tr><td><code>:mksession</code></td><td>does not write <code>winpinned</code></td></tr>
+      </table>
+    </div>
+    <p class="muted">Decision: <b>Use</b> built-in option and API. No new module. Reuse the spec setup of <code>log_and_fs_spec.lua</code> (on the stacked branch).</p>
+  </section>
+
+  <section data-spec="architecture-changes">
+    <h2>Files</h2>
+    <div class="wrap"><table>
+      <tr><th>Path</th><th>New / modified</th><th>What</th></tr>
+      <tr><td><code>lua/beast/libs/explorer/ui.lua</code></td><td>modified</td><td><code>vim.wo[win].winpinned = true</code> beside <code>winfixwidth</code>/<code>winfixbuf</code></td></tr>
+      <tr><td><code>lua/beast/libs/explorer/actions/open.lua</code></td><td>modified</td><td>width restore via <code>nvim_win_resize</code>, anchor = <code>config.side</code></td></tr>
+      <tr><td><code>lua/beast/libs/explorer/actions/split_open.lua</code></td><td>modified</td><td>same</td></tr>
+      <tr><td><code>lua/beast/libs/explorer/autocmds.lua</code></td><td>modified</td><td>modified-buffer guard (~line 278): size the new window with <code>nvim_win_resize</code>, anchor on the side away from the explorer</td></tr>
+      <tr><td><code>test/libs/explorer/window_pin_spec.lua</code></td><td>new</td><td>PM scenarios as specs</td></tr>
+      <tr><td><code>nvim-0.13/TRACKER.md</code></td><td>modified</td><td>explorer row, in the same PR</td></tr>
+    </table></div>
+    <p class="muted">Untouched on purpose: <code>session/init.lua</code>, <code>state.lua</code>, the last-window handler, <code>sticky.lua</code> (its <code>set_config</code> is for a float).</p>
+    <p class="muted">If the width code needs a third copy, extract one small local function instead of copying.</p>
+  </section>
+
+  <section data-spec="phases">
+    <h2>Phases</h2>
+    <div class="card" data-spec="phase-1">
+      <b>Phase 1 - Pin the window</b> <span class="tag">risk low</span>
+      <ol>
+        <li data-spec="phase-1-step-1">Set <code>winpinned</code> in <code>ui.lua</code> (PM 1, 2).</li>
+        <li data-spec="phase-1-step-2">Specs: <code>:only</code> keeps it on both sides with state intact; toggle, close and <code>:q</code> inside still close it; <code>:fclose</code> keeps it; splits from an editing window or from the explorer are not pinned; last clean window <code>:q</code> quits, modified buffer is revealed; session capture closes it. Use a fresh child Nvim per test because pinned windows survive <code>:only</code> (probe pollution).</li>
+      </ol>
+    </div>
+    <div class="card" data-spec="phase-2">
+      <b>Phase 2 - Width restore</b> <span class="tag">risk low to medium</span>
+      <ol>
+        <li data-spec="phase-2-step-1"><code>open.lua</code>: <code>nvim_win_resize(state.view.win, config.width, -1, { anchor = config.side })</code></li>
+        <li data-spec="phase-2-step-2"><code>split_open.lua</code>: same.</li>
+        <li data-spec="phase-2-step-3">Guard in <code>autocmds.lua</code>: keep the <code>pcall</code>, anchor on the side away from the explorer. Probe this exact layout in the spec; if the width differs from <code>set_config</code>, keep <code>set_config</code> there and say why. The only site where the resized window is not the explorer.</li>
+        <li data-spec="phase-2-step-4">Width specs: after open, split open and the guard, the explorer width equals <code>config.width</code>, both sides.</li>
+      </ol>
+    </div>
+    <div class="card" data-spec="phase-3">
+      <b>Phase 3 - Tracker</b> <span class="tag">risk low</span>
+      <ol><li data-spec="phase-3-step-1">Edit the explorer row (<code>explorer-013-cleanup (#15) merged, explorer-log-and-fs (#16) merged, explorer-window-pin (#N)</code>, stay <code>in progress</code>) as a follow-up commit once the PR number exists. Never touch <code>CHANGELOG.md</code>.</li></ol>
+    </div>
+  </section>
+
+  <section data-spec="testing-strategy">
+    <h2>Testing</h2>
+    <ul>
+      <li><code>make test TEST_FILE=test/libs/explorer/window_pin_spec.lua</code>, then <code>test/libs/explorer</code> (98 existing tests stay green).</li>
+      <li>Bench <code>scripts/bench-explorer.lua</code> unchanged (mixed about 470 to 500 us): no render path touched.</li>
+      <li>Manual in <code>NVIM_APPNAME=BeastVim-explorer-window-pin nvim &lt;project&gt;</code>: PM scenarios 1 to 7, both sides, plus the modified-buffer guard and session restore.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success-criteria">
+    <h2>Success criteria</h2>
+    <ul style="list-style:none;padding-left:0">
+      <li>☐ <code>:only</code> keeps the explorer, same width and state, both sides</li>
+      <li>☐ Toggle, close key, <code>:q</code> inside still close it</li>
+      <li>☐ Last-window quit or reveal-unsaved behavior unchanged</li>
+      <li>☐ Width equals <code>config.width</code> after open and splits</li>
+      <li>☐ Splits are not pinned</li>
+      <li>☐ Session save and restore unchanged</li>
+      <li>☐ Specs green, bench unchanged, no width-restore <code>set_config</code> left outside <code>sticky.lua</code></li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
