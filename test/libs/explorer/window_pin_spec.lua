@@ -152,6 +152,45 @@ t.describe("explorer window pin", function()
 				t.eq(true, r.explorer_pinned)
 			end)
 
+			t.it("refuses to split the explorer: :vsplit, :split and <C-w>v leave one explorer window", function()
+				setup(side)
+				local r = n.exec_lua(function()
+					local ex = _G.fx.state.view.win
+					local buf = _G.fx.state.view.buf
+					local function explorer_windows()
+						local count = 0
+						for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+							if vim.api.nvim_win_get_buf(w) == buf then
+								count = count + 1
+							end
+						end
+						return count
+					end
+					local before = #vim.api.nvim_tabpage_list_wins(0)
+					local out = { before = before }
+					for _, keys in ipairs({ "vsplit", "split", "wincmd v", "wincmd s" }) do
+						vim.api.nvim_set_current_win(ex)
+						vim.cmd(keys)
+						vim.wait(200, function()
+							return false
+						end, 10)
+						out[keys] = {
+							explorer_windows = explorer_windows(),
+							windows = #vim.api.nvim_tabpage_list_wins(0),
+							current_is_explorer = vim.api.nvim_get_current_win() == ex,
+							width = vim.api.nvim_win_get_width(ex),
+						}
+					end
+					return out
+				end)
+				for _, keys in ipairs({ "vsplit", "split", "wincmd v", "wincmd s" }) do
+					t.eq(1, r[keys].explorer_windows, keys .. " explorer windows")
+					t.eq(r.before, r[keys].windows, keys .. " window count")
+					t.eq(true, r[keys].current_is_explorer, keys .. " cursor stays in the explorer")
+					t.eq(30, r[keys].width, keys .. " width")
+				end
+			end)
+
 			t.it("toggle and close still close the pinned explorer", function()
 				setup(side)
 				local r = n.exec_lua(function()
