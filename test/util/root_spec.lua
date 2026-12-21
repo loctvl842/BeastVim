@@ -215,4 +215,20 @@ t.describe("Util.root per-buffer directory", function()
 			end)
 		)
 	end)
+
+	t.it("re-sets the directory when the root changes on LspAttach", function()
+		t.eq(
+			{ "sub", "loose" },
+			n.exec_lua(function()
+				vim.fn.mkdir(_G.rt.base .. "/loose/sub", "p")
+				vim.fn.writefile({ "x" }, _G.rt.base .. "/loose/sub/d.txt")
+				local b = _G.rt.open("loose/sub/d.txt")
+				local before = vim.fn.fnamemodify(_G.rt.bcd_of(b), ":t")
+				-- A marker appears above the file after it was opened: the next attach moves the root up.
+				vim.fn.mkdir(_G.rt.base .. "/loose/.git", "p")
+				vim.api.nvim_exec_autocmds("LspAttach", { buffer = b, data = { client_id = 1 } })
+				return { before, vim.fn.fnamemodify(_G.rt.bcd_of(b), ":t") }
+			end)
+		)
+	end)
 end)
