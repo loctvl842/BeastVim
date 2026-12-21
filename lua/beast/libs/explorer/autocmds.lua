@@ -245,7 +245,7 @@ function M.mount()
 
 				local explorer_win = state.view.win
 				for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-					if w ~= explorer_win and vim.api.nvim_win_get_buf(w) == state.view.buf and not is_floating(w) then
+					if w ~= explorer_win and vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == state.view.buf and not is_floating(w) then
 						pcall(vim.api.nvim_win_close, w, true)
 						pcall(vim.api.nvim_set_current_win, explorer_win)
 						require("beast.libs.explorer.ui").restore_width()
