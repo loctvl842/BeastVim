@@ -4,6 +4,8 @@ local state = require("beast.libs.explorer.state")
 local ui = require("beast.libs.explorer.ui")
 
 local uv = vim.uv
+local log = Log.get("explorer")
+
 local M = setmetatable({}, {
 	__call = function(t, ...)
 		return t.run(...)
@@ -19,20 +21,21 @@ local function show_popup(target_dir, current_node)
 		local full_path = target_dir.path .. "/" .. rel_path
 
 		if uv.fs_stat(full_path) then
-			vim.notify("Already exists: " .. rel_path, vim.log.levels.WARN)
+			Toast("Already exists: " .. rel_path, vim.log.levels.WARN, { title = "Explorer" })
 			return false
 		end
 
 		return function()
 			local parent = is_dir and full_path or vim.fs.dirname(full_path)
-			vim.fn.mkdir(parent, "p")
+			vim.fs.mkdir(parent, { parents = true })
 
 			if not is_dir then
 				local fd = uv.fs_open(full_path, "w", 420) -- 0644
 				if fd then
 					uv.fs_close(fd)
 				else
-					vim.notify("Failed to create: " .. rel_path, vim.log.levels.ERROR)
+					log.error("create failed", { path = full_path })
+					Toast("Failed to create: " .. rel_path, vim.log.levels.ERROR, { title = "Explorer" })
 					return
 				end
 			end

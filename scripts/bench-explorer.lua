@@ -40,6 +40,15 @@ _G.Util = require("beast.util")
 
 _G.Toast = function(...) end
 
+-- The explorer takes a logger at module load (`Log.get`); the bench must not write a log file.
+local function noop() end
+local logger = { trace = noop, debug = noop, info = noop, warn = noop, error = noop }
+_G.Log = {
+	get = function()
+		return logger
+	end,
+}
+
 -- Stub nvim-web-devicons — in real BeastVim this is always loaded by packer.
 -- Without it, config.file_icon would fall back to cfg.icon.file (fast path),
 -- but providing a stub exercises the get_icon code path that runs in production.

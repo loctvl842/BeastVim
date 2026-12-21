@@ -4,6 +4,8 @@ local state = require("beast.libs.explorer.state")
 local trash_cmd = require("beast.libs.explorer.actions._trash_cmd")
 local ui = require("beast.libs.explorer.ui")
 
+local log = Log.get("explorer")
+
 local M = setmetatable({}, {
 	__call = function(t, ...)
 		return t.run(...)
@@ -83,7 +85,8 @@ local function on_confirm(choice, node)
 
 	local ok, err = trash_cmd.move(path)
 	if not ok then
-		vim.notify("Failed to move to trash: " .. node.name .. "\n" .. (err or ""), vim.log.levels.ERROR)
+		log.error("trash failed", { path = path, err = err })
+		Toast("Failed to move to trash: " .. node.name .. "\n" .. (err or ""), vim.log.levels.ERROR, { title = "Explorer" })
 		return
 	end
 

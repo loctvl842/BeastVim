@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: explorer log and honest folders</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --bad:#b3261e; --good:#2f7d32; --code:#f1eee6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --bad:#f2796f; --good:#6fcf74; --code:#2a2723; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { margin:0 0 6px; font-size:1.6rem; }
+  h2 { margin:34px 0 10px; font-size:1.2rem; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  h3 { margin:0 0 8px; font-size:1rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:12px 0; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:700px) { .pair { grid-template-columns:1fr; } }
+  .panel { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:10px 12px; font:.8rem/1.45 ui-monospace, Menlo, monospace; white-space:pre; overflow-x:auto; }
+  .tag { display:inline-block; font-size:.75rem; padding:2px 8px; border-radius:99px; border:1px solid var(--line); margin-bottom:6px; }
+  .tag.bad { color:var(--bad); border-color:var(--bad); }
+  .tag.good { color:var(--good); border-color:var(--good); }
+  .steps { margin:0; padding-left:20px; }
+  .steps li { margin:6px 0; }
+  .see { color:var(--muted); display:block; font-size:.92rem; }
+  ul.check { list-style:none; padding-left:0; }
+  ul.check li::before { content:"\2610  "; color:var(--accent); }
+  code { background:var(--code); border-radius:4px; padding:1px 4px; font:.88em ui-monospace, Menlo, monospace; }
+  .muted { color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+
+<header data-spec="summary">
+  <h1>Explorer: a log, honest folders, and Toasts</h1>
+  <p>The explorer starts writing to the shared BeastVim log (what it did and what went wrong), stops showing files from a folder it can no longer read, and shows its messages as Toasts like the rest of the config.</p>
+</header>
+
+<section data-spec="problem">
+  <h2>Problem</h2>
+  <ul>
+    <li><b>It never says what it is doing.</b> When the tree jumps to another project or git badges do not update, there is nothing to look at. Failures (git did not answer, a watcher did not start, a folder could not be read) leave no trace.</li>
+    <li><b>It can show files that are no longer there.</b> Expand a folder, then run <code>chmod 000</code> on it from another terminal. The explorer keeps listing the old files as if nothing happened.</li>
+    <li><b>Its messages look different.</b> "Already exists", "Failed to delete" and so on use the plain message line, while the rest of BeastVim uses Toast.</li>
+  </ul>
+  <p class="muted"><b>Why now:</b> later steps (live git badges, async copy and delete) add background activity that is hard to debug without a log.</p>
+</section>
+
+<section data-spec="target-behavior">
+  <h2>Target behavior</h2>
+
+  <div class="card" data-spec="target-log">
+    <h3>The log tells the story</h3>
+    <p class="muted">Open with <code>:Beast log explorer</code>. <code>I</code> info, <code>W</code> warning, <code>E</code> error. Debug lines are hidden unless you run <code>:Beast log set explorer debug</code>.</p>
+<div class="panel">12:04:11 I explorer  opened             path=/home/me/project
+12:04:19 I explorer  re-rooted          path=/home/me/other buf=7 why=file outside root
+12:04:31 I explorer  git refresh start  path=/home/me/other
+12:04:31 I explorer  git refresh done   ms=38 n=12
+12:05:02 W explorer  cannot read folder path=/home/me/other/private err=EACCES: permission denied
+12:05:40 I explorer  closed</div>
+  </div>
+
+  <div class="card" data-spec="target-folder">
+    <h3>An unreadable folder stops showing old files</h3>
+    <div class="pair">
+      <div><span class="tag bad">Before</span>
+<div class="panel">┌──────────────────────────┐
+│  PROJECT                 │
+│   sub2/                  │
+│     f.txt     (stale)    │
+│   top.txt                │
+└──────────────────────────┘</div></div>
+      <div><span class="tag good">After</span>
+<div class="panel">┌──────────────────────────┐
+│  PROJECT                 │
+│   sub2/                  │
+│   top.txt                │
+└──────────────────────────┘
+a warning is in the log</div></div>
+    </div>
+  </div>
+
+  <div class="card" data-spec="target-toast">
+    <h3>Messages are Toasts</h3>
+    <div class="pair">
+      <div><span class="tag bad">Before (message line)</span>
+<div class="panel">Already exists: notes.md</div></div>
+      <div><span class="tag good">After (same words)</span>
+<div class="panel">┌──────────────────────────┐
+│ Explorer                 │
+│ Already exists: notes.md │
+└──────────────────────────┘</div></div>
+    </div>
+  </div>
+</section>
+
+<section data-spec="scenarios">
+  <h2>Scenarios</h2>
+
+  <div class="card" data-spec="scenario-1">
+    <h3>1 - A folder becomes unreadable while open (the bug)</h3>
+    <ol class="steps">
+      <li>Open the explorer on <code>/tmp/repro</code> and expand <code>sub2</code><span class="see">sub2 shows f.txt.</span></li>
+      <li>In another terminal: <code>chmod 000 /tmp/repro/sub2</code><span class="see">The explorer notices a change within a moment.</span></li>
+      <li>Look at the explorer<span class="see">sub2 is still listed but shows no files. f.txt is gone from the tree.</span></li>
+      <li><code>:Beast log explorer level=W</code><span class="see">One warning: cannot read folder, path, permission denied.</span></li>
+      <li><code>chmod 755 /tmp/repro/sub2</code><span class="see">The files come back without restarting.</span></li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="scenario-2">
+    <h3>2 - A folder is deleted while open (normal case)</h3>
+    <ol class="steps">
+      <li>Expand <code>sub</code>, then in another terminal <code>rm -rf /tmp/repro/sub</code><span class="see">sub disappears from the tree, as today.</span></li>
+      <li><code>:Beast log explorer level=W</code><span class="see">Nothing. A deleted folder is normal. With <code>:Beast log set explorer debug</code> it shows as a debug line.</span></li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="scenario-3">
+    <h3>3 - Expanding a folder that is already unreadable</h3>
+    <ol class="steps">
+      <li>A folder <code>locked/</code> has no permissions<span class="see">It is listed as usual.</span></li>
+      <li>Press Enter on it<span class="see">It opens with no files, no crash, no hang.</span></li>
+      <li><code>:Beast log explorer level=W</code><span class="see">One warning with the path and reason.</span></li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="scenario-4">
+    <h3>4 - Following a file into another project, open and close</h3>
+    <ol class="steps">
+      <li><code>nvim .</code> in a project<span class="see">Log: opened, path.</span></li>
+      <li>Open a file from a different project<span class="see">The tree switches, as today. Log: re-rooted, with the new path, the buffer and why.</span></li>
+      <li>Close the explorer<span class="see">Log: closed.</span></li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="scenario-5">
+    <h3>5 - Git refresh leaves a trace</h3>
+    <ol class="steps">
+      <li>Save a file<span class="see">Badges update as today.</span></li>
+      <li><code>:Beast log explorer</code><span class="see">A "git refresh start" and a "git refresh done" line with time and count. If git fails, one warning with the exit code.</span></li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="scenario-6">
+    <h3>6 - Live updates cannot start (error path)</h3>
+    <ol class="steps">
+      <li>Open the explorer where live watching is not possible, for example a network share<span class="see">It opens and works. The tree refreshes when you focus Neovim.</span></li>
+      <li><code>:Beast log explorer level=W</code><span class="see">One warning that watching could not start for that folder.</span></li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="scenario-7">
+    <h3>7 - Messages are Toasts</h3>
+    <ol class="steps">
+      <li>Create a file with a name that exists<span class="see">A Toast with the same words: "Already exists: notes.md".</span></li>
+      <li>Make rename, delete, copy or paste fail (for example delete a read-only folder)<span class="see">Each failure is a Toast with the same words and the same level (warning or error), then it fades like other Toasts.</span></li>
+    </ol>
+  </div>
+
+  <div class="card" data-spec="scenario-8">
+    <h3>8 - Creating a file in new folders still works</h3>
+    <ol class="steps">
+      <li>Create <code>docs/guides/intro.md</code> where docs and guides do not exist<span class="see">Both folders and the file are created and shown, as today.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section data-spec="behavior-rules">
+  <h2>Behavior rules</h2>
+  <ul>
+    <li>Levels: opened, closed, re-rooted and git refresh are info. A folder that cannot be read for a real reason (no permission and similar) is a warning. A folder that vanished is only a debug line.</li>
+    <li>One line per user action or event, never per keystroke. Nothing is logged while scrolling, moving the cursor, resizing or redrawing.</li>
+    <li>A line carries the path and the reason, so <code>:Beast log explorer</code> finds it.</li>
+    <li>A folder that cannot be read shows no files. Making it readable again brings its files back.</li>
+    <li>Existing messages keep their exact words and level. Only the way they appear changes, to Toast.</li>
+    <li>Debug-only messages (for example the node inspector) go to the log, not to a Toast.</li>
+    <li>Expanding a folder is as fast as before (a few thousandths of a millisecond more). Everything else looks and behaves as before.</li>
+  </ul>
+</section>
+
+<section data-spec="success-criteria">
+  <h2>Success criteria</h2>
+  <ul class="check">
+    <li>After <code>chmod 000</code> on an expanded folder its old files are gone from the tree and a warning is in the log.</li>
+    <li>After <code>chmod 755</code> the files come back without a restart.</li>
+    <li>Deleting a folder from outside makes it disappear, with no warning at the default level.</li>
+    <li><code>:Beast log explorer</code> shows opened, re-rooted, git refresh and closed lines for the matching actions.</li>
+    <li>A watcher that cannot start and a failing git each leave one warning, and the explorer keeps working.</li>
+    <li>Every explorer message is a Toast with the same words and level as before.</li>
+    <li>Scrolling, cursor moves and resizing write nothing to the log.</li>
+    <li>Creating a file inside new folders still works.</li>
+    <li>Explorer tests pass, render benchmark has no regression (about 490 to 520 us), expanding is at most a few microseconds slower.</li>
+  </ul>
+</section>
+
+<section data-spec="out-of-scope">
+  <h2>Out of scope</h2>
+  <ul>
+    <li>Live git badges without focusing Neovim, and watching git commits (separate step).</li>
+    <li>Copy, delete and trash without freezing the UI (separate step).</li>
+    <li>Pinning the explorer window and a project folder per file (separate steps).</li>
+    <li>A popup for every unreadable folder: it is only in the log, since background refreshes would make popups noisy.</li>
+    <li>Changing the wording of any message.</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>

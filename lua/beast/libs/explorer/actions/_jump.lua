@@ -74,7 +74,7 @@ function M.jump(direction, candidates, empty_msg)
 	end
 
 	if #list == 0 then
-		vim.notify(empty_msg, vim.log.levels.INFO)
+		Toast(empty_msg, vim.log.levels.INFO, { title = "Explorer" })
 		return
 	end
 

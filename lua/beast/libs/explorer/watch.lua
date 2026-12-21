@@ -3,6 +3,8 @@ local ui = require("beast.libs.explorer.ui")
 
 local uv = vim.uv
 
+local log = Log.get("explorer")
+
 local M = {}
 
 -- Dirty dirs accumulated during the debounce window.
@@ -53,19 +55,27 @@ function M.watch(dir_path)
 	-- stylua: ignore
 	if state.watchers[dir_path] then return end
 
-	local handle = uv.new_fs_event()
+	local handle, new_err = uv.new_fs_event()
 	if not handle then
+		log.warn("watch failed", { path = dir_path, err = new_err })
 		return
 	end
 
-	local ok = pcall(handle.start, handle, dir_path, {}, function(err)
-		-- stylua: ignore
-		if err then return end
+	-- `start` returns 0, or nil plus an error message (not an exception): a nil result is a failure.
+	local ok, started, start_err = pcall(handle.start, handle, dir_path, {}, function(err)
+		if err then
+			-- Fast event context: the log is written from the main loop.
+			vim.schedule(function()
+				log.warn("watch event failed", { path = dir_path, err = err })
+			end)
+			return
+		end
 		M._schedule_refresh(dir_path)
 	end)
 
-	if not ok then
+	if not ok or not started then
 		pcall(handle.close, handle)
+		log.warn("watch failed", { path = dir_path, err = ok and start_err or started })
 		return
 	end
 
