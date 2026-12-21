@@ -80,7 +80,7 @@ end
 --- A handle that fails to start is closed, logged and not stored.
 ---@param key string
 ---@param path string
----@param flags uv.fs_event_start_flags
+---@param flags uv.fs_event_start.flags
 ---@param on_event fun(err?: string, filename?: string, events?: table)  fast-event context
 ---@return boolean started
 local function start(key, path, flags, on_event)

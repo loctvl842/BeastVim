@@ -274,7 +274,7 @@ t.describe("explorer live git", function()
 		end)
 
 		-- Without a recursive watcher nothing reports a write inside a subdirectory, so there is nothing to ignore.
-		local ignored_it = recursive and t.it or function() end
+		local ignored_it = recursive and t.it or function(_, _) end
 		ignored_it("ignores writes inside an ignored directory", function()
 			setup({ git = true })
 			n.exec_lua(function()
