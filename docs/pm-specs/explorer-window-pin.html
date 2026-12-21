@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: explorer window pin</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --good:#2f7d4f; --bad:#b3372d; --mono:#f3f1ec; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --good:#5fc08a; --bad:#e8786e; --mono:#262421; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { margin:0 0 6px; } h2 { margin:0 0 10px; }
+  section { margin:32px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  .muted { color:var(--muted); }
+  pre { background:var(--mono); border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow-x:auto; font:13px/1.35 ui-monospace, Menlo, monospace; margin:8px 0; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid var(--line); color:var(--muted); }
+  .tag.good { color:var(--good); border-color:var(--good); } .tag.bad { color:var(--bad); border-color:var(--bad); }
+  .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; }
+  ul { padding-left:20px; } li { margin:4px 0; }
+  details summary { cursor:pointer; font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>Explorer window pin</h1>
+    <p class="muted">Scope 3 of the explorer 0.13 upgrade. Generated 2026-12-21.</p>
+    <p><code>:only</code> no longer closes the file explorer. It stays on screen at its usual width, next to the one window you kept.</p>
+  </header>
+
+  <section data-spec="problem">
+    <h2>Problem</h2>
+    <p>You have the explorer on the left and a few splits on the right. You run <code>:only</code> to focus on one file, and Vim closes everything else, <b>including the explorer</b>. You have to reopen it and wait for it to find your place again. The explorer is a sidebar, not an editing window: "close the other windows" never means "close my sidebar".</p>
+    <p class="muted">Why now: Neovim 0.13 can mark a window so it survives <code>:only</code>. A small constant annoyance, no downside.</p>
+  </section>
+
+  <section data-spec="target-behavior">
+    <h2>Target behavior</h2>
+    <div class="row">
+      <div class="card"><span class="tag">before</span>
+<pre>┌──────────┬─────────┬─────────┐
+│ ▾ myproj │ main.lua│ util.lua│
+│  ▸ lua   │         │         │
+│  ▸ test  ├─────────┤         │
+│  main.lua│README.md│         │
+└──────────┴─────────┴─────────┘
+ explorer   (cursor in main)</pre></div>
+      <div class="card"><span class="tag good">after :only</span>
+<pre>┌──────────┬───────────────────┐
+│ ▾ myproj │ main.lua          │
+│  ▸ lua   │                   │
+│  ▸ test  │                   │
+│  main.lua│                   │
+└──────────┴───────────────────┘
+ same width     cursor still here</pre></div>
+      <div class="card"><span class="tag bad">today</span>
+<pre>┌──────────────────────────────┐
+│ main.lua                     │
+│                              │
+│                              │
+└──────────────────────────────┘
+ explorer is gone</pre></div>
+    </div>
+    <p class="muted">An explorer on the right side behaves the same way.</p>
+  </section>
+
+  <section data-spec="scenarios">
+    <h2>Scenarios</h2>
+
+    <div class="card" data-spec="scenario-1">
+      <b>1 - <code>:only</code> from an editing window</b>
+      <ol>
+        <li>Explorer on the left, two or more editing windows on the right, cursor in one of them.</li>
+        <li>Run <code>:only</code>. Other editing windows close. The explorer stays: same width, same expanded folders, same cursor row. Cursor stays in the editing window.</li>
+      </ol>
+    </div>
+
+    <div class="card" data-spec="scenario-2">
+      <b>2 - Explorer on the right</b>
+      <ol><li>Explorer on the right, editing windows on the left. Run <code>:only</code>. The explorer stays on the right at its usual width.</li></ol>
+    </div>
+
+    <div class="card" data-spec="scenario-3">
+      <b>3 - Closing the explorer on purpose still works</b>
+      <ol><li>Toggle the explorer with its key, or <code>:q</code> inside it. It closes, as before.</li></ol>
+    </div>
+
+    <div class="card" data-spec="scenario-4">
+      <b>4 - Closing the last editing window</b>
+      <ol>
+        <li>Explorer plus one editing window, no unsaved changes. <code>:q</code> in the editing window quits Neovim, as today. The explorer does not keep Neovim alive.</li>
+        <li>Edge: the file has unsaved changes. Same as today: the unsaved buffer is shown again in a normal window instead of being lost.</li>
+      </ol>
+    </div>
+
+    <div class="card" data-spec="scenario-5">
+      <b>5 - The explorer keeps its width</b>
+      <ol><li>Explorer is 30 columns. Open a file from it, open in a vertical split, open in a horizontal split. Still 30 columns after each.</li></ol>
+    </div>
+
+    <div class="card" data-spec="scenario-6">
+      <b>6 - New windows are not protected</b>
+      <ol><li>Split an editing window (<code>:split</code>, <code>:vsplit</code>). The new window is ordinary: a later <code>:only</code> closes it. Only the explorer is protected.</li></ol>
+    </div>
+
+    <div class="card" data-spec="scenario-7">
+      <b>7 - Restoring a session</b>
+      <ol><li>Quit with the explorer open, restore the session. Same as today: no duplicate explorer, and <code>:only</code> still keeps it afterwards.</li></ol>
+    </div>
+
+    <div class="card" data-spec="scenario-8">
+      <b>8 - Splitting the explorer is refused</b>
+      <ol>
+        <li>Cursor in the explorer.</li>
+        <li>Run <code>:vsplit</code>, <code>:split</code>, or press <code>&lt;C-w&gt;v</code> / <code>&lt;C-w&gt;s</code>. Nothing visible happens: still exactly one explorer, cursor still in it. It never appears twice.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section data-spec="behavior-rules">
+    <h2>Behavior rules</h2>
+    <ul>
+      <li><code>:only</code> and <code>:fclose</code> do not close the explorer. Commands that name the explorer itself (toggle, close key, <code>:q</code> inside it) still close it.</li>
+      <li>The explorer cannot be split: there is never more than one explorer window.</li>
+      <li>Only the explorer window is protected. No other window changes behavior.</li>
+      <li>When the explorer is the only window left, Neovim still quits (or reveals an unsaved buffer) exactly as today.</li>
+      <li>Explorer width is unchanged by opening, splitting or <code>:only</code>, on either side.</li>
+      <li>Nothing visible changes except that <code>:only</code> leaves the explorer open.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success-criteria">
+    <h2>Success criteria</h2>
+    <ul style="list-style:none;padding-left:0">
+      <li>☐ <code>:only</code> keeps the explorer open, same width and state</li>
+      <li>☐ Same on the left and on the right</li>
+      <li>☐ Explorer's own close key and <code>:q</code> inside it still close it</li>
+      <li>☐ Closing the last editing window still quits, or shows an unsaved buffer, as before</li>
+      <li>☐ Open, vertical split and horizontal split leave its width unchanged</li>
+      <li>☐ A window split from an editing window is not protected from <code>:only</code></li>
+      <li>☐ <code>:vsplit</code>, <code>:split</code>, <code>&lt;C-w&gt;v</code>, <code>&lt;C-w&gt;s</code> in the explorer never leave two explorers</li>
+      <li>☐ Session save and restore unchanged</li>
+    </ul>
+  </section>
+
+  <section data-spec="out-of-scope">
+    <h2>Out of scope</h2>
+    <ul>
+      <li>Protecting other sidebars or floating windows.</li>
+      <li>Changing the quit-when-explorer-is-last behavior.</li>
+      <li>New keys or commands.</li>
+      <li>Dragging to resize or a new width setting.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

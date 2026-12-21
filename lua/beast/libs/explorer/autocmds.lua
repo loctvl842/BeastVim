@@ -232,6 +232,29 @@ function M.mount()
 		end,
 	})
 
+	-- The explorer must stay a single window: :split, :vsplit and <C-w>v/s from it would show the
+	-- same buffer twice. Close a window that still shows the explorer buffer after the command ran.
+	-- Deferred, because the explorer's own open and split-open actions split from the explorer and
+	-- swap in the file in the same tick.
+	vim.api.nvim_create_autocmd("WinNew", {
+		group = state.augroup,
+		callback = function()
+			vim.schedule(function()
+				-- stylua: ignore
+				if not (state.view and state.view:is_valid()) then return end
+
+				local explorer_win = state.view.win
+				for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+					if w ~= explorer_win and vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) == state.view.buf and not is_floating(w) then
+						pcall(vim.api.nvim_win_close, w, true)
+						pcall(vim.api.nvim_set_current_win, explorer_win)
+						require("beast.libs.explorer.ui").restore_width()
+					end
+				end
+			end)
+		end,
+	})
+
 	-- Close Neovim when explorer is the last remaining non-floating window.
 	-- If any buffer is modified, reveal it instead of quitting.
 	vim.api.nvim_create_autocmd("WinClosed", {
@@ -278,7 +301,7 @@ function M.mount()
 						pcall(function(...)
 							vim.cmd(...)
 						end, split_cmd)
-						pcall(vim.api.nvim_win_set_config, 0, { width = config.width or 40 })
+						pcall(require("beast.libs.explorer.ui").restore_width)
 						pcall(function(...)
 							vim.cmd(...)
 						end, "b " .. buf_name)
