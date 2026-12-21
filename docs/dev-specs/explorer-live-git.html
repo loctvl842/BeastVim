@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: explorer-live-git</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --ok:#2f7d32; --warn:#b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --ok:#6cc070; --warn:#f08a80; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:32px 0; }
+  h1 { margin:0 0 6px; } h2 { margin:0 0 10px; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:10px 0; }
+  .muted { color:var(--muted); }
+  code { font:13px ui-monospace, Menlo, monospace; }
+  table { border-collapse:collapse; width:100%; font-size:14px; display:block; overflow-x:auto; }
+  th, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  th { background:var(--card); }
+  .label { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--accent); font-weight:600; }
+  .badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid var(--line); margin-left:6px; }
+  .rec { border-color:var(--ok); color:var(--ok); }
+  .bad { color:var(--warn); font-weight:600; } .good { color:var(--ok); font-weight:600; }
+  svg { width:100%; height:auto; color:var(--fg); }
+  ul { padding-left:20px; } li { margin:3px 0; }
+  .opt { border:1px solid var(--line); border-radius:8px; padding:8px 12px; margin:6px 0; }
+  .opt.recommended { border-color:var(--ok); }
+</style>
+</head>
+<body>
+<main>
+<header data-spec="summary">
+  <h1>explorer-live-git</h1>
+  <p>Badges follow the project with Neovim unfocused. Two owned watchers (a recursive one on the tree root, one on the git directory) feed the existing debounced <code>git.schedule_refresh</code>. The explorer's own <code>git status</code> gets <code>--no-optional-locks</code> so it can never rewrite <code>.git/index</code> and trigger itself.</p>
+  <p class="muted">Stacks on <code>feat/explorer-013-cleanup</code> (PR #15) because it needs the scope 2 logging. PM spec: <code>docs/pm-specs/explorer-live-git.md</code> (approved).</p>
+</header>
+
+<section data-spec="flow">
+  <h2>How it works</h2>
+  <svg viewBox="0 0 860 330" role="img" aria-label="event flow">
+    <style>
+      .b{fill:none;stroke:currentColor;stroke-width:1.4;rx:8}
+      .t{font:13px system-ui,sans-serif;fill:currentColor}
+      .s{font:11px system-ui,sans-serif;fill:currentColor;opacity:.7}
+      .a{stroke:currentColor;stroke-width:1.3;fill:none;marker-end:url(#ar)}
+      .n{fill:none;stroke:#b3261e;stroke-width:1.4;stroke-dasharray:5 4}
+    </style>
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <rect class="b" x="10" y="20" width="230" height="64" id="n-handle-a"/><title>handle A</title>
+    <text class="t" x="24" y="46">A: tree root, recursive</text><text class="s" x="24" y="66">worktree edits; skips .git/ and ignored dirs</text>
+    <rect class="b" x="10" y="130" width="230" height="64" id="n-handle-b"/>
+    <text class="t" x="24" y="156">B: git dir, non-recursive</text><text class="s" x="24" y="176">only "index" and "HEAD" (not *.lock)</text>
+    <rect class="b" x="10" y="240" width="230" height="64" id="n-flush"/>
+    <text class="t" x="24" y="266">existing dir watchers: flush()</text><text class="s" x="24" y="286">now also schedules a git refresh</text>
+    <rect class="b" x="320" y="130" width="220" height="64" id="n-schedule"/>
+    <text class="t" x="334" y="156">git.schedule_refresh</text><text class="s" x="334" y="176">200 ms trailing debounce, 1 job</text>
+    <rect class="b" x="620" y="130" width="230" height="64" id="n-status"/>
+    <text class="t" x="634" y="156">git --no-optional-locks status</text><text class="s" x="634" y="176">output cache: same output = no redraw</text>
+    <path class="a" d="M240 52 L320 150"/><path class="a" d="M240 162 L320 162"/><path class="a" d="M240 272 L320 176"/>
+    <path class="a" d="M540 162 L620 162"/>
+    <path class="n" d="M735 194 L735 220 L125 220 L125 196"/>
+    <text class="t" x="330" y="214" fill="#b3261e" style="fill:#b3261e">would loop if status could write .git/index (probed: plain status does)</text>
+  </svg>
+</section>
+
+<section data-spec="research">
+  <h2>Research (probed on macOS, Neovim 0.13.0)</h2>
+  <table>
+    <tr><th>Action</th><th>Watch on <code>.git</code> (non-recursive)</th><th>Recursive watch on root</th></tr>
+    <tr><td>edit / create file</td><td>none</td><td>event, even deep in collapsed folders</td></tr>
+    <tr><td><code>git add</code>, <code>restore --staged</code></td><td><code>index.lock</code>, <code>index</code></td><td><code>.git/index</code> plus objects noise</td></tr>
+    <tr><td><code>git commit</code></td><td><code>index</code>, <code>HEAD.lock</code>, <code>packed-refs.lock</code></td><td><code>.git/index</code>, refs, logs, many objects</td></tr>
+    <tr><td><code>checkout</code></td><td><code>index</code>, <code>HEAD</code></td><td><code>.git/index</code>, <code>.git/HEAD</code></td></tr>
+    <tr><td>plain <code>git status</code> after a touch</td><td class="bad">index.lock, index x2 (loop!)</td><td class="bad">.git/index</td></tr>
+    <tr><td><code>git --no-optional-locks status</code></td><td class="good">nothing</td><td class="good">nothing from .git</td></tr>
+  </table>
+  <ul>
+    <li><b>Repo search:</b> reuse <code>git.schedule_refresh</code>, <code>state.watchers</code> + <code>stop_all</code>, <code>git.resolve</code> (ignored-ancestor check), scope 2 logging, <code>setup({ git = true })</code> in <code>log_and_fs_spec.lua</code>.</li>
+    <li><b>Built-ins:</b> <code>vim.uv.new_fs_event</code> used directly (<code>vim.fs.watch</code> adds nothing we need); 0.13 <code>autoread</code> only covers open buffers, so it does not help an explorer-only session.</li>
+    <li><b>Decision: Reuse + small Build</b>, in <code>watch.lua</code>, no new module. Recursive flag is a no-op on Linux, so no platform branch.</li>
+  </ul>
+</section>
+
+<section data-spec="architecture-changes">
+  <h2>Files</h2>
+  <table>
+    <tr><th>Path</th><th></th><th>What and why</th></tr>
+    <tr><td><code>lua/beast/libs/explorer/git.lua</code></td><td>modified</td><td><code>--no-optional-locks</code> on both status calls (loop-proof)</td></tr>
+    <tr><td><code>lua/beast/libs/explorer/watch.lua</code></td><td>modified</td><td><code>start_git</code>, handles A and B, <code>flush()</code> schedules git, <code>stop_all</code> stops them</td></tr>
+    <tr><td><code>lua/beast/libs/explorer/init.lua</code></td><td>modified</td><td>start watchers on open and after re-root</td></tr>
+    <tr><td><code>lua/beast/libs/explorer/autocmds.lua</code></td><td>maybe</td><td>BufEnter re-root path restarts the watchers</td></tr>
+    <tr><td><code>test/libs/explorer/live_git_spec.lua</code></td><td>new</td><td>all scenarios, no-loop, burst, ignored dirs, lifecycle</td></tr>
+    <tr><td><code>nvim-0.13/TRACKER.md</code></td><td>modified</td><td>explorer row, ships in the PR</td></tr>
+  </table>
+</section>
+
+<section data-spec="phases">
+  <h2>Phases</h2>
+  <div class="card" data-spec="phase-1">
+    <div class="label">Phase 1 - status cannot rewrite the index <span class="badge">risk low</span> <span class="badge">depends: none</span></div>
+    <ul>
+      <li data-spec="phase-1-step-1">Add <code>--no-optional-locks</code> to <code>refresh_file</code> and <code>M.refresh</code> in <code>git.lua</code>.</li>
+      <li data-spec="phase-1-step-2">Spec: dirty-stat repo, <code>.git/index</code> inode and mtime unchanged after a refresh; command line contains the flag.</li>
+    </ul>
+    <p class="muted">Mergeable alone: no more background status racing the user's own git commands.</p>
+  </div>
+  <div class="card" data-spec="phase-2">
+    <div class="label">Phase 2 - the watchers <span class="badge">risk medium</span> <span class="badge">depends: phase 1</span></div>
+    <ul>
+      <li data-spec="phase-2-step-1"><code>flush()</code> calls <code>git.schedule_refresh</code> (all platforms, expanded folders).</li>
+      <li data-spec="phase-2-step-2">Handle B on <code>&lt;git&gt;/.git</code>: accept only <code>index</code> and <code>HEAD</code>, <code>vim.schedule</code> out of the fast event, failures logged WARN, no handle stored on failure. A <code>.git</code> file (worktree, submodule) is skipped with a DEBUG line.</li>
+      <li data-spec="phase-2-step-3">Handle A recursive on the tree root: drop <code>.git/</code> paths and paths inside git-ignored dirs (via <code>git.resolve</code>), no tree re-scan from it.</li>
+      <li data-spec="phase-2-step-4">Lifecycle: <code>start_git</code> on open and re-root, teardown rides on <code>stop_all</code>, INFO lines <code>git watcher started/stopped</code>, no logging in callbacks.</li>
+      <li data-spec="phase-2-step-5">Specs: edit/create/delete, add/restore/commit/checkout, collapsed-folder badge, 40-file burst gives one refresh, idle gives none, one change never double-refreshes, ignored dir silent, non-git folder, close/reopen, start failure.</li>
+    </ul>
+  </div>
+  <div class="card" data-spec="phase-3">
+    <div class="label">Phase 3 - verification and docs <span class="badge">risk low</span></div>
+    <ul>
+      <li><code>bench-explorer</code> unchanged (about 470 to 500 us mixed); status cost on the finder bench repo.</li>
+      <li>Tracker row; codemap via <code>/update-codemap</code> (generated, not hand-edited).</li>
+    </ul>
+  </div>
+</section>
+
+<section data-spec="decisions">
+  <h2>Decisions for you</h2>
+  <div class="card" data-spec="decision-burst">
+    <div class="label">1 - Burst policy</div>
+    <p class="muted">A burst that never pauses 200 ms (long agent run) defers the update until it pauses.</p>
+    <div class="opt recommended"><b>Keep the 200 ms trailing debounce</b> <span class="badge rec">recommended</span><br>Matches the PM rule "settles once, shortly after the burst". Simplest.</div>
+    <div class="opt"><b>Add a 1 s max-wait</b><br>Badges also update mid-burst. Small change in <code>git.schedule_refresh</code>, more refreshes under churn.</div>
+  </div>
+  <div class="card" data-spec="decision-linux">
+    <div class="label">2 - Linux coverage</div>
+    <p class="muted">libuv's recursive flag works on macOS and Windows only. On Linux collapsed folders update on expand or focus.</p>
+    <div class="opt recommended"><b>Accept, no platform code</b> <span class="badge rec">recommended</span></div>
+    <div class="opt"><b>Watch every directory</b><br>Thousands of handles on big repos.</div>
+  </div>
+  <div class="card" data-spec="decision-worktrees">
+    <div class="label">3 - Worktrees and submodules (<code>.git</code> is a file)</div>
+    <div class="opt recommended"><b>Not watched in this scope</b> <span class="badge rec">recommended</span><br>Matches the PM out-of-scope; DEBUG log line.</div>
+  </div>
+</section>
+
+<section data-spec="testing-strategy">
+  <h2>Testing</h2>
+  <ul>
+    <li>Headless: <code>make test TEST_FILE=test/libs/explorer/live_git_spec.lua</code>, then <code>make test-parallel</code>; fix any flake.</li>
+    <li>Bench: <code>scripts/bench-explorer.lua</code> unchanged.</li>
+    <li>Manual: PM scenarios 1 to 10 in <code>NVIM_APPNAME=BeastVim-explorer-live-git nvim</code>, second terminal does the edits, <code>:Beast log explorer</code> shows one refresh per burst and silence when idle.</li>
+  </ul>
+</section>
+
+<section data-spec="success-criteria">
+  <h2>Success criteria</h2>
+  <ul style="list-style:none;padding-left:0">
+    <li>&#9744; edit, create, delete, add, restore, commit, checkout each update badges within about a second, unfocused</li>
+    <li>&#9744; change inside a collapsed folder updates the folder badge (macOS)</li>
+    <li>&#9744; 40-file burst gives one refresh; idle gives none; one change never double-refreshes</li>
+    <li>&#9744; explorer's status leaves <code>.git/index</code> unchanged</li>
+    <li>&#9744; writes in ignored directories cause no refresh</li>
+    <li>&#9744; close stops watchers, reopen restarts; non-git folder creates none</li>
+    <li>&#9744; watch start failure logs WARN and the explorer works as before</li>
+    <li>&#9744; bench unchanged, full suite green, no new lint</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>
