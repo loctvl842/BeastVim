@@ -72,6 +72,10 @@ function M.create()
 	-- :b/:e, quickfix/tag jumps) can swap another buffer in. Splits opened from
 	-- here inherit this, so open/split actions clear it on the new window.
 	vim.wo[win].winfixbuf = true
+	-- Survive :only and :fclose (the explorer is a sidebar, not an editing window).
+	-- Targeted closes (toggle, close key, :q inside it, session capture) still work,
+	-- and a split made from this window does not inherit the pin.
+	vim.wo[win].winpinned = true
 	vim.wo[win].listchars = "tab:  ,nbsp:+"
 	-- scrolloff is owned by sticky.refresh() — it tracks the float height so
 	-- the cursor never lands in rows hidden under the sticky overlay.
