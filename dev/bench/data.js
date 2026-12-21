@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797430706678,
+  "lastUpdate": 1797863377830,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4435,6 +4435,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 56.708026000000004,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "35b7a71a25e342b7cf4639dc064d86b19db89474",
+          "message": "Merge pull request #14 from loctvl842/fix/flaky-diff-perf-spec\n\nfix(test): time diff rows perf spec by CPU time instead of wall clock",
+          "timestamp": "2026-12-21T21:29:13+07:00",
+          "tree_id": "73202c5856db7086a207cba524909ede551f4817",
+          "url": "https://github.com/loctvl842/BeastVim/commit/35b7a71a25e342b7cf4639dc064d86b19db89474"
+        },
+        "date": 1797863377455,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 55.871928350000005,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 43.951181000000005,
             "unit": "ms"
           }
         ]
