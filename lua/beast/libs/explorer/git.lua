@@ -329,6 +329,8 @@ local function resolve_git_root()
 	return vim.fn.fnamemodify(git_dir, ":h")
 end
 
+M.resolve_root = resolve_git_root
+
 --- True when `path` is an ignored entry, or lies inside an ignored directory, per the last status.
 --- Pure string and table work, so it is safe in a fast event callback.
 ---@param path string  absolute
@@ -347,8 +349,6 @@ function M.is_ignored(path)
 	end
 	return false
 end
-
-M.resolve_root = resolve_git_root
 
 local DEBOUNCE_MS = 200
 

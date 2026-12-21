@@ -24,6 +24,8 @@ local GIT_DIR_KEY = "<git-dir>"
 local TREE_KEY = "<tree>"
 
 local function on_git_done()
+	-- stylua: ignore
+	if not (state.view and state.view:is_valid()) then return end
 	ui.flush()
 	sticky.refresh()
 end
@@ -128,10 +130,10 @@ function M.start_git()
 	-- stylua: ignore
 	if not root then return end
 
-	git_root = root
 	local git_dir = root .. "/.git"
+	local started = false
 	if vim.fn.isdirectory(git_dir) == 1 then
-		start(GIT_DIR_KEY, git_dir, {}, function(err, filename)
+		started = start(GIT_DIR_KEY, git_dir, {}, function(err, filename)
 			if err then
 				return event_failed(git_dir, err)
 			end
@@ -148,7 +150,7 @@ function M.start_git()
 	end
 
 	local tree_root = state.tree.root.path
-	start(TREE_KEY, tree_root, { recursive = true }, function(err, filename)
+	started = start(TREE_KEY, tree_root, { recursive = true }, function(err, filename)
 		if err then
 			return event_failed(tree_root, err)
 		end
@@ -163,8 +165,12 @@ function M.start_git()
 		vim.schedule(function()
 			git.schedule_refresh(on_git_done)
 		end)
-	end)
-	log.info("git watcher started", { path = root })
+	end) or started
+	-- Nothing started (both failed, already warned): stay unstarted so the next open retries.
+	if started then
+		git_root = root
+		log.info("git watcher started", { path = root })
+	end
 end
 
 --- Stop watching a directory.

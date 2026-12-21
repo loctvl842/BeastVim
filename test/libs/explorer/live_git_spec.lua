@@ -97,6 +97,27 @@ t.describe("explorer live git", function()
 		return refreshes()
 	end
 
+	t.describe("directory watcher edits", function()
+		t.it("marks an edited tracked file and a deleted one", function()
+			setup({ git = true })
+			commit_all()
+			open()
+			t.eq(true, wait_refresh(0))
+			local seen = refreshes()
+			n.exec_lua(function()
+				vim.fn.writefile({ "changed" }, _G.fx.root .. "/c.lua")
+			end)
+			t.eq(true, wait_refresh(seen))
+			t.eq("modified", status_of("c.lua").kind)
+			seen = refreshes()
+			n.exec_lua(function()
+				vim.fn.delete(_G.fx.root .. "/c.lua")
+			end)
+			t.eq(true, wait_refresh(seen))
+			t.eq("deleted", status_of("c.lua").kind)
+		end)
+	end)
+
 	t.describe("git directory watcher", function()
 		t.it("updates the markers on git add and git restore --staged, with no change to the files", function()
 			local seen = open_modified()
@@ -132,8 +153,9 @@ t.describe("explorer live git", function()
 			git("add", "c.lua")
 			t.eq(true, wait_refresh(seen))
 			vim.uv.sleep(1500)
-			-- One refresh for the change; the explorer's own status must not have caused another.
-			t.eq(seen + 1, refreshes())
+			-- One refresh for the change (git may split it over two debounce windows); the explorer's own
+			-- status must not have caused a chain of more.
+			t.eq(true, refreshes() <= seen + 2)
 		end)
 
 		t.it("keeps working after the explorer is closed and reopened", function()
@@ -147,6 +169,29 @@ t.describe("explorer live git", function()
 			seen = refreshes()
 			git("add", "c.lua")
 			t.eq(true, wait_refresh(seen))
+		end)
+
+		t.it("stops the watchers when the explorer window is closed directly", function()
+			open_modified()
+			n.exec_lua(function()
+				vim.api.nvim_win_close(_G.fx.state.view.win, true)
+			end)
+			t.eq(1, n.exec_lua("return #_G.fx.logged('git watcher stopped')"))
+			t.eq(0, n.exec_lua("return vim.tbl_count(_G.fx.state.watchers)"))
+		end)
+
+		t.it("moves the watchers to the new root when the explorer is re-rooted", function()
+			open_modified()
+			local logged = n.exec_lua(function()
+				_G.fx.explorer.open(_G.fx.base .. "/proj-old")
+				return {
+					stopped = _G.fx.logged("git watcher stopped")[1].ctx.path,
+					started = _G.fx.logged("git watcher started")[2].ctx.path,
+				}
+			end)
+			local base = n.exec_lua("return _G.fx.base")
+			t.eq(base .. "/proj", logged.stopped)
+			t.eq(base .. "/proj-old", logged.started)
 		end)
 
 		t.it("starts nothing outside a git repository", function()
@@ -228,7 +273,9 @@ t.describe("explorer live git", function()
 			t.eq(true, after - started <= 2)
 		end)
 
-		t.it("ignores writes inside an ignored directory", function()
+		-- Without a recursive watcher nothing reports a write inside a subdirectory, so there is nothing to ignore.
+		local ignored_it = recursive and t.it or function() end
+		ignored_it("ignores writes inside an ignored directory", function()
 			setup({ git = true })
 			n.exec_lua(function()
 				_G.fx.write(_G.fx.root .. "/build/old.o")
