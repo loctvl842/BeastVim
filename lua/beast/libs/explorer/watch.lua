@@ -21,6 +21,7 @@ local git_root = nil
 
 -- Keys in `state.watchers` that cannot collide with an absolute directory path.
 local GIT_DIR_KEY = "<git-dir>"
+local TREE_KEY = "<tree>"
 
 local function on_git_done()
 	ui.flush()
@@ -114,9 +115,12 @@ function M.watch(dir_path)
 	end)
 end
 
---- Start the watchers that keep git markers live: `.git` for `git add`, `commit`, `checkout`
---- (they only touch `.git`, so no directory watcher sees them). No-op when already started or
---- when the tree is not inside a git repository.
+--- Start the watchers that keep git markers live. No-op when already started or when the tree is
+--- not inside a git repository.
+---   * `.git`: `git add`, `commit`, `checkout` only touch `.git`, so no directory watcher sees them.
+---   * the whole tree root, recursively (macOS and Windows; elsewhere libuv watches the root only):
+---     an edit inside a collapsed folder changes that folder's marker, and no per-directory
+---     watcher exists for it.
 function M.start_git()
 	-- stylua: ignore
 	if git_root or not state.tree then return end
@@ -142,6 +146,24 @@ function M.start_git()
 		-- A worktree or submodule: `.git` is a file. Not watched (focus and save still refresh).
 		log.debug("git dir not watched", { path = git_dir })
 	end
+
+	local tree_root = state.tree.root.path
+	start(TREE_KEY, tree_root, { recursive = true }, function(err, filename)
+		if err then
+			return event_failed(tree_root, err)
+		end
+		-- `.git` is the other handle's job (and its objects churn on every commit).
+		-- Anything inside an ignored directory (build output, node_modules) cannot change a marker.
+		if not filename or filename == ".git" or vim.startswith(filename, ".git/") then
+			return
+		end
+		if git.is_ignored(tree_root .. "/" .. filename) then
+			return
+		end
+		vim.schedule(function()
+			git.schedule_refresh(on_git_done)
+		end)
+	end)
 	log.info("git watcher started", { path = root })
 end
 

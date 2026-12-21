@@ -181,6 +181,72 @@ t.describe("explorer live git", function()
 		end)
 	end)
 
+	-- libuv's recursive watch exists on macOS and Windows only; elsewhere the root is watched alone.
+	local recursive = vim.tbl_contains({ "Darwin", "Windows_NT" }, vim.uv.os_uname().sysname)
+
+	t.describe("tree watcher", function()
+		if recursive then
+			t.it("updates the markers for an edit inside a collapsed folder", function()
+				setup({ git = true })
+				commit_all()
+				open()
+				t.eq(true, wait_refresh(0))
+				local seen = refreshes()
+				local expanded = n.exec_lua(function()
+					return _G.fx.state.tree.nodes[_G.fx.root .. "/src"].expanded
+				end)
+				t.eq(false, expanded)
+				n.exec_lua(function()
+					vim.fn.writefile({ "changed" }, _G.fx.root .. "/src/a.lua")
+				end)
+				t.eq(true, wait_refresh(seen))
+				t.eq("modified", status_of("src/a.lua").kind)
+				t.eq(
+					"modified",
+					n.exec_lua(function()
+						return _G.fx.state.git.dir_status[_G.fx.root .. "/src"].kind
+					end)
+				)
+			end)
+		end
+
+		t.it("refreshes once for a burst of writes", function()
+			setup({ git = true })
+			commit_all()
+			open()
+			t.eq(true, wait_refresh(0))
+			local started = n.exec_lua("return #_G.fx.logged('git refresh start')")
+			n.exec_lua(function()
+				for i = 1, 40 do
+					vim.fn.writefile({ "x" }, _G.fx.root .. "/burst" .. i .. ".lua")
+				end
+			end)
+			t.eq(true, wait_refresh(refreshes()))
+			vim.uv.sleep(800)
+			local after = n.exec_lua("return #_G.fx.logged('git refresh start')")
+			-- Not one per file: the filesystem may split a burst into two debounce windows at most.
+			t.eq(true, after - started <= 2)
+		end)
+
+		t.it("ignores writes inside an ignored directory", function()
+			setup({ git = true })
+			n.exec_lua(function()
+				_G.fx.write(_G.fx.root .. "/build/old.o")
+				vim.fn.writefile({ "build/" }, _G.fx.root .. "/.gitignore")
+			end)
+			commit_all()
+			open()
+			t.eq(true, wait_refresh(0))
+			t.eq(true, n.exec_lua("return require('beast.libs.explorer.git').is_ignored(_G.fx.root .. '/build/new.o')"))
+			local seen = refreshes()
+			n.exec_lua(function()
+				vim.fn.writefile({ "x" }, _G.fx.root .. "/build/new.o")
+			end)
+			vim.uv.sleep(1000)
+			t.eq(seen, refreshes())
+		end)
+	end)
+
 	t.describe("read-only status", function()
 		t.it("runs every status without optional locks", function()
 			setup({ git = true })
