@@ -49,7 +49,7 @@ lua/beast/
 │   ├── colors.lua        ← Util.colors.{set_hl, blend, lighten, inspect}
 │   ├── debounce.lua      ← Util.debounce / Beast.Util.Debouncer
 │   ├── lsp.lua           ← copy of nvim-lspconfig util (root_pattern, path helpers)
-│   └── root.lua          ← project root detection
+│   └── root.lua          ← project root detection (lang, lsp, markers, file, cwd), cache cleared by setup(); setup() also gives every file buffer its root as `:bcd`
 ├── libs/
 │   ├── _meta.lua         ← ---@meta-only: Beast.Lib.Meta type contract
 │   ├── view/             ← Beast.View instance + Beast.View.Module

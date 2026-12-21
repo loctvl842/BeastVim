@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: explorer-bcd-project-dir</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --code:#f3f0e8; --bad:#a3261c; --good:#1f7a3d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --code:#26231f; --bad:#ef7b70; --good:#6fcf8e; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:32px 0; }
+  h1 { margin:0 0 6px; } h2 { margin:0 0 12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:8px 0; overflow-x:auto; font:13px/1.45 ui-monospace, Menlo, monospace; }
+  .lbl { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+  .bad { color:var(--bad); } .good { color:var(--good); }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:640px) { .grid { grid-template-columns:1fr; } }
+  details { margin:10px 0; } summary { cursor:pointer; font-weight:600; }
+  table { border-collapse:collapse; width:100%; } td,th { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+</style>
+</head>
+<body>
+<main>
+<header data-spec="summary">
+  <h1>Every file knows its project</h1>
+  <p>Each file you open remembers which project it belongs to. The explorer, the finder, <code>:grep</code> and shell commands work in the project of the file you are in, not the folder Neovim started in. Opening a file from outside the current project moves the explorer there, every time.</p>
+</header>
+
+<section data-spec="problem">
+  <h2>The problem today</h2>
+  <p>Start in project alpha, open the explorer, then <code>:e</code> a file from somewhere else.</p>
+  <div class="grid">
+    <div class="card"><div class="lbl">File inside another git project</div>
+      <p>Explorer jumps there, but <code>:pwd</code>, finder, <code>:grep</code> and <code>:!</code> still work in alpha. <span class="bad">They search the wrong place.</span></p></div>
+    <div class="card"><div class="lbl">Loose file, no project (the reported bug)</div>
+      <p>Explorer does not move at all. <span class="bad">The file you edit is missing from the tree.</span></p></div>
+  </div>
+  <p><b>Why now:</b> Neovim 0.13 can give each file its own working folder, so the rest of the editor can finally follow what the explorer already tries to do.</p>
+</section>
+
+<section data-spec="target-behavior">
+  <h2>Target behavior</h2>
+  <div class="grid">
+    <div class="card" data-spec="state-1"><div class="lbl">1 - Started in alpha</div>
+<pre>EXPLORER        a.txt
+ALPHA           1  alpha file
+ ▸ lua
+   a.txt
+:pwd -> .../alpha</pre></div>
+    <div class="card" data-spec="state-2"><div class="lbl">2 - :e ~/work/beta/b.txt (git project)</div>
+<pre>EXPLORER        b.txt
+BETA            1  beta file
+ ▸ src
+ ▌ b.txt
+:pwd -> .../beta
+finder, :grep, :! run in beta</pre></div>
+    <div class="card" data-spec="state-3"><div class="lbl">3 - :e ~/notes/todo.txt (loose file)</div>
+<pre>EXPLORER        todo.txt
+NOTES           1  buy milk
+ ▌ todo.txt
+   ideas.txt
+:pwd -> .../notes
+the file's folder is its project</pre></div>
+    <div class="card" data-spec="state-4"><div class="lbl">4 - Switch back to a.txt</div>
+<pre>Explorer shows ALPHA again
+:pwd -> .../alpha
+Each file keeps the project it
+was opened with.</pre></div>
+  </div>
+</section>
+
+<section data-spec="scenarios">
+  <h2>Scenarios</h2>
+  <details open data-spec="scenario-1"><summary>1 - Open a file from another git project</summary>
+<pre>1. In alpha, open the explorer          -> ALPHA, :pwd alpha
+2. :e ~/work/beta/b.txt                 -> explorer re-roots to BETA, b.txt highlighted, :pwd beta
+3. Open the file finder                 -> lists beta files, not alpha</pre></details>
+  <details open data-spec="scenario-2"><summary>2 - Open a loose file with no project (the reported bug)</summary>
+<pre>1. In alpha, open the explorer          -> ALPHA
+2. :e ~/notes/todo.txt                  -> explorer re-roots to NOTES, todo.txt highlighted
+                                           (before: stayed on ALPHA, file missing)
+3. :pwd                                 -> the notes folder</pre></details>
+  <details data-spec="scenario-3"><summary>3 - Go back to the first project</summary>
+<pre>1. Switch to a.txt (:b#, split, tab line) -> ALPHA, :pwd alpha
+2. Switch to b.txt again                   -> BETA</pre></details>
+  <details data-spec="scenario-4"><summary>4 - Two windows, two projects</summary>
+<pre>a.txt (alpha) left, b.txt (beta) right split.
+Moving between windows: :pwd, finder, :grep follow the window you are in.
+The explorer re-roots as you move.</pre></details>
+  <details data-spec="scenario-5"><summary>5 - Files that are not files stay out of it</summary>
+<pre>Terminal, help, quickfix: no project, explorer does not move,
+working folder stays what the last file had.
+:e new.txt (not saved yet): belongs to the project of the folder it will be saved in.</pre></details>
+  <details data-spec="scenario-6"><summary>6 - Restart / restore a session</summary>
+<pre>Work in alpha and beta, quit, restore the session.
+a.txt -> alpha, b.txt -> beta. Explorer opens on the project of the file you land in.</pre></details>
+  <details data-spec="scenario-7"><summary>7 - :restart keeps working</summary>
+<pre>With a beta file in front, :restart comes back with the same windows and files.
+It does not fail or pick a different session.</pre></details>
+  <details data-spec="scenario-8"><summary>8 - Explorer not open</summary>
+<pre>:e ~/work/beta/b.txt -> :pwd, finder, :grep follow to beta.
+The explorer does not open by itself.</pre></details>
+</section>
+
+<section data-spec="behavior-rules">
+  <h2>Behavior rules</h2>
+  <ul>
+    <li>A file's project is the one the explorer uses today (language markers, language server root, git folder). With none, it is <b>the folder that contains the file</b>.</li>
+    <li>A file keeps its project while open; switching files switches the project.</li>
+    <li>The explorer shows the project of the file you are in. The explorer itself, terminals, help and quickfix never move it.</li>
+    <li>Opening the explorer on a folder you pick yourself works as today.</li>
+    <li>Nothing is created, deleted or renamed; no new notice or key.</li>
+    <li>Switching between files of one project looks exactly as today.</li>
+    <li>The status line shows the git branch of the current file's project, updates when you cross projects, and does not slow down.</li>
+    <li>Restart and session restore are never confused by it.</li>
+  </ul>
+</section>
+
+<section data-spec="success-criteria">
+  <h2>Success criteria</h2>
+  <ul>
+    <li>&#9744; <code>:e</code> on a loose outside file moves the explorer to its folder and highlights it.</li>
+    <li>&#9744; <code>:e</code> on a file in another git project moves explorer, <code>:pwd</code>, finder and <code>:grep</code>.</li>
+    <li>&#9744; Switching back brings explorer and <code>:pwd</code> back.</li>
+    <li>&#9744; Two windows, two projects, each uses its own.</li>
+    <li>&#9744; Terminal, help, quickfix do not change the explorer or get a project.</li>
+    <li>&#9744; Session restore and <code>:restart</code> keep each file's project and the right session.</li>
+    <li>&#9744; Same-project switching feels the same; status line keeps its speed.</li>
+  </ul>
+</section>
+
+<section data-spec="out-of-scope">
+  <h2>Out of scope</h2>
+  <ul>
+    <li>Reviewing other places that read the current folder (finder path display, review panel, status line branch lookup): follow-up.</li>
+    <li>A command or key to pin or change a file's project by hand.</li>
+    <li>Opening the explorer automatically when closed.</li>
+    <li>Changing how projects are detected.</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>

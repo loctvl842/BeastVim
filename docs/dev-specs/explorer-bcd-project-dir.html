@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: explorer-bcd-project-dir</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --code:#f3f0e8; --bad:#a3261c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --code:#26231f; --bad:#ef7b70; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:32px 0; }
+  h1 { margin:0 0 6px; } h2 { margin:0 0 12px; } h3 { margin:0 0 6px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  code { background:var(--code); padding:1px 4px; border-radius:4px; font-size:.9em; }
+  .muted { color:var(--muted); } .bad { color:var(--bad); }
+  .tag { font-size:12px; padding:1px 8px; border:1px solid var(--line); border-radius:99px; color:var(--muted); }
+  table { border-collapse:collapse; width:100%; font-size:14px; display:block; overflow-x:auto; } td,th { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  svg { width:100%; height:auto; color:var(--fg); }
+  ol { padding-left:20px; }
+</style>
+</head>
+<body>
+<main>
+<header data-spec="summary">
+  <h1>explorer-bcd-project-dir</h1>
+  <p>Three changes, all in the shared root util (the PM spec needs it to work with the explorer closed): a <code>file</code> detector so loose outside files resolve to their own folder, a <code>:bcd</code> hook on file buffers, and a one-line session fix. The first change alone fixes the reported bug.</p>
+  <p class="muted">PM spec: <code>docs/pm-specs/explorer-bcd-project-dir.md</code>. Worktree: <code>~/.config/BeastVim-explorer-bcd-project-dir</code>, branch <code>feat/explorer-bcd-project-dir</code> from <code>origin/main</code>.</p>
+</header>
+
+<section data-spec="problem">
+  <h2>What I found (reproduced in tmux)</h2>
+  <div class="card"><b>Git project outside:</b> explorer re-roots, but <code>:pwd</code> stays on the first project, so finder, <code>:grep</code>, <code>:!</code> search the wrong place.</div>
+  <div class="card"><b>Loose file outside (reported bug):</b> <code>Util.root()</code> falls to the <code>cwd</code> detector, returns the starting folder, equal to the tree root, so nothing re-roots.</div>
+  <div class="card"><b class="bad">Unrelated bug found on the way:</b> <code>Util.root.setup()</code> registers the cache-clearing autocmds but nothing calls it. The <code>BeastVim-root_cache</code> group does not exist, so root results are cached per buffer forever.</div>
+</section>
+
+<section data-spec="flow">
+  <h2>How it flows</h2>
+  <svg viewBox="0 0 760 170" role="img" aria-label="flow">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <g fill="none" stroke="currentColor" stroke-width="1.3">
+      <rect id="n-open" x="10" y="20" width="150" height="50" rx="8"><title>:e file</title></rect>
+      <rect id="n-hook" x="210" y="20" width="170" height="50" rx="8"><title>BufReadPost / BufNewFile hook</title></rect>
+      <rect id="n-root" x="430" y="20" width="150" height="50" rx="8"><title>Util.root()</title></rect>
+      <rect id="n-bcd" x="610" y="20" width="140" height="50" rx="8"><title>:bcd root</title></rect>
+      <rect id="n-exp" x="210" y="100" width="170" height="50" rx="8"><title>explorer BufEnter</title></rect>
+      <path d="M160 45H208" marker-end="url(#ar)"/><path d="M380 45H428" marker-end="url(#ar)"/><path d="M580 45H608" marker-end="url(#ar)"/>
+      <path d="M85 70V125H208" marker-end="url(#ar)"/><path d="M380 125H505V72" marker-end="url(#ar)"/>
+    </g>
+    <g fill="currentColor" font-size="13" text-anchor="middle">
+      <text x="85" y="49">:e file</text><text x="295" y="49">root.lua hook</text><text x="505" y="42">Util.root()</text><text x="505" y="58">+ file detector</text><text x="680" y="49">:bcd root</text><text x="295" y="129">re-root if differs</text>
+    </g>
+  </svg>
+  <p class="muted">Hook and detector live in <code>util/root.lua</code>. The explorer is unchanged: its existing re-root already keys on <code>Util.root()</code>.</p>
+</section>
+
+<section data-spec="architecture-changes">
+  <h2>Files</h2>
+  <table>
+    <tr><th>Path</th><th>New / modified</th><th>What</th></tr>
+    <tr><td><code>lua/beast/util/root.lua</code></td><td>modified</td><td><code>file</code> detector, spec <code>{ "lang","lsp",{".git","lua"},"file","cwd" }</code>, <code>bufpath</code> for nonexistent files, <code>M.bcd(buf)</code>, <code>setup()</code> adds bcd autocmds</td></tr>
+    <tr><td><code>lua/beast/init.lua</code></td><td>modified</td><td>call <code>Util.root.setup()</code> after <code>_G.Util</code></td></tr>
+    <tr><td><code>lua/beast/libs/session/init.lua</code></td><td>modified</td><td><code>restart_sidecar_path()</code> uses <code>getcwd(-1, -1)</code></td></tr>
+    <tr><td><code>test/util/root_spec.lua</code></td><td>new</td><td>detector, cache, bcd hook</td></tr>
+    <tr><td><code>test/libs/explorer/bcd_project_dir_spec.lua</code></td><td>new</td><td>re-root for loose and git outside files, two windows, non-file buffers</td></tr>
+    <tr><td><code>test/libs/session/session_spec.lua</code></td><td>modified</td><td>sidecar path ignores <code>:bcd</code></td></tr>
+  </table>
+</section>
+
+<section data-spec="phases">
+  <h2>Phases</h2>
+  <div class="card" data-spec="phase-1">
+    <h3>Phase 1 - Loose outside files resolve to their own folder <span class="tag">fixes the reported bug, mergeable alone</span></h3>
+    <ol>
+      <li data-spec="phase-1-step-1"><b>Wire cache invalidation</b> in <code>init.lua</code>, as its <b>own separate commit</b> (<code>fix(util): ...</code>) with its own spec. Risk medium: roots now change on LSP attach and write. Cache clear runs before the explorer's handler.</li>
+      <li data-spec="phase-1-step-2"><b><code>bufpath</code> for nonexistent files</b>: parent realpath + basename, so <code>:e new.txt</code> has a path. Risk low.</li>
+      <li data-spec="phase-1-step-3"><b><code>file</code> detector</b>: normal file buffer outside the global directory and the argv directory returns its own folder. Files inside the start directory keep today's root. Risk medium: finder and other callers see the new root for loose outside files (intended).</li>
+      <li data-spec="phase-1-step-4"><b>Specs</b>: detector cases, cache clearing, explorer re-root for loose and git outside files and back.</li>
+    </ol>
+  </div>
+  <div class="card" data-spec="phase-2">
+    <h3>Phase 2 - Per-buffer <code>:bcd</code> and session fix <span class="tag">depends on phase 1</span></h3>
+    <ol>
+      <li data-spec="phase-2-step-1"><b>Session sidecar</b>: <code>getcwd(-1, -1)</code>. Land first, harmless alone. The <code>project_dir()</code> error fallback is left alone.</li>
+      <li data-spec="phase-2-step-2"><b><code>Util.root.bcd(buf)</code></b>: skip non-file buffers and the explorer; no-op when <code>getcwd(0,0,buf)</code> already equals the root (keeps <code>DirChanged</code> quiet). Risk medium: probe the equality check.</li>
+      <li data-spec="phase-2-step-3"><b>Autocmds</b> in <code>setup()</code>: <code>BufReadPost</code>, <code>BufNewFile</code>, and <code>LspAttach</code> (after cache clear). No <code>BufEnter</code> hook, a buffer keeps its directory. Same augroup, registered before the explorer's.</li>
+      <li data-spec="phase-2-step-4"><b>Specs</b>: two projects, <code>getcwd(0,0,buf)</code> and <code>haslocaldir</code>, switch back, terminal/help/quickfix/explorer get none, two windows, explorer closed, sidecar path.</li>
+    </ol>
+  </div>
+  <div class="card" data-spec="phase-3">
+    <h3>Phase 3 - Verify</h3>
+    <ol>
+      <li>Run specs for util, explorer, session, then <code>make test-parallel</code>.</li>
+      <li><code>bench-statusline</code> before and after (git_branch updates on <code>DirChanged</code>), <code>bench-explorer</code> unchanged.</li>
+      <li>tmux E2E with two projects and a loose folder against the PM scenarios.</li>
+    </ol>
+  </div>
+</section>
+
+<section data-spec="research">
+  <h2>Research</h2>
+  <p><b>Searched:</b> <code>getcwd</code>, <code>bcd</code>, <code>haslocaldir</code>, <code>DirChanged</code>, <code>Util.root</code>, <code>root.setup</code>, <code>bufpath</code>. <b>Decision:</b> Reuse the root util and explorer re-root, Use <code>:bcd</code>, Build only the detector and hook.</p>
+  <p><b>Deviation from the plan:</b> the plan puts the hook in the explorer. PM scenario 8 needs it without the explorer, so it lives in <code>util/root.lua</code>. The statusline <code>git_branch</code> resolves from the file path already, so the extra <code>DirChanged</code> run is cheap; measured anyway.</p>
+</section>
+
+<section data-spec="testing-strategy">
+  <h2>Testing strategy</h2>
+  <p>Headless: <code>test/util/root_spec.lua</code>, the explorer and session specs. Bench: <code>bench-statusline</code>, <code>bench-explorer</code>. Manual: tmux with <code>NVIM_APPNAME=BeastVim-explorer-bcd-project-dir</code> against PM scenarios 1 to 8, plus a pixel check of the explorer header after each re-root.</p>
+</section>
+
+<section data-spec="open-questions">
+  <h2>Open questions and follow-ups</h2>
+  <ul>
+    <li>Session keys on <code>Util.root()</code> of the current buffer; with a loose outside file current it is keyed on that file's folder. Unchanged here.</li>
+    <li>Follow-up, not in scope: plain <code>getcwd()</code> callers in finder <code>format.lua</code>, <code>match_hl.lua</code>, <code>review/init.lua</code>, <code>review/server/tools.lua</code>.</li>
+  </ul>
+</section>
+
+<section data-spec="success-criteria">
+  <h2>Success criteria</h2>
+  <ul>
+    <li>&#9744; Loose outside file: explorer re-roots and highlights it.</li>
+    <li>&#9744; Git project outside: explorer, <code>:pwd</code>, finder, <code>:grep</code> follow.</li>
+    <li>&#9744; Switching back restores explorer and <code>:pwd</code>; two windows each use their own.</li>
+    <li>&#9744; Terminal, help, quickfix, explorer buffer get no <code>:bcd</code>.</li>
+    <li>&#9744; Session restore and <code>:restart</code> keep each file's project and sidecar.</li>
+    <li>&#9744; Benches within noise; <code>Util.root.setup()</code> called; specs, stylua, lua-language-server clean.</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>

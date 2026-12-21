@@ -9,7 +9,8 @@
 --      - Add more in lua/beastvim/plugins/coding/lang/*.lua (root_spec field)
 --   2. "lsp" - Uses LSP workspace folders and root_dir from attached clients
 --   3. { ".git", "lua" } - Common project markers
---   4. "cwd" - Falls back to current working directory
+--   4. "file" - A file outside the starting directory with no markers: its own folder
+--   5. "cwd" - Falls back to current working directory
 --
 -- Customization:
 --   vim.g.root_spec = { "lang", "lsp", { ".git", "Cargo.toml" }, "cwd" }
@@ -31,7 +32,7 @@ local M = setmetatable({}, {
 
 -- Default detection spec: try language-specific patterns first, then LSP, then .git/lua, then cwd
 ---@type BeastRootSpec[]
-M.spec = { "lang", "lsp", { ".git", "lua" }, "cwd" }
+M.spec = { "lang", "lsp", { ".git", "lua" }, "file", "cwd" }
 
 -- Detectors registry
 M.detectors = {}
@@ -44,16 +45,38 @@ M.cache = {}
 ---@type table<string, string[]>?
 M._lang_patterns = nil
 
--- CWD detector - returns current working directory or directory from argv
-function M.detectors.cwd()
-	-- Check if nvim was launched with a directory argument
+-- Directory nvim was launched with (`nvim <dir>`), if any
+---@return string?
+local function argv_dir()
 	for i = 0, vim.fn.argc() - 1 do
 		local arg = vim.fn.argv(i)
 		if arg and arg ~= "" and vim.fn.isdirectory(arg) == 1 then
-			return { vim.fn.fnamemodify(arg, ":p"):gsub("/$", "") }
+			return (vim.fn.fnamemodify(arg, ":p"):gsub("/$", ""))
 		end
 	end
-	return { vim.uv.cwd() }
+end
+
+-- CWD detector - returns current working directory or directory from argv
+function M.detectors.cwd()
+	return { argv_dir() or vim.uv.cwd() }
+end
+
+-- File detector - a normal file outside the starting directory (and the directory argument) that no
+-- marker claimed: its own folder is its project. Files inside the starting directory fall through to
+-- "cwd", so they keep resolving to it.
+---@param buf number
+---@return string[]
+function M.detectors.file(buf)
+	local path = vim.bo[buf].buftype == "" and M.bufpath(buf)
+	-- stylua: ignore
+	if not path then return {} end
+	for _, start in ipairs({ vim.fn.getcwd(-1, -1), argv_dir() }) do
+		start = M.realpath(start)
+		if start and vim.fs.relpath(start, path) then
+			return {}
+		end
+	end
+	return { vim.fs.dirname(path) }
 end
 
 -- LSP detector - extracts roots from attached LSP clients
@@ -215,7 +238,14 @@ end
 ---@param buf number
 ---@return string?
 function M.bufpath(buf)
-	return M.realpath(vim.api.nvim_buf_get_name(assert(buf)))
+	local name = vim.api.nvim_buf_get_name(assert(buf))
+	local path = M.realpath(name)
+	if path or name == "" then
+		return path
+	end
+	-- Not on disk yet (`:e new.txt`): resolve through the folder it will be saved in.
+	local dir = M.realpath(vim.fs.dirname(name))
+	return dir and vim.fs.joinpath(dir, vim.fs.basename(name))
 end
 
 -- Get realpath of current working directory
@@ -362,12 +392,38 @@ function M.git()
 	return ret
 end
 
--- Setup autocmds for cache invalidation
+-- Give a file buffer its project root as a buffer-local directory (`:bcd`), so `:pwd`, `:grep`, `:!` and
+-- the finder run in that file's project (`:help project-dir`). Terminals, help, quickfix, the explorer
+-- and nameless buffers have no project and are left alone. Does nothing when already set to the root,
+-- so `DirChanged` stays quiet.
+---@param buf number
+function M.bcd(buf)
+	-- stylua: ignore
+	if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" or vim.api.nvim_buf_get_name(buf) == "" then return end
+	local root = M.get({ buf = buf, normalize = true })
+	if vim.fn.haslocaldir(-1, -1, buf) == 1 and vim.fn.getcwd(-1, -1, buf) == root then
+		return
+	end
+	vim.api.nvim_buf_call(buf, function()
+		vim.cmd.bcd(vim.fn.fnameescape(root))
+	end)
+end
+
+-- Setup autocmds: cache invalidation, and the per-buffer directory
 function M.setup()
+	local group = vim.api.nvim_create_augroup("BeastVim-root_cache", { clear = true })
 	vim.api.nvim_create_autocmd({ "LspAttach", "BufWritePost", "DirChanged", "BufEnter", "FileType" }, {
-		group = vim.api.nvim_create_augroup("BeastVim-root_cache", { clear = true }),
+		group = group,
 		callback = function(event)
 			M.cache[event.buf] = nil
+		end,
+	})
+	-- Registered after the cache clearing so `LspAttach` sees a fresh root. No `BufEnter` hook: a buffer
+	-- keeps its directory and Neovim applies it on every switch.
+	vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile", "LspAttach" }, {
+		group = group,
+		callback = function(event)
+			M.bcd(event.buf)
 		end,
 	})
 end

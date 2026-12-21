@@ -521,6 +521,23 @@ t.describe("session", function()
 			)
 		end)
 
+		t.it("finds the sidecar when the current buffer has its own directory", function()
+			t.eq(
+				true,
+				n.exec_lua(function()
+					local cwd = _G.make_repo("restart-c", { ["src/x.lua"] = "x", ["a.lua"] = "a" })
+					_G.explorer.close()
+					_G.wipe_buffers()
+					vim.cmd("edit a.lua")
+					vim.cmd.bcd(cwd .. "/src")
+					local path = _G.sessions_dir .. _G.encode(cwd) .. ".restart.json"
+					vim.fn.writefile({ vim.json.encode({ explorer = { root = cwd, open_dirs = {}, focus = "explorer" } }) }, path)
+					_G.session.restore_restart()
+					return vim.uv.fs_stat(path) == nil
+				end)
+			)
+		end)
+
 		t.it("does nothing when there is no restart sidecar", function()
 			t.eq(
 				true,

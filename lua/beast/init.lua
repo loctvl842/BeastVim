@@ -54,6 +54,7 @@ function M.setup(opts)
 	require("beast.visibility").setup(cfg.visibility)
 
 	_G.Util = require("beast.util") ---@type Beast.Util
+	Util.root.setup()
 	_G.Theme = Util.mod("beast.theme") ---@type Beast.Theme
 	_G.Key = Util.mod("beast.libs.key") ---@type Beast.Key
 	_G.Git = Util.mod("beast.libs.git") ---@type Beast.Git
