@@ -38,6 +38,7 @@ local function ensure_explorer(dir)
 		autocmds.mount()
 		sticky.mount()
 	end
+	watch.start_git()
 end
 
 --- Calls `on_done()` after the render (after the async git fetch when enabled).

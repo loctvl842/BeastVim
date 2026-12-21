@@ -1,4 +1,6 @@
+local git = require("beast.libs.explorer.git")
 local state = require("beast.libs.explorer.state")
+local sticky = require("beast.libs.explorer.sticky")
 local ui = require("beast.libs.explorer.ui")
 
 local uv = vim.uv
@@ -12,6 +14,21 @@ local M = {}
 local dirty_dirs = {}
 
 local DEBOUNCE_MS = 100
+
+-- Root of the git repo whose `.git` is being watched; nil when not watching.
+---@type string?
+local git_root = nil
+
+-- Keys in `state.watchers` that cannot collide with an absolute directory path.
+local GIT_DIR_KEY = "<git-dir>"
+local TREE_KEY = "<tree>"
+
+local function on_git_done()
+	-- stylua: ignore
+	if not (state.view and state.view:is_valid()) then return end
+	ui.flush()
+	sticky.refresh()
+end
 
 local function flush()
 	if not state.tree or not state.view or not state.view:is_valid() then
@@ -30,6 +47,8 @@ local function flush()
 	dirty_dirs = {}
 
 	ui.render()
+	-- The tree changed on disk, so git markers may have too (debounced, one job per burst).
+	git.schedule_refresh(on_git_done)
 end
 
 -- Single reusable debouncer for batched refreshes.
@@ -48,6 +67,41 @@ function M._schedule_refresh(dir_path)
 	debounced_flush()
 end
 
+--- Fast event context: the log is written from the main loop.
+---@param path string
+---@param err string
+local function event_failed(path, err)
+	vim.schedule(function()
+		log.warn("watch event failed", { path = path, err = err })
+	end)
+end
+
+--- Create an `fs_event` handle on `path` and store it in `state.watchers[key]`.
+--- A handle that fails to start is closed, logged and not stored.
+---@param key string
+---@param path string
+---@param flags uv.fs_event_start.flags
+---@param on_event fun(err?: string, filename?: string, events?: table)  fast-event context
+---@return boolean started
+local function start(key, path, flags, on_event)
+	local handle, new_err = uv.new_fs_event()
+	if not handle then
+		log.warn("watch failed", { path = path, err = new_err })
+		return false
+	end
+
+	-- `start` returns 0, or nil plus an error message (not an exception): a nil result is a failure.
+	local ok, started, start_err = pcall(handle.start, handle, path, flags, on_event)
+	if not ok or not started then
+		pcall(handle.close, handle)
+		log.warn("watch failed", { path = path, err = ok and start_err or started })
+		return false
+	end
+
+	state.watchers[key] = handle
+	return true
+end
+
 --- Start watching a directory for filesystem changes.
 --- No-op if already watching this path.
 ---@param dir_path string
@@ -55,31 +109,68 @@ function M.watch(dir_path)
 	-- stylua: ignore
 	if state.watchers[dir_path] then return end
 
-	local handle, new_err = uv.new_fs_event()
-	if not handle then
-		log.warn("watch failed", { path = dir_path, err = new_err })
-		return
-	end
-
-	-- `start` returns 0, or nil plus an error message (not an exception): a nil result is a failure.
-	local ok, started, start_err = pcall(handle.start, handle, dir_path, {}, function(err)
+	start(dir_path, dir_path, {}, function(err)
 		if err then
-			-- Fast event context: the log is written from the main loop.
-			vim.schedule(function()
-				log.warn("watch event failed", { path = dir_path, err = err })
-			end)
-			return
+			return event_failed(dir_path, err)
 		end
 		M._schedule_refresh(dir_path)
 	end)
+end
 
-	if not ok or not started then
-		pcall(handle.close, handle)
-		log.warn("watch failed", { path = dir_path, err = ok and start_err or started })
-		return
+--- Start the watchers that keep git markers live. No-op when already started or when the tree is
+--- not inside a git repository.
+---   * `.git`: `git add`, `commit`, `checkout` only touch `.git`, so no directory watcher sees them.
+---   * the whole tree root, recursively (macOS and Windows; elsewhere libuv watches the root only):
+---     an edit inside a collapsed folder changes that folder's marker, and no per-directory
+---     watcher exists for it.
+function M.start_git()
+	-- stylua: ignore
+	if git_root or not state.tree then return end
+	local root = git.resolve_root()
+	-- stylua: ignore
+	if not root then return end
+
+	local git_dir = root .. "/.git"
+	local started = false
+	if vim.fn.isdirectory(git_dir) == 1 then
+		started = start(GIT_DIR_KEY, git_dir, {}, function(err, filename)
+			if err then
+				return event_failed(git_dir, err)
+			end
+			-- The lock files (`index.lock`, `HEAD.lock`, ...) come and go inside every git command.
+			if filename == "index" or filename == "HEAD" then
+				vim.schedule(function()
+					git.schedule_refresh(on_git_done)
+				end)
+			end
+		end)
+	else
+		-- A worktree or submodule: `.git` is a file. Not watched (focus and save still refresh).
+		log.debug("git dir not watched", { path = git_dir })
 	end
 
-	state.watchers[dir_path] = handle
+	local tree_root = state.tree.root.path
+	started = start(TREE_KEY, tree_root, { recursive = true }, function(err, filename)
+		if err then
+			return event_failed(tree_root, err)
+		end
+		-- `.git` is the other handle's job (and its objects churn on every commit).
+		-- Anything inside an ignored directory (build output, node_modules) cannot change a marker.
+		if not filename or filename == ".git" or vim.startswith(filename, ".git/") then
+			return
+		end
+		if git.is_ignored(tree_root .. "/" .. filename) then
+			return
+		end
+		vim.schedule(function()
+			git.schedule_refresh(on_git_done)
+		end)
+	end) or started
+	-- Nothing started (both failed, already warned): stay unstarted so the next open retries.
+	if started then
+		git_root = root
+		log.info("git watcher started", { path = root })
+	end
 end
 
 --- Stop watching a directory.
@@ -103,6 +194,11 @@ function M.stop_all()
 	end
 
 	dirty_dirs = {}
+
+	if git_root then
+		log.info("git watcher stopped", { path = git_root })
+		git_root = nil
+	end
 
 	if debounced_flush then
 		debounced_flush:close()

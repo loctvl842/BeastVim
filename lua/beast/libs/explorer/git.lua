@@ -5,6 +5,9 @@
 --- the direct file status or a per-directory aggregate (highest-priority badge
 --- among any descendant). Single linear pass — no sort, no propagate stage.
 ---
+--- Status always runs with `--no-optional-locks`: a plain `git status` may rewrite
+--- `.git/index`, which the git watcher in watch.lua would see as a change (a refresh loop).
+---
 --- Other modules read `node.git_status` during rendering — this module never
 --- touches highlights or extmarks directly.
 
@@ -326,7 +329,40 @@ local function resolve_git_root()
 	return vim.fn.fnamemodify(git_dir, ":h")
 end
 
+M.resolve_root = resolve_git_root
+
+--- True when `path` is an ignored entry, or lies inside an ignored directory, per the last status.
+--- Pure string and table work, so it is safe in a fast event callback.
+---@param path string  absolute
+---@return boolean
+function M.is_ignored(path)
+	local status = state.git.status
+	-- stylua: ignore
+	if not status then return false end
+
+	while path and path ~= "" do
+		local st = status[path]
+		if st and st.kind == "ignored" then
+			return true
+		end
+		path = path:match("^(.*)/[^/]*$")
+	end
+	return false
+end
+
 local DEBOUNCE_MS = 200
+
+--- argv for a read-only `git status` (see the header on `--no-optional-locks`).
+---@param root string  git root
+---@param file? string  limit to one path
+---@return string[]
+local function status_cmd(root, file)
+	local cmd = { "git", "-C", root, "--no-optional-locks", "status", "--porcelain=v2", "--ignored", "-z" }
+	if file then
+		vim.list_extend(cmd, { "--", file })
+	end
+	return cmd
+end
 
 -- Pending hints accumulated across the debounce window. When schedule_refresh
 -- is called multiple times before the timer fires:
@@ -363,7 +399,7 @@ local function refresh_file(file, on_done)
 		return
 	end
 
-	vim.system({ "git", "-C", root, "status", "--porcelain=v2", "--ignored", "-z", "--", file }, { text = true }, function(result)
+	vim.system(status_cmd(root, file), { text = true }, function(result)
 		vim.schedule(function()
 				-- stylua: ignore
 				if not state.tree or not state.view or not state.view:is_valid() then
@@ -465,7 +501,7 @@ function M.refresh(opts)
 	end
 	local started = vim.uv.hrtime()
 	log.info("git refresh start", { path = root })
-	git_job = vim.system({ "git", "-C", root, "status", "--porcelain=v2", "--ignored", "-z" }, { text = true }, function(result)
+	git_job = vim.system(status_cmd(root), { text = true }, function(result)
 		git_job = nil
 		vim.schedule(function()
 			if not state.tree or not state.view or not state.view:is_valid() then

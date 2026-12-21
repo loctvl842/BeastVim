@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: explorer-live-git</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --ok:#2f7d32; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --ok:#6cc070; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:32px 0; }
+  h1 { margin:0 0 6px; } h2 { margin:0 0 10px; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:10px 0; }
+  .muted { color:var(--muted); }
+  pre { margin:8px 0 0; padding:10px 12px; background:var(--bg); border:1px solid var(--line); border-radius:8px; overflow-x:auto; font:13px/1.45 ui-monospace, Menlo, monospace; }
+  .label { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--accent); font-weight:600; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  @media (max-width:640px) { .row { grid-template-columns:1fr; } }
+  ul { padding-left:20px; } li { margin:3px 0; }
+  details > summary { cursor:pointer; font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+<header data-spec="summary">
+  <h1>Explorer git markers stay live</h1>
+  <p>While Neovim sits in the background and an agent (or you, in another terminal) works in the project, the explorer's git markers follow along within about a second: edits, new and deleted files, <code>git add</code>, <code>git commit</code>, branch switches. No focus needed, no file needs to be open.</p>
+</header>
+
+<section data-spec="problem">
+  <h2>The problem today</h2>
+  <div class="card">
+    <p>The tree already updates live: new files and renames appear at once. The git markers do not. A file the agent just edited shows no change, a committed file still shows as modified. They only catch up when you click back into Neovim.</p>
+    <p class="muted">The part of the explorer meant to answer "what changed?" is the part that is stale while things are changing.</p>
+  </div>
+</section>
+
+<section data-spec="target-behavior">
+  <h2>Target behavior</h2>
+  <p class="muted">Neovim in the background, only the explorer open. Each step happens in another terminal.</p>
+  <div class="row">
+    <div class="card"><div class="label">1. clean</div><pre>▾ myproject
+  ▸ lua
+    a.txt
+    b.txt</pre></div>
+    <div class="card"><div class="label">2. echo >> a.txt ; touch c.txt</div><pre>▾ myproject
+  ▸ lua
+    a.txt   M
+    b.txt
+    c.txt   U</pre></div>
+    <div class="card"><div class="label">3. git add a.txt c.txt</div><pre>▾ myproject
+  ▸ lua
+    a.txt   M (staged)
+    b.txt
+    c.txt   A (staged)</pre></div>
+    <div class="card"><div class="label">4. git commit</div><pre>▾ myproject
+  ▸ lua
+    a.txt
+    b.txt
+    c.txt</pre></div>
+  </div>
+  <p class="muted">Markers look exactly as they do today. They are just right at all times.</p>
+</section>
+
+<section data-spec="scenarios">
+  <h2>Scenarios</h2>
+  <div class="card" data-spec="scenario-1"><div class="label">1 - A file is edited by something else</div>
+    <p>Another terminal edits <code>a.txt</code>. Within about a second it shows its modified marker and the folders above it show the same cue. No click, no focus.</p></div>
+  <div class="card" data-spec="scenario-2"><div class="label">2 - Files are created and deleted</div>
+    <p>A new file shows as new, a deleted tracked file shows as deleted (or disappears, as the explorer already does), within about a second.</p></div>
+  <div class="card" data-spec="scenario-3"><div class="label">3 - Staging</div>
+    <p><code>git add a.txt</code> gives the staged look. <code>git restore --staged a.txt</code> takes it back.</p></div>
+  <div class="card" data-spec="scenario-4"><div class="label">4 - Committing</div>
+    <p><code>git commit</code> clears the markers of the committed files and of the folders above them.</p></div>
+  <div class="card" data-spec="scenario-5"><div class="label">5 - Switching branches</div>
+    <p>After <code>git checkout</code> the markers match the new branch: files that differ change, files that are the same stay.</p></div>
+  <div class="card" data-spec="scenario-6"><div class="label">6 - A burst of changes</div>
+    <p>An agent rewrites forty files in a few seconds. The markers settle once, shortly after the burst. No flicker, Neovim stays responsive, the work is not redone forty times.</p></div>
+  <div class="card" data-spec="scenario-7"><div class="label">7 - Nothing changes</div>
+    <p>Nobody touches the project: nothing happens. No repeated checks, no flicker, nothing in the log.</p></div>
+  <div class="card" data-spec="scenario-8"><div class="label">8 - Files are open too</div>
+    <p>An open file edited elsewhere reloads as it already does, and the explorer markers update with it.</p></div>
+  <div class="card" data-spec="scenario-9"><div class="label">9 - Not a git project</div>
+    <p>No markers, no errors, no extra work, as today.</p></div>
+  <div class="card" data-spec="scenario-10"><div class="label">10 - Closing the explorer</div>
+    <p>Closing it stops all watching. Reopening shows correct markers at once and starts watching again.</p></div>
+</section>
+
+<section data-spec="behavior-rules">
+  <h2>Behavior rules</h2>
+  <ul>
+    <li>Markers update by themselves within about a second, with or without focus, with or without open files.</li>
+    <li>A burst of changes gives one update after the burst, not one per change.</li>
+    <li>The explorer's own look-ups never cause more updates: one change, one update, then silence.</li>
+    <li>If nothing changed, nothing runs.</li>
+    <li>Opening, saving and focusing still refresh markers as before.</li>
+    <li>Not a git project, or git unavailable: as today, no error messages.</li>
+    <li>If the explorer cannot watch the project, markers still update on focus or save as today; the failure goes to the log only.</li>
+    <li>Only the explorer's markers are in scope. File-margin signs and line blame are unchanged.</li>
+  </ul>
+</section>
+
+<section data-spec="success-criteria">
+  <h2>Success criteria</h2>
+  <ul style="list-style:none;padding-left:0">
+    <li>&#9744; Edit in another terminal updates the marker within about a second (explorer only open, no focus)</li>
+    <li>&#9744; Creating and deleting files updates markers</li>
+    <li>&#9744; <code>git add</code> and <code>git restore --staged</code> update the staged look</li>
+    <li>&#9744; <code>git commit</code> clears the committed markers</li>
+    <li>&#9744; <code>git checkout</code> to another branch updates markers</li>
+    <li>&#9744; A burst causes one update, no flicker</li>
+    <li>&#9744; No changes means no update; one change never causes a second update by itself</li>
+    <li>&#9744; Closing the explorer stops this; reopening starts it again</li>
+    <li>&#9744; A non-git folder behaves exactly as today</li>
+    <li>&#9744; Focus, save and open still refresh as before</li>
+  </ul>
+</section>
+
+<section data-spec="out-of-scope">
+  <h2>Out of scope</h2>
+  <ul>
+    <li>File-margin change signs and line blame: still catch up on focus (separate piece of work).</li>
+    <li>Other repositories, submodules, or worktrees different from the open project.</li>
+    <li>New markers, colors or settings.</li>
+    <li>A "refreshing" indicator.</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>
