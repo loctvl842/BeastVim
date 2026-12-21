@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797868159077,
+  "lastUpdate": 1797868352042,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4537,6 +4537,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 43.840393000000006,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4297dbc6af4a9bc45fdb77b56abcb2534d45bf10",
+          "message": "Merge pull request #17 from loctvl842/feat/explorer-window-pin\n\nfeat(explorer): pin the explorer window so :only keeps it",
+          "timestamp": "2026-12-21T22:52:06+07:00",
+          "tree_id": "6b5fe9e2b51726bc9b7711db19ec340a66315769",
+          "url": "https://github.com/loctvl842/BeastVim/commit/4297dbc6af4a9bc45fdb77b56abcb2534d45bf10"
+        },
+        "date": 1797868351610,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 59.165626500000016,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 46.51551800000001,
             "unit": "ms"
           }
         ]
