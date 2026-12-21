@@ -85,11 +85,15 @@ function M.start(spec)
 	log.info("operation started", { name = spec.name })
 
 	op.timer = vim.uv.new_timer()
-	op.timer:start(SHOW_DELAY, FRAME_MS, vim.schedule_wrap(function()
-		if state.op == op then
-			paint(op)
-		end
-	end))
+	op.timer:start(
+		SHOW_DELAY,
+		FRAME_MS,
+		vim.schedule_wrap(function()
+			if state.op == op then
+				paint(op)
+			end
+		end)
+	)
 
 	op.task = vim.async.run(function()
 		local ok, err = spec.work()

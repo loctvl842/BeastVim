@@ -61,9 +61,13 @@ t.describe("explorer async operations", function()
 			local ticks = n.exec_lua(function()
 				local count = 0
 				local timer = vim.uv.new_timer()
-				timer:start(0, 20, vim.schedule_wrap(function()
-					count = count + 1
-				end))
+				timer:start(
+					0,
+					20,
+					vim.schedule_wrap(function()
+						count = count + 1
+					end)
+				)
 				_G.res = nil
 				require("beast.libs.explorer.ops").start({
 					name = "test",
@@ -102,9 +106,12 @@ t.describe("explorer async operations", function()
 			t.eq(false, second)
 			wait_done()
 			t.eq(true, n.exec_lua("return _G.res.ok"))
-			t.eq(true, n.exec_lua(function()
-				return _G.toasts[1].msg:find("Another operation is running", 1, true) ~= nil
-			end))
+			t.eq(
+				true,
+				n.exec_lua(function()
+					return _G.toasts[1].msg:find("Another operation is running", 1, true) ~= nil
+				end)
+			)
 		end)
 
 		t.it("reports a failing process with its reason and logs it", function()
