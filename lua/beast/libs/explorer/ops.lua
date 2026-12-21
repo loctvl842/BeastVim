@@ -40,12 +40,9 @@ local FRAME_MS = 100
 ---@param cmd string[]
 ---@return vim.SystemCompleted
 function M.system(cmd)
-	return vim.async.await(3, vim.system, cmd, {})
-end
-
----@return boolean
-function M.busy()
-	return state.op ~= nil
+	---@type vim.SystemCompleted
+	local r = vim.async.await(3, vim.system, cmd, {})
+	return r
 end
 
 --- False, with a notice, while an operation runs. Ask before prompting the user for the next one.
@@ -165,7 +162,7 @@ function M.cancel()
 	return true
 end
 
---- Quit cleanup: stop the process, no UI.
+--- Quit cleanup: stop the process. `quiet` skips the result toast and `on_done`: the editor is going away.
 function M.stop()
 	local op = state.op
 	if op then

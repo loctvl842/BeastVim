@@ -48,7 +48,7 @@ Blocking calls become awaited processes inside a task kept in `state.op`. `ops.l
 ---
 
 # Decision: the cancel key (resolved: option A, `<Esc><Esc>`)
-The PM spec says `<Esc>`. In the explorer `<Esc><Esc>` is already `search_exit` (with `nowait`), so a single `<Esc>` mapping would make the double press impossible. Proposal: cancel is the existing `<Esc><Esc>`. `search_exit` stays the one action on that key; when an operation is running it cancels it first, otherwise it leaves search as today. This needs `search_exit.available()` to stop depending only on the finder (it is true when an op is running). The PM spec wording changes from `<Esc>` to `<Esc><Esc>` (small edit, one line in two places) - to be confirmed in this review.
+The PM spec says `<Esc>`. In the explorer `<Esc><Esc>` is already `search_exit` (with `nowait`), so a single `<Esc>` mapping would make the double press impossible. Proposal: cancel is the existing `<Esc><Esc>`. `search_exit` stays the one action on that key; when an operation is running it cancels it first, otherwise it leaves search as today. `search_exit.available()` is now constant `true`, so the key is mapped without the finder too. The PM spec wording changes from `<Esc>` to `<Esc><Esc>` (small edit, one line in two places) - to be confirmed in this review.
 
 Alternative: a new `<C-c>` mapping through a new `cancel` action. Cleaner semantics, a key nobody uses in the explorer, but a new default mapping. Recommendation: `<Esc><Esc>`.
 
@@ -56,7 +56,7 @@ Alternative: a new `<C-c>` mapping through a new `cancel` action. Cleaner semant
 
 # Architecture Changes
 - `lua/beast/libs/explorer/actions/_remove.lua` (new, Phase 1): shared by delete and trash - `select_nodes(selected)` (the parent/child de-dup using `vim.fs.relpath`), `find_fallback_buffer`, `fallback_from_deleted_buffer`, `wipe_buffers(paths)`. Moves the duplicated code, no behavior change.
-- `lua/beast/libs/explorer/ops.lua` (new, Phase 2): `start(opts)`, `busy()`, `cancel()`, `system(cmd)` (await helper), `stop()` for quit.
+- `lua/beast/libs/explorer/ops.lua` (new, Phase 2): `start(opts)`, `available()`, `cancel()`, `system(cmd)` (await helper), `stop()` for quit.
 - `lua/beast/libs/explorer/state.lua` (modified): `op` field (`{ task, label, record, cancelled }`), cleared in `reset`.
 - `lua/beast/libs/explorer/actions/delete.lua`, `trash.lua` (modified, Phase 3): use `_remove`, run the batch as one op.
 - `lua/beast/libs/explorer/actions/_trash_cmd.lua` (modified, Phase 3): `move` becomes `move(path)` awaiting `ops.system`; picks the first available command as today.

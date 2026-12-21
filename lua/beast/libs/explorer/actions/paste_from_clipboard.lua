@@ -83,15 +83,12 @@ function PasteSession:start()
 end
 
 function PasteSession:finish()
-	-- Failures were already reported by the operation. They stay marked so the paste can be retried.
-	if #self.failed > 0 then
-		clipboard.write(self.failed, self.mode)
-		state.clipboard = { paths = self.failed, mode = self.mode }
-		ui.render()
-		return
+	-- Failures were already reported by the operation, and `_remove_from_clipboard` kept them marked
+	-- so the paste can be retried. Nothing failed: nothing is left on the clipboard.
+	if #self.failed == 0 then
+		clipboard.clear()
+		state.clipboard = nil
 	end
-	clipboard.clear()
-	state.clipboard = nil
 end
 
 function PasteSession:_current_src_path()
@@ -109,7 +106,8 @@ end
 --- one at a time (self.paths hasn't had its own head removed yet at this
 --- point — that's `_advance`'s job).
 function PasteSession:_remove_from_clipboard()
-	local remaining = {}
+	-- Failed paths stay marked (for a retry), ahead of what is still to be pasted.
+	local remaining = vim.list_extend({}, self.failed)
 	for i = 2, #self.paths do
 		remaining[#remaining + 1] = self.paths[i]
 	end
@@ -192,20 +190,15 @@ local function copy_path(src_path, dest_path)
 	return true, nil
 end
 
+--- Cross-device move: copy, then remove the original.
 ---@param src_path string
 ---@param dest_path string
 ---@return boolean ok
 ---@return string? err
-local function move_path(src_path, dest_path)
-	local ok, err = uv.fs_rename(src_path, dest_path)
-	if ok then
-		return true, nil
-	end
-
-	-- Cross-device fallback: copy then delete
+local function move_by_copy(src_path, dest_path)
 	local copied, copy_err = copy_path(src_path, dest_path)
 	if not copied then
-		return false, (err or "") .. " " .. (copy_err or "")
+		return false, copy_err
 	end
 
 	local r = ops.system({ "rm", "-rf", "--", src_path })
@@ -221,7 +214,7 @@ end
 ---@return string? err
 local function execute_plan(plan)
 	if plan.mode == "cut" then
-		return move_path(plan.src_path, plan.dest_path)
+		return move_by_copy(plan.src_path, plan.dest_path)
 	end
 	return copy_path(plan.src_path, plan.dest_path)
 end
@@ -244,6 +237,7 @@ function PasteSession:_on_plan_done(plan, res)
 		self:_remove_from_clipboard()
 	elseif not res.cancelled then
 		table.insert(self.failed, plan.src_path)
+		self:_remove_from_clipboard()
 	end
 
 	-- A cancel ends the paste, the clipboard keeps what was not done. A closed explorer cannot show
@@ -266,6 +260,13 @@ end
 ---@param plan Beast.Explorer.PastePlan
 function PasteSession:apply_plan(plan)
 	local cut = plan.mode == "cut"
+
+	-- A move on the same disk is a rename: instant, so no background operation and no notice.
+	if cut and uv.fs_rename(plan.src_path, plan.dest_path) then
+		self:_on_plan_done(plan, { ok = true, cancelled = false })
+		return
+	end
+
 	local what = ('"%s"'):format(plan.name)
 	local noun = cut and "Move" or "Copy"
 

@@ -8,6 +8,21 @@ local open = fixture.open
 local function setup(opts)
 	fixture.setup(opts)
 	n.exec_lua(function()
+		-- An in-memory OS clipboard: CI has no provider, and tests must not touch the real one.
+		local store = {}
+		vim.g.clipboard = {
+			name = "beast-test-memory",
+			copy = {
+				["+"] = function(lines, regtype)
+					store.v = { lines, regtype }
+				end,
+			},
+			paste = {
+				["+"] = function()
+					return store.v or { {}, "v" }
+				end,
+			},
+		}
 		package.loaded["beast.libs.confirm"] = setmetatable({ set_opts = function() end }, {
 			__call = function()
 				return 1
@@ -369,23 +384,9 @@ t.describe("explorer async operations", function()
 	end)
 
 	t.describe("paste", function()
-		---Mark `rel` (a path under the project) on the clipboard, with an in-memory OS clipboard.
+		---Mark `rel` (a path under the project) on the clipboard.
 		local function mark(rel, mode)
 			n.exec_lua(function(r, m)
-				local store = {}
-				vim.g.clipboard = {
-					name = "beast-test-memory",
-					copy = {
-						["+"] = function(lines, regtype)
-							store.v = { lines, regtype }
-						end,
-					},
-					paste = {
-						["+"] = function()
-							return store.v or { {}, "v" }
-						end,
-					},
-				}
 				require("beast.libs.explorer.clipboard").write({ _G.fx.root .. "/" .. r }, m)
 			end, rel, mode)
 		end
@@ -490,6 +491,36 @@ t.describe("explorer async operations", function()
 					return _G.toasts[#_G.toasts].msg:find("cancelled", 1, true) ~= nil
 				end)
 			)
+		end)
+
+		t.it("keeps a failed file marked when a later item of the same paste is cancelled", function()
+			if vim.uv.getuid() == 0 then
+				return
+			end
+			setup()
+			open()
+			n.exec_lua(function()
+				local clipboard = require("beast.libs.explorer.clipboard")
+				-- the first item does not exist (cp fails), the second hangs until cancelled
+				clipboard.write({ _G.fx.root .. "/missing.lua", _G.fx.root .. "/c.lua" }, "copy")
+				local system = vim.system
+				vim.system = function(cmd, ...)
+					if cmd[1] == "cp" and cmd[#cmd - 1]:find("c.lua", 1, true) then
+						cmd = { "sleep", "30" }
+					end
+					return system(cmd, ...)
+				end
+			end)
+			paste_into("src")
+			n.exec_lua(function()
+				vim.wait(3000, function()
+					return _G.fx.state.op ~= nil and _G.fx.state.op.label:find("c.lua", 1, true) ~= nil
+				end, 10)
+				require("beast.libs.explorer.ops").cancel()
+			end)
+			wait_idle()
+			local root = n.exec_lua("return _G.fx.root")
+			t.eq({ root .. "/missing.lua", root .. "/c.lua" }, clip_paths())
 		end)
 
 		t.it("does not start while another operation runs", function()
