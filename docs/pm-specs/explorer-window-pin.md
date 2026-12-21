@@ -131,11 +131,21 @@ Step 1: User quits Neovim with the explorer open, then restores the session.
   after restore :only still keeps it.
 ```
 
+## 8 — Splitting the explorer is refused
+
+```
+Step 1: Cursor is in the explorer.
+Step 2: User runs :vsplit, :split, or presses <C-w>v / <C-w>s
+  Nothing visible happens: there is still exactly one explorer, and the
+  cursor stays in it. The explorer never appears twice.
+```
+
 ---
 
 # Behavior Rules
 
 - `:only` and `:fclose` do not close the explorer. Commands that name the explorer itself (toggle, close key, `:q` while the cursor is in it) still close it.
+- The explorer cannot be split: there is never more than one explorer window.
 - Only the explorer window is protected. No other window changes behavior.
 - When the explorer is the only window left, Neovim still quits (or reveals an unsaved buffer) exactly as today.
 - Explorer width is unchanged by opening, splitting or `:only`, on either side of the screen.
@@ -151,6 +161,7 @@ Step 1: User quits Neovim with the explorer open, then restores the session.
 - [ ] Closing the last editing window still quits Neovim, or shows an unsaved buffer, as before
 - [ ] Opening a file, vertical split and horizontal split from the explorer leave its width unchanged
 - [ ] A window split from an editing window is not protected from `:only`
+- [ ] `:vsplit`, `:split`, `<C-w>v` and `<C-w>s` inside the explorer never leave two explorers
 - [ ] Session save and restore are unchanged
 
 ---

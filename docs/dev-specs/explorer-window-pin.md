@@ -115,6 +115,13 @@ The anchor for the explorer's own width is `config.side` (`"left"` -> `"left"`, 
 
 ---
 
+## Addendum: refuse splitting the explorer
+
+Requested after manual testing (screenshot: `:vsplit` in the explorer showed the explorer twice; `winfixbuf` does not stop a split from showing the same buffer). Added PM scenario 8.
+- `lua/beast/libs/explorer/autocmds.lua`: a `WinNew` autocmd, deferred with `vim.schedule`, closes any non-floating window other than the explorer that still shows the explorer buffer, puts the cursor back in the explorer and calls `ui.restore_width()`. Deferred so that `open.lua`/`split_open.lua`, which split from the explorer and `edit` a file in the same tick, are unaffected.
+- Tradeoff: the duplicate window exists for one event-loop tick before it is closed (a possible one-frame flicker), because a command cannot be vetoed from an autocmd. A synchronous close inside `WinNew` was not used (closing a window that is still being created is unsafe).
+- Spec: `window_pin_spec.lua` "refuses to split the explorer" (`:vsplit`, `:split`, `<C-w>v`, `<C-w>s`: one explorer window, same window count, cursor stays, width 30).
+
 ## Completed
 
 2026-12-21. Phase 1 (pin), Phase 2 (width restore through one shared helper), Phase 3 (tracker).
