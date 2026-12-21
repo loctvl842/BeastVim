@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797870451464,
+  "lastUpdate": 1797870946429,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4605,6 +4605,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 54.165378,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "033a73befd397a1250acf017a96a9da785f6307b",
+          "message": "Merge pull request #20 from loctvl842/feat/explorer-bcd-project-dir\n\nfeat(explorer): give every file its project as a buffer-local directory",
+          "timestamp": "2026-12-21T23:35:04+07:00",
+          "tree_id": "da7f2d291d786785ca8495004d7765193561ccf3",
+          "url": "https://github.com/loctvl842/BeastVim/commit/033a73befd397a1250acf017a96a9da785f6307b"
+        },
+        "date": 1797870945737,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 38.10484785,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 37.1546,
             "unit": "ms"
           }
         ]
