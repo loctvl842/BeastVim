@@ -175,11 +175,11 @@ local function persist(snapshot)
 	end
 end
 
---- Keyed by cwd (not project root): the restarted process starts in the same
---- cwd, before any buffer exists for `Util.root()` to resolve from.
+--- Keyed by the global cwd (not project root, not a buffer-local `:bcd`): the
+--- restarted process starts in the same global cwd, before any buffer exists for `Util.root()` to resolve from.
 ---@return string
 local function restart_sidecar_path()
-	return Config.dir .. encode(vim.fn.getcwd()) .. ".restart.json"
+	return Config.dir .. encode(vim.fn.getcwd(-1, -1)) .. ".restart.json"
 end
 
 local function save()
