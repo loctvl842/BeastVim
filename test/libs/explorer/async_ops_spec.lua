@@ -367,4 +367,145 @@ t.describe("explorer async operations", function()
 			)
 		end)
 	end)
+
+	t.describe("paste", function()
+		---Mark `rel` (a path under the project) on the clipboard, with an in-memory OS clipboard.
+		local function mark(rel, mode)
+			n.exec_lua(function(r, m)
+				local store = {}
+				vim.g.clipboard = {
+					name = "beast-test-memory",
+					copy = {
+						["+"] = function(lines, regtype)
+							store.v = { lines, regtype }
+						end,
+					},
+					paste = {
+						["+"] = function()
+							return store.v or { {}, "v" }
+						end,
+					},
+				}
+				require("beast.libs.explorer.clipboard").write({ _G.fx.root .. "/" .. r }, m)
+			end, rel, mode)
+		end
+
+		local function clip_paths()
+			return n.exec_lua(function()
+				local c = require("beast.libs.explorer.clipboard").read()
+				return c and c.paths or {}
+			end)
+		end
+
+		local function paste_into(row)
+			select_row(row)
+			n.exec_lua("require('beast.libs.explorer.actions.paste_from_clipboard').run()")
+		end
+
+		t.it("copies a file into a folder, keeps the original, clears the clipboard", function()
+			setup()
+			open()
+			mark("c.lua", "copy")
+			paste_into("src")
+			wait_idle()
+			t.eq(true, exists("src/c.lua"))
+			t.eq(true, exists("c.lua"))
+			t.eq({}, clip_paths())
+		end)
+
+		t.it("moves a file into a folder", function()
+			setup()
+			open()
+			mark("c.lua", "cut")
+			paste_into("src")
+			wait_idle()
+			t.eq(true, exists("src/c.lua"))
+			t.eq(false, exists("c.lua"))
+			t.eq({}, clip_paths())
+		end)
+
+		t.it("moves across devices by copying then removing the original", function()
+			setup()
+			open()
+			n.exec_lua(function()
+				vim.uv.fs_rename = function()
+					return nil, "EXDEV"
+				end
+			end)
+			mark("c.lua", "cut")
+			paste_into("src")
+			wait_idle()
+			t.eq(true, exists("src/c.lua"))
+			t.eq(false, exists("c.lua"))
+		end)
+
+		t.it("reports a failed copy and keeps the file marked for a retry", function()
+			if vim.uv.getuid() == 0 then
+				return
+			end
+			setup()
+			open()
+			n.exec_lua(function()
+				vim.fn.setfperm(_G.fx.root .. "/src", "r-xr-xr-x")
+			end)
+			mark("c.lua", "copy")
+			paste_into("src")
+			wait_idle()
+			n.exec_lua(function()
+				vim.fn.setfperm(_G.fx.root .. "/src", "rwxr-xr-x")
+			end)
+			t.eq(false, exists("src/c.lua"))
+			t.eq({ n.exec_lua("return _G.fx.root") .. "/c.lua" }, clip_paths())
+			t.eq(
+				true,
+				n.exec_lua(function()
+					return _G.toasts[#_G.toasts].msg:find("Copy failed", 1, true) ~= nil
+				end)
+			)
+		end)
+
+		t.it("cancel stops a running copy, keeps the clipboard and shows the real tree", function()
+			setup()
+			open()
+			n.exec_lua(function()
+				local system = vim.system
+				vim.system = function(cmd, ...)
+					if cmd[1] == "cp" then
+						cmd = { "sleep", "30" }
+					end
+					return system(cmd, ...)
+				end
+			end)
+			mark("c.lua", "copy")
+			paste_into("src")
+			n.exec_lua(function()
+				vim.wait(100)
+				require("beast.libs.explorer.ops").cancel()
+			end)
+			wait_idle()
+			t.eq({ n.exec_lua("return _G.fx.root") .. "/c.lua" }, clip_paths())
+			t.eq(
+				true,
+				n.exec_lua(function()
+					return _G.toasts[#_G.toasts].msg:find("cancelled", 1, true) ~= nil
+				end)
+			)
+		end)
+
+		t.it("does not start while another operation runs", function()
+			setup()
+			open()
+			mark("c.lua", "copy")
+			start_sleep(2)
+			paste_into("src")
+			t.eq(false, exists("src/c.lua"))
+			t.eq(
+				true,
+				n.exec_lua(function()
+					return _G.toasts[#_G.toasts].msg:find("Another operation", 1, true) ~= nil
+				end)
+			)
+			wait_done()
+		end)
+	end)
 end)

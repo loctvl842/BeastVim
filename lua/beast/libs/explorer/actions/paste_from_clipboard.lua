@@ -1,6 +1,7 @@
 local clipboard = require("beast.libs.explorer.clipboard")
 local config = require("beast.libs.explorer.config")
 local git = require("beast.libs.explorer.git")
+local ops = require("beast.libs.explorer.ops")
 local prompt = require("beast.libs.explorer.prompt")
 local state = require("beast.libs.explorer.state")
 local ui = require("beast.libs.explorer.ui")
@@ -58,7 +59,7 @@ end
 ---@field paths string[]
 ---@field mode PasteMode
 ---@field dest_dir_node Beast.Explorer.Node
----@field errors string[]
+---@field failed string[]  paths whose copy or move failed: they stay on the clipboard
 local PasteSession = setmetatable({}, {
 	__call = function(t, ...)
 		return t:new(...)
@@ -73,7 +74,7 @@ function PasteSession:new(opts)
 		paths = vim.deepcopy(opts.paths),
 		mode = opts.mode,
 		dest_dir_node = opts.dest_dir_node,
-		errors = {},
+		failed = {},
 	}, self)
 end
 
@@ -82,13 +83,15 @@ function PasteSession:start()
 end
 
 function PasteSession:finish()
+	-- Failures were already reported by the operation. They stay marked so the paste can be retried.
+	if #self.failed > 0 then
+		clipboard.write(self.failed, self.mode)
+		state.clipboard = { paths = self.failed, mode = self.mode }
+		ui.render()
+		return
+	end
 	clipboard.clear()
 	state.clipboard = nil
-
-	for _, err in ipairs(self.errors) do
-		log.warn("paste failed", { err = err })
-		Toast(err, vim.log.levels.WARN, { title = "Explorer" })
-	end
 end
 
 function PasteSession:_current_src_path()
@@ -99,14 +102,6 @@ end
 function PasteSession:_advance()
 	table.remove(self.paths, 1)
 	self:step()
-end
-
----@param self Beast.Explorer.PasteSession
----@param err string?
-function PasteSession:_add_error(err)
-	if err and err ~= "" then
-		table.insert(self.errors, err)
-	end
 end
 
 --- Drops the current head off both the shared register and this session's
@@ -184,14 +179,15 @@ function PasteSession:show_conflict_prompt(plan)
 	prompt.inline(dest_dir_node, dest_dir_node, on_confirm, on_cancel, name)
 end
 
+--- Copy and move run inside an `ops` task: they await their processes.
 ---@param src_path string
 ---@param dest_path string
 ---@return boolean ok
 ---@return string? err
 local function copy_path(src_path, dest_path)
-	vim.fn.system({ "cp", "-r", src_path, dest_path })
-	if vim.v.shell_error ~= 0 then
-		return false, "Copy failed: " .. vim.fn.fnamemodify(src_path, ":t")
+	local r = ops.system({ "cp", "-r", "--", src_path, dest_path })
+	if r.code ~= 0 then
+		return false, vim.trim(r.stderr or "")
 	end
 	return true, nil
 end
@@ -209,12 +205,12 @@ local function move_path(src_path, dest_path)
 	-- Cross-device fallback: copy then delete
 	local copied, copy_err = copy_path(src_path, dest_path)
 	if not copied then
-		return false, "Move failed: " .. vim.fn.fnamemodify(src_path, ":t") .. " (" .. (err or copy_err or "") .. ")"
+		return false, (err or "") .. " " .. (copy_err or "")
 	end
 
-	vim.fn.delete(src_path, "rf")
-	if vim.v.shell_error ~= 0 then
-		return false, "Move cleanup failed: " .. vim.fn.fnamemodify(src_path, ":t")
+	local r = ops.system({ "rm", "-rf", "--", src_path })
+	if r.code ~= 0 then
+		return false, "copied, but the original could not be removed: " .. vim.trim(r.stderr or "")
 	end
 
 	return true, nil
@@ -231,29 +227,61 @@ local function execute_plan(plan)
 end
 
 ---@param plan Beast.Explorer.PastePlan
-function PasteSession:apply_plan(plan)
-	local ok, err = execute_plan(plan)
-	if not ok then
-		self:_add_error(err)
-		self:_advance()
+---@param res Beast.Explorer.OpResult
+function PasteSession:_on_plan_done(plan, res)
+	local alive = state.tree ~= nil and state.view ~= nil and state.view:is_valid()
+
+	if alive then
+		-- Show what is really on disk, also after a failure or a cancel (a copy may be partial).
+		if plan.mode == "cut" then
+			state.tree:refresh(vim.fs.dirname(plan.src_path))
+		end
+		state.tree:refresh(self.dest_dir_node.path)
+	end
+	git.schedule_refresh()
+
+	if res.ok then
+		self:_remove_from_clipboard()
+	elseif not res.cancelled then
+		table.insert(self.failed, plan.src_path)
+	end
+
+	-- A cancel ends the paste, the clipboard keeps what was not done. A closed explorer cannot show
+	-- the prompts of the next steps.
+	if res.cancelled or not alive then
+		if alive then
+			ui.render()
+		end
 		return
 	end
 
-	git.schedule_refresh()
-
-	self:_remove_from_clipboard()
-
-	-- Render after successful copy/move
-	if plan.mode == "cut" then
-		state.tree:refresh(vim.fs.dirname(plan.src_path))
-	end
-
-	state.tree:refresh(self.dest_dir_node.path)
-
 	ui.render(function()
-		ui.focus_path(plan.dest_path)
+		if res.ok then
+			ui.focus_path(plan.dest_path)
+		end
 		self:_advance()
 	end)
+end
+
+---@param plan Beast.Explorer.PastePlan
+function PasteSession:apply_plan(plan)
+	local cut = plan.mode == "cut"
+	local what = ('"%s"'):format(plan.name)
+	local noun = cut and "Move" or "Copy"
+
+	ops.start({
+		name = "paste",
+		label = (cut and "Moving %s" or "Copying %s"):format(what),
+		done = (cut and "Moved %s" or "Copied %s"):format(what),
+		fail = ("%s failed: %s"):format(noun, what),
+		cancelled = ("%s of %s cancelled"):format(noun, what),
+		work = function()
+			return execute_plan(plan)
+		end,
+		on_done = function(res)
+			self:_on_plan_done(plan, res)
+		end,
+	})
 end
 
 -- --------------------------------------------------------------------------
@@ -284,6 +312,9 @@ local function ensure_destination_open(dest_dir_node, cb)
 end
 
 function M.run()
+  -- stylua: ignore
+  if not ops.available() then return end
+
 	local clip = clipboard.read()
 	if not clip then
 		Toast("Clipboard is empty", vim.log.levels.INFO, { title = "Explorer" })
