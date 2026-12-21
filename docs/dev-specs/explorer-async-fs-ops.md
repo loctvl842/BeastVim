@@ -47,7 +47,7 @@ Blocking calls become awaited processes inside a task kept in `state.op`. `ops.l
 
 ---
 
-# Decision needed: the cancel key
+# Decision: the cancel key (resolved: option A, `<Esc><Esc>`)
 The PM spec says `<Esc>`. In the explorer `<Esc><Esc>` is already `search_exit` (with `nowait`), so a single `<Esc>` mapping would make the double press impossible. Proposal: cancel is the existing `<Esc><Esc>`. `search_exit` stays the one action on that key; when an operation is running it cancels it first, otherwise it leaves search as today. This needs `search_exit.available()` to stop depending only on the finder (it is true when an op is running). The PM spec wording changes from `<Esc>` to `<Esc><Esc>` (small edit, one line in two places) - to be confirmed in this review.
 
 Alternative: a new `<C-c>` mapping through a new `cancel` action. Cleaner semantics, a key nobody uses in the explorer, but a new default mapping. Recommendation: `<Esc><Esc>`.
@@ -120,11 +120,30 @@ Alternative: a new `<C-c>` mapping through a new `cancel` action. Cleaner semant
 - Manual: `~/explorer-bigdir-test` (many-small, few-large, deep, target, no-write-target, link-to-many-small) against PM scenarios 1 to 11 with `NVIM_APPNAME=BeastVim-explorer-async-fs-ops nvim ~/explorer-bigdir-test`: paste `many-small` into `target`, delete the copy, trash `few-large`, paste into `no-write-target`, cancel mid-way, start a second op, `:qa` mid-copy then `pgrep cp rm`.
 
 # Success Criteria
-- [ ] Pasting or deleting `many-small` and `few-large` does not freeze Neovim (a 20 ms timer keeps ticking in the spec, typing works by hand).
-- [ ] The progress toast shows only for slow operations and becomes a success, error or cancelled toast.
-- [ ] Tree, git markers and clipboard markers are right after success, failure and cancel.
-- [ ] Cancel (decided key) stops the process; no `cp`/`rm`/trash process after cancel or `:qa`.
-- [ ] A second operation is refused with the notice; the first is undisturbed.
-- [ ] Closing the explorer mid-run does not error; the result toast still appears.
-- [ ] Symlinks are removed, never followed.
-- [ ] `make test` green, explorer bench unchanged, no lint warnings.
+- [x] Pasting or deleting `many-small` and `few-large` does not freeze Neovim (a 20 ms timer keeps ticking in the spec, typing works by hand).
+- [x] The progress toast shows only for slow operations and becomes a success, error or cancelled toast.
+- [x] Tree, git markers and clipboard markers are right after success, failure and cancel.
+- [x] Cancel (decided key) stops the process; no `cp`/`rm`/trash process after cancel or `:qa`.
+- [x] A second operation is refused with the notice; the first is undisturbed.
+- [x] Closing the explorer mid-run does not error; the result toast still appears.
+- [x] Symlinks are removed, never followed.
+- [x] `make test` green, explorer bench unchanged, no lint warnings.
+
+---
+
+## Completed
+
+2026-12-21. All five phases: shared remove helpers, the `ops.lua` runner, async delete and trash, async paste, cancel key and quit cleanup.
+
+- `29570df` docs(explorer): add the async fs ops PM and dev specs
+- `7d2dc36` refactor(explorer): share the remove helpers between delete and trash
+- `d6e77aa` feat(explorer): add a single-flight runner for background fs operations
+- `1ba1c10` style(explorer): format ops.lua
+- `1cf0e6e` feat(explorer): delete and trash run in the background
+- `f210671` feat(explorer): copy and move run in the background
+- `c581111` feat(explorer): cancel a running operation with the search-exit key, stop it on quit
+- `ddaabe6` test(explorer): the double Escape stays mapped without the finder
+
+Probes (40k-file tree, 0.13): `cp -r` took 8.9 s with 428 ticks of a 20 ms timer, `rm -rf` 1.5 s with 72 ticks (UI live); `task:close()` mid-copy leaves no `cp` process and `on_complete` still fires (err `closed`); `:qa` mid-operation leaves no process.
+Verification: `make test-parallel` 2214 tests in 99 files pass (explorer: 20 new in `async_ops_spec.lua`); explorer bench mixed 519.56 us (baseline 469 to 524, soft target 500 us missed before this change too, hard threshold 2000 us).
+Deviation: the buffer wipe stays in `_remove.finish`, not a separate helper; `<Esc><Esc>` is now always mapped in the explorer (it used to be mapped only with the finder).
