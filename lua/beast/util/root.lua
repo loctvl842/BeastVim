@@ -388,12 +388,38 @@ function M.git()
 	return ret
 end
 
--- Setup autocmds for cache invalidation
+-- Give a file buffer its project root as a buffer-local directory (`:bcd`), so `:pwd`, `:grep`, `:!` and
+-- the finder run in that file's project (`:help project-dir`). Terminals, help, quickfix, the explorer
+-- and nameless buffers have no project and are left alone. Does nothing when already set to the root,
+-- so `DirChanged` stays quiet.
+---@param buf number
+function M.bcd(buf)
+	-- stylua: ignore
+	if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" or vim.api.nvim_buf_get_name(buf) == "" then return end
+	local root = M.get({ buf = buf, normalize = true })
+	if vim.fn.haslocaldir(-1, -1, buf) == 1 and vim.fn.getcwd(-1, -1, buf) == root then
+		return
+	end
+	vim.api.nvim_buf_call(buf, function()
+		vim.cmd.bcd(vim.fn.fnameescape(root))
+	end)
+end
+
+-- Setup autocmds: cache invalidation, and the per-buffer directory
 function M.setup()
+	local group = vim.api.nvim_create_augroup("BeastVim-root_cache", { clear = true })
 	vim.api.nvim_create_autocmd({ "LspAttach", "BufWritePost", "DirChanged", "BufEnter", "FileType" }, {
-		group = vim.api.nvim_create_augroup("BeastVim-root_cache", { clear = true }),
+		group = group,
 		callback = function(event)
 			M.cache[event.buf] = nil
+		end,
+	})
+	-- Registered after the cache clearing so `LspAttach` sees a fresh root. No `BufEnter` hook: a buffer
+	-- keeps its directory and Neovim applies it on every switch.
+	vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile", "LspAttach" }, {
+		group = group,
+		callback = function(event)
+			M.bcd(event.buf)
 		end,
 	})
 end

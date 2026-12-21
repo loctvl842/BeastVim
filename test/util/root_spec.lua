@@ -110,3 +110,109 @@ t.describe("Util.root file detector", function()
 		)
 	end)
 end)
+
+t.describe("Util.root per-buffer directory", function()
+	t.before_each(function()
+		h.clear()
+		fixture()
+		n.exec_lua(function()
+			Util.root.setup()
+			---Open `rel` in the current window and return its buffer.
+			function _G.rt.open(rel)
+				vim.cmd.edit(vim.fn.fnameescape(_G.rt.base .. "/" .. rel))
+				return vim.api.nvim_get_current_buf()
+			end
+			---Buffer-local directory of `buf`, or nil when it has none.
+			function _G.rt.bcd_of(buf)
+				return vim.fn.haslocaldir(-1, -1, buf) == 1 and vim.fn.getcwd(-1, -1, buf) or nil
+			end
+		end)
+	end)
+
+	t.it("gives each file buffer its project as its directory", function()
+		t.eq(
+			{ true, true, true },
+			n.exec_lua(function()
+				local a = _G.rt.open("start/a.txt")
+				local b = _G.rt.open("other/b.txt")
+				local c = _G.rt.open("loose/c.txt")
+				return {
+					_G.rt.bcd_of(a) == _G.rt.base .. "/start",
+					_G.rt.bcd_of(b) == _G.rt.base .. "/other",
+					_G.rt.bcd_of(c) == _G.rt.base .. "/loose",
+				}
+			end)
+		)
+	end)
+
+	t.it("follows the current buffer and switches back", function()
+		t.eq(
+			{ "other", "start" },
+			n.exec_lua(function()
+				local a = _G.rt.open("start/a.txt")
+				_G.rt.open("other/b.txt")
+				local first = vim.fn.fnamemodify(vim.fn.getcwd(), ":t")
+				vim.cmd.buffer(a)
+				return { first, vim.fn.fnamemodify(vim.fn.getcwd(), ":t") }
+			end)
+		)
+	end)
+
+	t.it("gives a file that does not exist yet the project of its folder", function()
+		t.eq(
+			true,
+			n.exec_lua(function()
+				vim.cmd.edit(vim.fn.fnameescape(_G.rt.base .. "/other/new.txt"))
+				return _G.rt.bcd_of(vim.api.nvim_get_current_buf()) == _G.rt.base .. "/other"
+			end)
+		)
+	end)
+
+	t.it("leaves terminal, help and nofile buffers without a directory", function()
+		t.eq(
+			{ nil, nil, nil },
+			n.exec_lua(function()
+				_G.rt.open("other/b.txt")
+				vim.cmd.terminal()
+				local term = vim.api.nvim_get_current_buf()
+				vim.cmd.help("help")
+				local help = vim.api.nvim_get_current_buf()
+				vim.cmd.enew()
+				vim.bo.buftype = "nofile"
+				local scratch = vim.api.nvim_get_current_buf()
+				return { _G.rt.bcd_of(term), _G.rt.bcd_of(help), _G.rt.bcd_of(scratch) }
+			end)
+		)
+	end)
+
+	t.it("does not fire DirChanged again for a buffer that already has its directory", function()
+		t.eq(
+			0,
+			n.exec_lua(function()
+				local b = _G.rt.open("other/b.txt")
+				local fired = 0
+				vim.api.nvim_create_autocmd("DirChanged", {
+					callback = function()
+						fired = fired + 1
+					end,
+				})
+				Util.root.bcd(b)
+				return fired
+			end)
+		)
+	end)
+
+	t.it("gives two windows the directory of their own file", function()
+		t.eq(
+			{ "other", "start" },
+			n.exec_lua(function()
+				_G.rt.open("start/a.txt")
+				vim.cmd.vsplit() -- the new window opens on the left
+				_G.rt.open("other/b.txt")
+				local left = vim.fn.fnamemodify(vim.fn.getcwd(), ":t")
+				vim.cmd.wincmd("l")
+				return { left, vim.fn.fnamemodify(vim.fn.getcwd(), ":t") }
+			end)
+		)
+	end)
+end)
