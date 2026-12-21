@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797864370551,
+  "lastUpdate": 1797868159077,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4503,6 +4503,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 57.80041700000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "70c7a39573e2a051cf1704658e7b2df6788bfa6c",
+          "message": "Merge pull request #18 from loctvl842/feat/explorer-live-git\n\nfeat(explorer): keep git markers live without focus",
+          "timestamp": "2026-12-21T22:48:54+07:00",
+          "tree_id": "77b982e2603a1b873d598d98cbfd93313585c79e",
+          "url": "https://github.com/loctvl842/BeastVim/commit/70c7a39573e2a051cf1704658e7b2df6788bfa6c"
+        },
+        "date": 1797868158677,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 57.81724255000002,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 43.840393000000006,
             "unit": "ms"
           }
         ]
