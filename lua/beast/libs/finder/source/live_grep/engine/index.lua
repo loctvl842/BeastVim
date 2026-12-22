@@ -16,7 +16,7 @@
 -- One index per root. Rebuilds when the cwd changes. Freshness within a session
 -- is layered on via an fs_event watcher (refresh/tombstone).
 
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 local extract = require("beast.libs.finder.source.live_grep.engine.extract")
 local serialize = require("beast.libs.finder.source.live_grep.engine.serialize")
 

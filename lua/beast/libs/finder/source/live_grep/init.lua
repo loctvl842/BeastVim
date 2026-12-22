@@ -1,4 +1,4 @@
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 local bigram = require("beast.libs.finder.source.live_grep.engine.bigram")
 local config = require("beast.libs.finder.config")
 local index = require("beast.libs.finder.source.live_grep.engine.index")

@@ -3,7 +3,7 @@
 ---
 --- UI-free like the match pipeline: the owner is reached through a `Beast.Finder.Host`,
 --- and every callback captures its own query and state and stops once either is stale.
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 
 ---@class Beast.Finder.Pipeline.Stream
 local M = {}

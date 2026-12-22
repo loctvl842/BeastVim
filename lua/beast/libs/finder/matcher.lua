@@ -353,7 +353,7 @@ function M.run(items, filter, cfg, on_done, prev_state, topk_capacity)
 		local prev_scores = use_subset and prev_state.scores or nil
 
 		-- Progressive rendering: show partial results every ~16ms
-		local uv = vim.uv or vim.loop
+		local uv = vim.uv
 		local last_progress = uv.hrtime()
 		local PROGRESS_NS = 16e6 -- 16ms (~60fps)
 

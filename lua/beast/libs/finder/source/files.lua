@@ -1,4 +1,4 @@
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 local Queue = require("beast.libs.finder.queue")
 local visibility = require("beast.visibility")
 
