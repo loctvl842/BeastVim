@@ -23,11 +23,11 @@ t.describe("finder dedupe", function()
 
 	t.it("counts a repeated bigram once", function()
 		t.eq(
-			{ 1, 1 },
+			{ 1, 1, 2 },
 			n.exec_lua(function()
 				local base = "beast.libs.finder.source.live_grep.engine"
 				local bigram, extract = require(base .. ".bigram"), require(base .. ".extract")
-				return { #bigram.keys_of("aaaa"), #extract.keys("ab.ab") }
+				return { #bigram.keys_of("aaaa"), #extract.keys("ab.ab"), #bigram.keys_of("abab") }
 			end)
 		)
 	end)

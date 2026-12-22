@@ -61,7 +61,7 @@ t.describe("finder log", function()
 			end)
 		end)
 		local logged = entries()[1]
-		t.eq({ "warn", "forge request failed", "gitlab" }, { logged.level, logged.msg, logged.ctx.src })
+		t.eq({ "warn", "forge request failed", "gitlab", 1, "not_found" }, { logged.level, logged.msg, logged.ctx.src, logged.ctx.code, logged.ctx.kind })
 	end)
 
 	t.it("records a failed login check, and nothing for a cancelled one", function()
