@@ -15,6 +15,7 @@
 local api = vim.api
 local View = require("beast.libs.view")
 local diff = require("beast.libs.view.diff")
+local notice = require("beast.libs.git.notice")
 
 local M = {}
 
@@ -545,7 +546,7 @@ local function plan_preview(opts, st, source_buf, s, e)
 
 	if target == "unstaged" then
 		if #matched_unstaged == 0 then
-			vim.notify("No unstaged hunk in selection", vim.log.levels.INFO, { title = "beast.git" })
+			notice.info("No unstaged hunk in selection")
 			return nil
 		end
 		return {
@@ -560,7 +561,7 @@ local function plan_preview(opts, st, source_buf, s, e)
 
 	if target == "staged" then
 		if #matched_staged == 0 then
-			vim.notify("No staged hunk in selection", vim.log.levels.INFO, { title = "beast.git" })
+			notice.info("No staged hunk in selection")
 			return nil
 		end
 		return {
@@ -578,7 +579,7 @@ local function plan_preview(opts, st, source_buf, s, e)
 	-- staged and then edited again previews index↔buffer (what is still
 	-- unstaged), not the already-staged change.
 	if #matched_unstaged == 0 and #matched_staged == 0 then
-		vim.notify("No hunk in selection", vim.log.levels.INFO, { title = "beast.git" })
+		notice.info("No hunk in selection")
 		return nil
 	end
 	if #matched_unstaged > 0 then

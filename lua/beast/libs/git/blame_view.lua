@@ -22,6 +22,7 @@ local api = vim.api
 local View = require("beast.libs.view")
 local blame_mod = require("beast.libs.git.blame")
 local current_line_blame = require("beast.libs.git.current_line_blame")
+local notice = require("beast.libs.git.notice")
 
 local M = {}
 
@@ -143,7 +144,7 @@ local function fetch_and_fill(self)
 	local repo = require("beast.libs.git.repo")
 	repo.resolve(self.source_buf, function(ctx)
 		if not ctx then
-			vim.notify("beast.libs.git.blame_view: not in a git repo", vim.log.levels.WARN)
+			notice.warn("Not in a git repo")
 			self:close()
 			return
 		end
@@ -154,7 +155,7 @@ local function fetch_and_fill(self)
 			contents = contents,
 		}, function(blame, _)
 			if not blame then
-				vim.notify("beast.libs.git.blame_view: blame failed", vim.log.levels.WARN)
+				notice.fail(vim.log.levels.WARN, "Blame failed", "blame failed", { path = ctx.relpath })
 				self:close()
 				return
 			end
@@ -187,7 +188,12 @@ local function show_commit(self)
 		vim.system({ "git", "-C", ctx.toplevel, "show", "--stat", "--patch", sha }, { text = true }, function(result)
 			vim.schedule(function()
 				if result.code ~= 0 then
-					vim.notify("git show failed: " .. (result.stderr or ""), vim.log.levels.WARN)
+					notice.fail(
+						vim.log.levels.WARN,
+						"git show failed: " .. (result.stderr or ""),
+						"git show failed",
+						{ code = result.code, err = result.stderr, path = ctx.toplevel, detail = sha }
+					)
 					return
 				end
 				local lines = vim.split(result.stdout or "", "\n", { plain = true })
@@ -318,7 +324,7 @@ function M.open(source_win, opts)
 
 	local git = require("beast.libs.git")
 	if not git._get_state(source_buf) then
-		vim.notify("beast.libs.git.blame_view: buffer not attached", vim.log.levels.WARN)
+		notice.warn("Buffer not attached")
 		return
 	end
 

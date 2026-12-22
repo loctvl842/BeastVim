@@ -29,6 +29,8 @@
 -- synthesize a "Not Committed Yet" commit covering the requested range,
 -- avoiding a git invocation that would just fail.
 
+local notice = require("beast.libs.git.notice")
+
 local M = {}
 
 ---@class Beast.Git.CommitInfo
@@ -245,7 +247,12 @@ function M.run(ctx, opts, cb)
 			end
 			local ok, blame, commits = pcall(M._parse, result.stdout or "")
 			if not ok then
-				vim.notify("beast.libs.git.blame: parse error: " .. tostring(blame), vim.log.levels.WARN)
+				notice.fail(
+					vim.log.levels.WARN,
+					"Blame parse error: " .. tostring(blame),
+					"blame parse failed",
+					{ err = tostring(blame), path = ctx.relpath }
+				)
 				return cb(nil, nil)
 			end
 			cb(blame, commits)

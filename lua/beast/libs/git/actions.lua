@@ -17,15 +17,10 @@ local api = vim.api
 local apply_mod = require("beast.libs.git.apply")
 local hunks_mod = require("beast.libs.git.hunks")
 local patch = require("beast.libs.git.patch")
+local notice = require("beast.libs.git.notice")
 local repo = require("beast.libs.git.repo")
 
 local M = {}
-
----@param msg string
----@param level integer
-local function notify(msg, level)
-	vim.notify("[beast.git] " .. msg, level)
-end
 
 --- Re-run the diff pipeline after a successful index mutation; the base text
 --- changed so we need a fresh fetch.
@@ -57,12 +52,22 @@ local function with_path_data(buf, st, run)
 	end
 	repo.intent_to_add(st.ctx, function(ok, err)
 		if not ok then
-			notify("intent-to-add failed: " .. err, vim.log.levels.ERROR)
+			notice.fail(
+				vim.log.levels.ERROR,
+				"Intent-to-add failed: " .. err,
+				"intent-to-add failed",
+				{ err = err, path = st.ctx.relpath }
+			)
 			return
 		end
 		repo.get_path_data(st.ctx, function(data)
 			if not data then
-				notify("path-data still missing after intent-to-add", vim.log.levels.ERROR)
+				notice.fail(
+					vim.log.levels.ERROR,
+					"Path data still missing after intent-to-add",
+					"path data missing",
+					{ path = st.ctx.relpath }
+				)
 				return
 			end
 			if not api.nvim_buf_is_valid(buf) then
@@ -115,7 +120,7 @@ function M.stage_hunk(buf, lnum)
 	lnum = lnum or api.nvim_win_get_cursor(0)[1]
 	local st = get_state(buf)
 	if not st then
-		return notify("buffer not attached", vim.log.levels.WARN)
+		return notice.warn("Buffer not attached")
 	end
 
 	local unstaged_hunk = hunks_mod.find_at_buffer_line(st.hunks, lnum)
@@ -128,7 +133,7 @@ function M.stage_hunk(buf, lnum)
 		return M._unstage(buf, st, staged_hunk)
 	end
 
-	notify("no hunk under cursor", vim.log.levels.INFO)
+	notice.info("No hunk under cursor")
 end
 
 ---@param buf integer?
@@ -138,11 +143,11 @@ function M.unstage_hunk(buf, lnum)
 	lnum = lnum or api.nvim_win_get_cursor(0)[1]
 	local st = get_state(buf)
 	if not st then
-		return notify("buffer not attached", vim.log.levels.WARN)
+		return notice.warn("Buffer not attached")
 	end
 	local staged_hunk = hunks_mod.find_staged_at_buffer_line(st.staged_hunks, st.hunks, lnum)
 	if not staged_hunk then
-		return notify("no staged hunk under cursor", vim.log.levels.INFO)
+		return notice.info("No staged hunk under cursor")
 	end
 	M._unstage(buf, st, staged_hunk)
 end
@@ -157,7 +162,12 @@ function M._stage(buf, st, hunk)
 		local lines = patch.format(ref_lines, buf_lines, { hunk }, state_with_pd.path_data)
 		apply_mod.apply(state_with_pd.ctx, lines, false, function(ok, err)
 			if not ok then
-				return notify("stage failed: " .. err, vim.log.levels.ERROR)
+				return notice.fail(
+					vim.log.levels.ERROR,
+					"Stage failed: " .. err,
+					"stage failed",
+					{ err = err, path = st.ctx.relpath }
+				)
 			end
 			refresh_base_after_apply(buf)
 		end)
@@ -174,7 +184,12 @@ function M._unstage(buf, st, hunk)
 		local lines = patch.format(ref_lines, target_lines, { hunk }, state_with_pd.path_data)
 		apply_mod.apply(state_with_pd.ctx, lines, true, function(ok, err)
 			if not ok then
-				return notify("unstage failed: " .. err, vim.log.levels.ERROR)
+				return notice.fail(
+					vim.log.levels.ERROR,
+					"Unstage failed: " .. err,
+					"unstage failed",
+					{ err = err, path = st.ctx.relpath }
+				)
 			end
 			refresh_base_after_apply(buf)
 		end)
@@ -199,11 +214,11 @@ function M.reset_hunk(buf, lnum)
 	lnum = lnum or api.nvim_win_get_cursor(0)[1]
 	local st = get_state(buf)
 	if not st then
-		return notify("buffer not attached", vim.log.levels.WARN)
+		return notice.warn("Buffer not attached")
 	end
 	local hunk = hunks_mod.find_at_buffer_line(st.hunks, lnum)
 	if not hunk then
-		return notify("no hunk under cursor", vim.log.levels.INFO)
+		return notice.info("No hunk under cursor")
 	end
 
 	local base_lines = split_lines(st.base)
@@ -245,11 +260,11 @@ function M.stage_hunk_range(buf, s, e)
 	buf = buf or api.nvim_get_current_buf()
 	local st = get_state(buf)
 	if not st then
-		return notify("buffer not attached", vim.log.levels.WARN)
+		return notice.warn("Buffer not attached")
 	end
 	local selected = hunks_mod.find_in_range(st.hunks, s, e)
 	if #selected == 0 then
-		return notify("no hunks in selection", vim.log.levels.INFO)
+		return notice.info("No hunks in selection")
 	end
 	with_path_data(buf, st, function(state_with_pd)
 		local buf_lines = api.nvim_buf_get_lines(buf, 0, -1, false)
@@ -257,7 +272,12 @@ function M.stage_hunk_range(buf, s, e)
 		local lines = patch.format(ref_lines, buf_lines, selected, state_with_pd.path_data)
 		apply_mod.apply(state_with_pd.ctx, lines, false, function(ok, err)
 			if not ok then
-				return notify("stage range failed: " .. err, vim.log.levels.ERROR)
+				return notice.fail(
+					vim.log.levels.ERROR,
+					"Stage range failed: " .. err,
+					"stage range failed",
+					{ err = err, path = st.ctx.relpath }
+				)
 			end
 			refresh_base_after_apply(buf)
 		end)
@@ -271,11 +291,11 @@ function M.reset_hunk_range(buf, s, e)
 	buf = buf or api.nvim_get_current_buf()
 	local st = get_state(buf)
 	if not st then
-		return notify("buffer not attached", vim.log.levels.WARN)
+		return notice.warn("Buffer not attached")
 	end
 	local selected = hunks_mod.find_in_range(st.hunks, s, e)
 	if #selected == 0 then
-		return notify("no hunks in selection", vim.log.levels.INFO)
+		return notice.info("No hunks in selection")
 	end
 
 	-- Sort by b_start descending so the buffer rewrites later in the file
