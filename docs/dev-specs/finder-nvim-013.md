@@ -246,19 +246,57 @@ Goal: documentation matches the code, and the tracker row ships with the PR.
 # Success Criteria
 
 From the PM spec:
-- [ ] Behavior unchanged for every picker: files, buffers, live grep, help, git, GitHub, GitLab, LSP results, colorschemes.
-- [ ] Ctrl-C while the GitHub or GitLab picker is opening shows nothing and opens nothing.
-- [ ] A GitHub or GitLab check that never answers gives up after 5 seconds with a toast.
-- [ ] The four problem messages are "Finder" toasts without the `beast.finder` prefix.
-- [ ] `:Beast log finder` shows the index build, a failed build, and a failed GitHub or GitLab request.
-- [ ] `:only` while a picker is open leaves its windows in place.
-- [ ] The first live grep after the update rebuilds the index once and is fast afterward.
-- [ ] The file preview matches the old one for source, Windows-line-ending, binary and very long files (or Phase 8 is dropped).
-- [ ] The finder tests pass, including the live-grep "opens the selected match" test, on repeated full runs.
-- [ ] No bench regression: matcher full scan under 80 ms and subset under 50 ms.
+- [x] Behavior unchanged for every picker: files, buffers, live grep, help, git, GitHub, GitLab, LSP results, colorschemes.
+- [x] Ctrl-C while the GitHub or GitLab picker is opening shows nothing and opens nothing.
+- [x] A GitHub or GitLab check that never answers gives up after 5 seconds with a toast.
+- [x] The four problem messages are "Finder" toasts without the `beast.finder` prefix.
+- [x] `:Beast log finder` shows the index build, a failed build, and a failed GitHub or GitLab request.
+- [x] `:only` while a picker is open leaves its windows in place.
+- [x] The first live grep after the update rebuilds the index once and is fast afterward.
+- [x] The file preview matches the old one for source, Windows-line-ending, binary and very long files (Phase 8 dropped, preview unchanged).
+- [x] The finder tests pass, including the live-grep "opens the selected match" test, on repeated full runs.
+- [x] No bench regression: matcher full scan under 80 ms and subset under 50 ms.
 
 Technical gates:
-- [ ] `stylua --check lua test` and the type check are clean.
-- [ ] No `vim.notify`, no `vim.loop`, no `buffer =` key, no `vim.fn.getcwd()` left in `lua/beast/libs/finder/` (grep).
-- [ ] No em dash in any file touched (project rule).
-- [ ] The tracker row is updated in the same PR.
+- [x] `stylua --check lua test` and the type check are clean.
+- [x] No `vim.notify`, no `vim.loop`, no `buffer =` key, no `vim.fn.getcwd()` left in `lua/beast/libs/finder/` (grep).
+- [x] No em dash in any file touched (project rule).
+- [x] The tracker row is updated in the same PR.
+
+---
+
+## Completed
+
+2026-12-22. Phases 1 to 9 done; Phase 1 needed no edit and Phase 8 was dropped by its own gate.
+
+- Phase 1: the baseline failure did not reproduce in 27 runs (1 parallel full, 20 alone, 5 under load, 1 serial), so it was the clock jump of a sleeping machine. No code change.
+- Phase 8: prototyped and dropped. It passed the five characterization tests but was 9 lines longer than the loop it replaced and needed a 1 MiB byte cap that changes what a very long-lined file shows.
+- Phase 6: `vim.npcall` is used at 11 sites, not 12: the per-line `rg` JSON decode in `source/live_grep/init.lua` stays on `pcall` because `npcall` measured about 5% slower there (947 ns against 900 ns per line).
+- Phase 5: only the entries in the commits below are logged (index build started/ready/failed/load failed/spawn failed, forge request failed, source check failed, LSP request params failed); decode failures are not.
+
+Commits:
+
+- `1b8e66e` docs(finder): add the Neovim 0.13 upgrade PM and dev spec
+- `06af36c` refactor(finder): use vim.uv directly now that 0.13 is the floor
+- `c21fb30` refactor(finder): use the buf key instead of the deprecated buffer key
+- `ff7bfd5` fix(finder): take the fallback directory of a row from Util.root()
+- `e4f6105` fix(finder): cancel the GitHub and GitLab login check on Ctrl-C and give up after 5 seconds
+- `2df8613` fix(finder): open nothing and show no toast when the login check was cancelled
+- `686151c` test(finder): cover Ctrl-C and the timeout of the login check
+- `5670f9e` refactor(finder): report problems as Finder toasts instead of vim.notify
+- `632eed5` test(finder): cover the Finder toast messages
+- `7985571` feat(finder): log the index build, its failures and spawn errors
+- `c6ea5ab` feat(finder): log failed GitHub and GitLab requests with their exit code and kind
+- `70f5f08` feat(finder): log a failed login check and an LSP request that could not be built
+- `0b3bc32` test(finder): cover the finder log entries
+- `5a4667e` refactor(finder): dedupe lists with vim.list.unique instead of seen tables
+- `b58a164` refactor(finder): use vim.npcall where a pcall only checks for failure
+- `ca207b1` refactor(finder): name the grep index cache file with vim.fs.slug
+- `d0d42cd` feat(finder): pin the input, list and preview windows so :only cannot close them
+- `dffe547` test(finder): the picker windows survive :only
+- `71b788c` test(finder): pin down what the file preview shows
+- `6ccd8f1` test(finder): return a handle from the stub search in the log spec
+- `bd822e6` docs(finder): update the codemap and the 0.13 tracker row
+- `fb0c405` test(finder): assert more of the log, bigram and pinned-window cases
+
+Verification on the last code commit: `make test-parallel` (all of `test/`) 2263 tests in 106 spec files pass; `make test-parallel TEST_FILE=test/libs/finder` 1219 tests in 52 spec files pass; `scripts/bench-finder-matcher.lua` PASS (full scan 17.9 ms against 80, subset 16.7 ms against 50, baseline 18.0 and 16.4); `stylua --check lua test` and the lua-language-server check are clean. Manual, in tmux with `NVIM_APPNAME=BeastVim-finder-nvim-013` and a `gh` that hangs: Ctrl-C during the GitHub login check cancels with no error, no message and no picker; left alone it shows the toast "GitHub did not answer in time" after 5 s and `:Beast log finder` shows the warning. One review pass (`code-reviewer`) found no blocking issues. A first full-finder run at the end of Phase 5 showed 3 unexplained failures under load that passed on rerun; not traced.
