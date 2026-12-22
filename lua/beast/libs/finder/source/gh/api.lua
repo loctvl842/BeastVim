@@ -1,6 +1,8 @@
 --- Everything that talks to the `gh` CLI for the GitHub finder sources.
 --- Search results are normalized into finder items here so no other module sees raw API JSON.
 
+local log = Log.get("finder")
+
 ---@alias Beast.Finder.Gh.Repo Beast.Git.Remote
 
 ---@class Beast.Finder.Gh.Label
@@ -134,7 +136,7 @@ end
 
 ---@param res vim.SystemCompleted
 ---@return Beast.Finder.Gh.Error
-local function classify(res)
+local function classify_failure(res)
 	local err = res.stderr or ""
 	local ok, body = pcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
 	local api_msg = ok and type(body) == "table" and body.errors and body.errors[1] and body.errors[1].message or nil
@@ -157,6 +159,14 @@ local function classify(res)
 	end
 	local first = err:match("[^\r\n]+")
 	return { kind = "other", message = first or ("gh exited with code " .. tostring(res.code)) }
+end
+
+---@param res vim.SystemCompleted
+---@return Beast.Finder.Gh.Error
+local function classify(res)
+	local failure = classify_failure(res)
+	log.warn("forge request failed", { src = "github", code = res.code, kind = failure.kind })
+	return failure
 end
 
 ---@param res vim.SystemCompleted

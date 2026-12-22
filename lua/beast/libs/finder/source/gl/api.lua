@@ -3,6 +3,8 @@
 --- (see `gh/api.lua`), so no other module sees raw GitLab JSON.
 local pager = require("beast.libs.finder.source.pager")
 
+local log = Log.get("finder")
+
 ---@class Beast.Finder.Gl.Api
 local M = {}
 
@@ -82,7 +84,7 @@ end
 ---@param body string
 ---@param host string
 ---@return Beast.Finder.Gh.Error
-local function classify(res, status, headers, body, host)
+local function classify_failure(res, status, headers, body, host)
 	local err = res.stderr or ""
 	local lower = err:lower()
 	status = status or tonumber(err:match("HTTP (%d%d%d)"))
@@ -111,6 +113,18 @@ local function classify(res, status, headers, body, host)
 	end
 	local first = err:match("[^\r\n]*%S[^\r\n]*")
 	return { kind = "other", message = first and vim.trim(first) or ("glab exited with code " .. tostring(res.code)) }
+end
+
+---@param res vim.SystemCompleted
+---@param status? integer
+---@param headers table<string, string>
+---@param body string
+---@param host string
+---@return Beast.Finder.Gh.Error
+local function classify(res, status, headers, body, host)
+	local failure = classify_failure(res, status, headers, body, host)
+	log.warn("forge request failed", { src = "gitlab", code = res.code, kind = failure.kind })
+	return failure
 end
 
 ---@param res vim.SystemCompleted
