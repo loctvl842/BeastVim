@@ -136,14 +136,14 @@ function M.start_git()
 	-- `git add`, `commit`, `switch` rewrite `index` and `HEAD` of the real git dir: `<root>/.git`
 	-- for a normal checkout, elsewhere for a linked worktree or a submodule (`.git` is a file).
 	local repo = Util.gitdir.find(root)
-	local unsub = repo
-		and Util.gitdir.watch(repo.git_dir, function(name)
-			if name == "index" or name == "HEAD" then
-				git.schedule_refresh(on_git_done)
-			end
-		end)
-	local started = unsub and true or false
-	git_unsub = unsub or nil
+	git_unsub = repo
+			and Util.gitdir.watch(repo.git_dir, function(name)
+				if name == "index" or name == "HEAD" then
+					git.schedule_refresh(on_git_done)
+				end
+			end)
+		or nil
+	local started = git_unsub ~= nil
 
 	local tree_root = state.tree.root.path
 	started = start(TREE_KEY, tree_root, { recursive = true }, function(err, filename)
