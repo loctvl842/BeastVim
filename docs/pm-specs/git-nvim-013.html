@@ -36,7 +36,7 @@ AFTER (Toast, one title)
   +- Git ---------------------------+
   | No hunk under cursor            |
   +---------------------------------+</pre>
-<p>The multi-line blame result must still show three lines under "Git blame (line N)". If Toast cannot show it, that one notice keeps its look and the spec notes why.</p></div>
+<p><b>Outcome:</b> Toast joins a message into one row, so the three-line blame result keeps the floating notice titled "Git blame (line N)". Every other notice is a Toast.</p></div>
 <div class="card" data-spec="change-4"><span class="badge">P3</span><b>Change 4 - A diagnostic log for the lib</b>
 <p>Today the git lib writes nothing to the log, and some failures are swallowed silently. After: short entries so a wrong sign or failed action can be diagnosed without reproducing it. <b>Nothing changes on screen.</b></p>
 <pre>INFO   hunk staged / unstaged / reset      (once per action: buffer, file, hunk count)
@@ -63,7 +63,7 @@ Press again within seconds
   Before: "[beast.git] stage failed: ..." then gone
   After:  Toast "Git" / "Stage failed: ..." (error) + the reason in the log</pre></div>
 <div class="card" data-spec="scenario-3"><b>3 - Blame a line</b>
-<pre>Toast "Git blame (line 42)"
+<pre>Unchanged: floating notice "Git blame (line 42)"
   a1b2c3d  Ada Lovelace
   ada@example.com  2026-12-01 10:30
   fix: handle empty buffers</pre></div>

@@ -64,7 +64,7 @@ AFTER (Toast, one title)
 
 Repeating the same notice quickly merges into one Toast with an `x2` badge, as for every other Toast.
 
-The multi-line blame result needs a check: it must still show three lines (short hash and author, mail and date, summary) under the title "Git blame (line N)". If Toast cannot show it as three lines, this one notice keeps its current look and the spec notes why.
+**Outcome of the check:** Toast joins a message into one row, so the three-line blame result (short hash and author, mail and date, summary) cannot keep its three lines. That one notice keeps the floating notice with the title "Git blame (line N)", as this spec allows. Every other notice is a Toast.
 
 ## Change 4 - A diagnostic log for the lib (proposal P3, logging part)
 
@@ -120,7 +120,7 @@ Step 1: git refuses to apply the patch (for example the index is locked)
 
 ```
 Step 1: press the blame-line key on a committed line
-  After:  Toast "Git blame (line 42)"
+  After:  unchanged: the floating notice "Git blame (line 42)" (Toast would join the three lines into one row)
             a1b2c3d  Ada Lovelace
             ada@example.com  2026-12-01 10:30
             fix: handle empty buffers
@@ -195,7 +195,7 @@ Step 1: open a file, edit lines, stage a hunk, open the preview, open the blame 
 - [ ] Hunk signs, staged signs, preview and blame look and behave exactly as before.
 - [ ] No bench regression: diff bench stays at or under the baseline (20k lines 17.46 ms) and blame bench at or under 9.3 ms.
 - [ ] The three event handlers use the 0.13 key; the hunk preview and the blame side window still close when expected.
-- [ ] Every notice listed in scenarios 1 to 7 appears as a Toast titled Git with the right level; repeated notices merge.
+- [ ] Every notice listed in scenarios 1 to 7, except the three-line blame result, appears as a Toast titled Git with the right level; repeated notices merge.
 - [ ] Each failure scenario leaves a log entry with the reason, and scenario 8 can be answered from the log.
 - [ ] No log entry is written per keystroke, cursor move or redraw; benches are unchanged with logging on and off.
 - [ ] The git row in the tracker is updated in the same PR.

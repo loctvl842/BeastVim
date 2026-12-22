@@ -98,7 +98,7 @@ After the change the lib calls `vim.text.diff` and `vim.uv` directly, its three 
      - info: no hunk under cursor, no staged hunk under cursor, no hunks in selection (`actions.lua:131,145,206,252,278`), untracked or unresolved file (`init.lua:515`), blame toggle on and off (`init.lua:550,553`), the three preview selection notices (`preview.lua:548,563,581`, title now "Git").
      - warn: buffer not attached (`actions.lua:118,141,202,248,274`, `init.lua:511`, `blame_view.lua:322`), not in a git repo (`blame_view.lua:146`), no blame for line N (`init.lua:528`).
      - failures via `fail` (Toast plus log): intent-to-add failed and path data missing (`actions.lua:60,65`, error), stage, unstage and stage range failed (`actions.lua:160,177,260`, error, ctx `{ err = err, file = <buffer name> }`), blame parse error (`blame.lua:248`, warn, ctx `{ err = tostring(blame) }`), blame failed (`blame_view.lua:157`, warn), `git show` failed (`blame_view.lua:190`, warn, ctx `{ err = result.stderr, sha = sha }`).
-     - blame result (`init.lua:538`): `notice.info(table.concat(lines, "\n"), { title = "Git blame (line N)" })` (a title override on the helper).
+     - blame result (`init.lua:538`): stays on `vim.notify` with its title. Outcome of the Toast check: `toast/config.lua` `normalize_message` replaces newlines with a space, so a Toast cannot show the three lines. The PM spec allows this fallback. `notice.info` therefore has no title override.
    - Why: PM Change 3 and scenarios 1 to 7.
    - Depends on: Step 1
    - Risk: Medium (largest visible change; many sites, wording)
@@ -163,5 +163,5 @@ Convention (`DEVELOPMENT.md` logging section): short constant message, flat cont
 - [ ] Every notice in PM scenarios 1 to 7 is a Toast titled Git (blame: "Git blame (line N)") with the right level and wording; repeats merge.
 - [ ] Each failure leaves a log entry with the reason; success notices are Toasts only.
 - [ ] The diagnostic log entries of phase 4 exist, use the project's key names, and nothing logs per keystroke, cursor move or redraw (benches unchanged with logging on and off).
-- [ ] No `vim.notify` left under `lua/beast/libs/git/`.
+- [ ] No `vim.notify` left under `lua/beast/libs/git/` except the three-line blame result (Toast joins lines).
 - [ ] The tracker row is updated in the same PR; no CHANGELOG edits.

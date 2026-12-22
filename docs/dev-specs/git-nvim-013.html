@@ -51,7 +51,7 @@ code{font-size:13px;word-break:break-word}.badge{display:inline-block;font-size:
 <tr><td>info</td><td>no hunk / no staged hunk / no hunks in selection (<code>actions.lua:131,145,206,252,278</code>), untracked (<code>init.lua:515</code>), blame toggle (<code>init.lua:550,553</code>), preview selection (<code>preview.lua:548,563,581</code>)</td></tr>
 <tr><td>warn</td><td>buffer not attached (<code>actions.lua:118,141,202,248,274</code>, <code>init.lua:511</code>, <code>blame_view.lua:322</code>), not in a repo (<code>blame_view.lua:146</code>), no blame for line (<code>init.lua:528</code>)</td></tr>
 <tr><td>fail (Toast + log)</td><td>intent-to-add, path data (<code>actions.lua:60,65</code>); stage, unstage, stage range (<code>actions.lua:160,177,260</code>); parse error (<code>blame.lua:248</code>); blame failed (<code>blame_view.lua:157</code>); <code>git show</code> failed (<code>blame_view.lua:190</code>)</td></tr>
-<tr><td>blame result</td><td><code>init.lua:538</code>: three lines joined with <code>"\n"</code>, title "Git blame (line N)"</td></tr></table></li>
+<tr><td>blame result</td><td><code>init.lua:538</code>: stays on <code>vim.notify</code>. Toast joins newlines into a space (<code>toast/config.lua normalize_message</code>), so it cannot show three lines; the PM spec allows this fallback.</td></tr></table></li>
 <li>New <code>test/libs/git/notice_spec.lua</code>: stub Toast and Log with the explorer recorder; assert message, level, title, failure log with reason, no log for info.</li>
 <li>Commits <code>refactor(git): add a shared notice helper</code>, <code>feat(git): show notices as toasts and log failures</code>, <code>test(git): cover the notices</code>. Verify: tests, blame bench at or under 9.3 ms, E2E for PM scenarios 1 to 7 (including <code>x2</code> badge, forced stage failure via <code>.git/index.lock</code>, three-line blame Toast, log entries). If Toast cannot render the blame result, keep that one notice on its old path.</li></ol></div>
 <div class="card" data-spec="phase-4"><span class="badge">P3</span><b>Phase 4 - Diagnostic log</b> <span class="muted">risk low (no behavior change)</span>
@@ -82,6 +82,6 @@ code{font-size:13px;word-break:break-word}.badge{display:inline-block;font-size:
 <li>[ ] <code>vim.text.diff</code> and <code>vim.uv</code> direct; health and bench still read <code>diff.backend</code>.</li>
 <li>[ ] Three autocmds use <code>buf</code>; preview and blame window still close.</li>
 <li>[ ] Scenarios 1 to 7 are Toasts titled Git with right level and wording; repeats merge.</li>
-<li>[ ] Failures leave a log entry; success notices are Toasts only.</li><li>[ ] Phase 4 log entries exist with project key names; nothing logs per keystroke, cursor move or redraw; benches unchanged with logging on and off.</li><li>[ ] No <code>vim.notify</code> left under <code>libs/git</code>.</li>
+<li>[ ] Failures leave a log entry; success notices are Toasts only.</li><li>[ ] Phase 4 log entries exist with project key names; nothing logs per keystroke, cursor move or redraw; benches unchanged with logging on and off.</li><li>[ ] No <code>vim.notify</code> left under <code>libs/git</code> except the three-line blame result.</li>
 <li>[ ] Tracker updated in the same PR; no CHANGELOG edits.</li></ul></section>
 </main></body></html>
