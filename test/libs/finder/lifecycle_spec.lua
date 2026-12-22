@@ -51,6 +51,23 @@ t.describe("finder lifecycle", function()
 		t.it("lists the rows", function()
 			t.eq(true, F.has_row("a.lua") and F.has_row("c.lua"))
 		end)
+
+		t.it("keeps the input, list and preview windows when `:only` runs", function()
+			t.eq(
+				{ true, true, true },
+				n.exec_lua(function()
+					local panes = FH.panes()
+					vim.api.nvim_win_call(_G.main, function()
+						vim.cmd("only")
+					end)
+					return {
+						vim.api.nvim_win_is_valid(panes.input.win),
+						vim.api.nvim_win_is_valid(panes.list.win),
+						vim.api.nvim_win_is_valid(panes.preview.win),
+					}
+				end)
+			)
+		end)
 	end)
 
 	t.describe("opening again", function()
