@@ -129,7 +129,7 @@ function M.get(filter, cb)
 	ensure_cmd(filter.cwd)
 	if not M.cmd then
 		vim.schedule(function()
-			vim.notify("beast.libs.finder: no file-find binary (fd, rg, find)", vim.log.levels.WARN)
+			Toast("No file finder found (fd, rg or find)", vim.log.levels.WARN, { title = "Finder" })
 			cb(nil)
 		end)
 		return

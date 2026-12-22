@@ -103,7 +103,7 @@ end
 function M.start(query, host)
 	local source = query.source
 	if not source then
-		vim.notify("beast.libs.finder: query has no source", vim.log.levels.ERROR)
+		Toast("This search has no source", vim.log.levels.ERROR, { title = "Finder" })
 		return
 	end
 

@@ -49,7 +49,7 @@ function M.create(method, label)
 
 		local clients = vim.lsp.get_clients({ bufnr = buf, method = method })
 		if #clients == 0 then
-			vim.notify("beast.finder.lsp: no client supports " .. method, vim.log.levels.WARN)
+			Toast("No language server supports this request", vim.log.levels.WARN, { title = "Finder" })
 			cb(nil)
 			return
 		end
@@ -60,7 +60,7 @@ function M.create(method, label)
 		local enc = clients[1].offset_encoding or "utf-16"
 		local ok, params = pcall(vim.lsp.util.make_position_params, win, enc)
 		if not ok then
-			vim.notify("beast.finder: failed to build LSP params: " .. tostring(params), vim.log.levels.ERROR)
+			Toast("Could not build the language server request", vim.log.levels.ERROR, { title = "Finder" })
 			cb(nil)
 			return
 		end
@@ -122,7 +122,7 @@ function M.create(method, label)
 			end
 
 			if idx == 0 then
-				vim.notify("beast.finder.lsp: no " .. method:gsub("^textDocument/", "") .. " found", vim.log.levels.INFO)
+				Toast("No " .. method:gsub("^textDocument/", "") .. " found", vim.log.levels.INFO, { title = "Finder" })
 			end
 			cb(nil)
 		end)
