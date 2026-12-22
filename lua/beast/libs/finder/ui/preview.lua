@@ -136,6 +136,7 @@ function M.create(win_row, win_col, win_w, win_h)
 		zindex = 102,
 	})
 
+	View.win.wo(win, "winpinned", true)
 	View.win.wo(win, "winhl", "Normal:BeastFinderNormal,FloatBorder:BeastFinderBorder,FloatTitle:BeastFinderPreviewTitle")
 	View.win.wo(win, "wrap", false)
 	View.win.wo(win, "number", true)

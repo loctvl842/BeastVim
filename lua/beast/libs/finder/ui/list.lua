@@ -68,6 +68,7 @@ function M.create(win_row, win_col, win_w, win_h, border, separators)
 		zindex = 101,
 	})
 
+	View.win.wo(win, "winpinned", true)
 	View.win.wo(win, "cursorline", not separators)
 	View.win.wo(win, "scrolloff", 0)
 	View.win.wo(win, "wrap", false)
