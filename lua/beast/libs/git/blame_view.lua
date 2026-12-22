@@ -24,6 +24,8 @@ local blame_mod = require("beast.libs.git.blame")
 local current_line_blame = require("beast.libs.git.current_line_blame")
 local notice = require("beast.libs.git.notice")
 
+local log = Log.get("git")
+
 local M = {}
 
 local NS = api.nvim_create_namespace("beast_git_blame_view")
@@ -365,6 +367,7 @@ function M.open(source_win, opts)
 	setup_lifecycle(self)
 
 	current = self
+	log.info("blame view opened", { buf = source_buf })
 	fetch_and_fill(self)
 end
 

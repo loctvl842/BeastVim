@@ -20,6 +20,8 @@ local patch = require("beast.libs.git.patch")
 local notice = require("beast.libs.git.notice")
 local repo = require("beast.libs.git.repo")
 
+local log = Log.get("git")
+
 local M = {}
 
 --- Re-run the diff pipeline after a successful index mutation; the base text
@@ -32,7 +34,10 @@ local M = {}
 --- statusline counters, etc.) should subscribe to that User event. Event
 --- `data` carries `{ buf = <bufnr>, file = <absolute path or ""> }`.
 ---@param buf integer
-local function refresh_base_after_apply(buf)
+---@param event string log message: "hunk staged" | "hunk unstaged"
+---@param n integer hunks applied
+local function refresh_base_after_apply(buf, event, n)
+	log.info(event, { buf = buf, path = api.nvim_buf_get_name(buf), n = n })
 	-- Delegate via the public scheduler; avoids a circular require with init.lua.
 	require("beast.libs.git").refresh(buf, { base = true, head = false })
 	pcall(api.nvim_exec_autocmds, "User", {
@@ -169,7 +174,7 @@ function M._stage(buf, st, hunk)
 					{ err = err, path = st.ctx.relpath }
 				)
 			end
-			refresh_base_after_apply(buf)
+			refresh_base_after_apply(buf, "hunk staged", 1)
 		end)
 	end)
 end
@@ -191,7 +196,7 @@ function M._unstage(buf, st, hunk)
 					{ err = err, path = st.ctx.relpath }
 				)
 			end
-			refresh_base_after_apply(buf)
+			refresh_base_after_apply(buf, "hunk unstaged", 1)
 		end)
 	end)
 end
@@ -243,6 +248,7 @@ function M.reset_hunk(buf, lnum)
 	end
 
 	api.nvim_buf_set_lines(buf, start_row, end_row, false, replacement)
+	log.info("hunk reset", { buf = buf, path = api.nvim_buf_get_name(buf), n = 1 })
 end
 
 -- =========================================================================
@@ -279,7 +285,7 @@ function M.stage_hunk_range(buf, s, e)
 					{ err = err, path = st.ctx.relpath }
 				)
 			end
-			refresh_base_after_apply(buf)
+			refresh_base_after_apply(buf, "hunk staged", #selected)
 		end)
 	end)
 end
@@ -323,6 +329,7 @@ function M.reset_hunk_range(buf, s, e)
 		end
 		api.nvim_buf_set_lines(buf, start_row, end_row, false, replacement)
 	end
+	log.info("hunk reset", { buf = buf, path = api.nvim_buf_get_name(buf), n = #selected })
 end
 
 return M

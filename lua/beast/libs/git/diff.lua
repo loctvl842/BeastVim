@@ -6,6 +6,8 @@
 -- Higher-level expansion to per-line markers (topdelete / changedelete) lives
 -- in hunks.lua.
 
+local log = Log.get("git")
+
 local M = {}
 
 ---@class Beast.Git.RawHunk
@@ -31,7 +33,11 @@ local DIFF_OPTS = {
 ---@return Beast.Git.RawHunk[]
 function M.compute_hunks(base, current)
 	local ok, raw = pcall(diff_fn, base, current, DIFF_OPTS)
-	if not ok or type(raw) ~= "table" then
+	if not ok then
+		log.error("diff failed", { err = raw })
+		return {}
+	end
+	if type(raw) ~= "table" then
 		return {}
 	end
 	local hunks = {}

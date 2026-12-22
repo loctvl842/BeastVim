@@ -32,6 +32,8 @@ local notice = require("beast.libs.git.notice")
 local repo = require("beast.libs.git.repo")
 local signs = require("beast.libs.git.signs")
 
+local log = Log.get("git")
+
 ---@class Beast.Git
 local M = {}
 
@@ -295,7 +297,11 @@ end
 ---@param buf integer?
 function M.attach(buf)
 	buf = buf or api.nvim_get_current_buf()
-	if state[buf] or attaching[buf] or not buffer_eligible(buf) then
+	if state[buf] or attaching[buf] then
+		return
+	end
+	if not buffer_eligible(buf) then
+		log.debug("attach skipped", { buf = buf, detail = "ineligible" })
 		return
 	end
 	attaching[buf] = true
@@ -335,9 +341,11 @@ function M.attach(buf)
 				end,
 			})
 			if not ok then
+				log.error("buffer subscribe failed", { buf = buf })
 				M.detach(buf)
 				return
 			end
+			log.debug("attached", { buf = buf, path = ctx.relpath })
 			schedule_diff(buf, false, false)
 		end)
 	end)
@@ -357,6 +365,7 @@ function M.detach(buf)
 	signs.clear(buf)
 	conflict.clear(buf)
 	require("beast.libs.git.current_line_blame").detach(buf)
+	log.debug("detached", { buf = buf })
 end
 
 -- =========================================================================
@@ -599,12 +608,17 @@ local function ensure_autocmds()
 	api.nvim_create_autocmd("FocusGained", {
 		group = group,
 		callback = function()
+			local n = 0
 			for buf, _ in pairs(state) do
 				if api.nvim_buf_is_valid(buf) then
 					-- External terminal might have committed (HEAD) or
 					-- staged (index) since we last looked.
 					schedule_diff(buf, true, true)
+					n = n + 1
 				end
+			end
+			if n > 0 then
+				log.debug("refetch on focus", { n = n })
 			end
 		end,
 	})
