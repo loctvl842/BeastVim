@@ -14,6 +14,8 @@
 ---@class Beast.Finder.Source.Live
 local M = {}
 
+local log = Log.get("finder")
+
 --- A row that explains the list instead of being an item.
 ---@param text string
 ---@param is_error? boolean
@@ -59,6 +61,7 @@ function M.create(spec)
 		local found, err = spec.check(Util.root())
 		if not found then
 			if err then
+				log.warn("source check failed", { src = spec.name, err = err })
 				Toast(err, vim.log.levels.WARN)
 			end
 			return false

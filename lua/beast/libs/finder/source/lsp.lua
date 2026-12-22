@@ -7,6 +7,8 @@
 
 local format = require("beast.libs.finder.format")
 
+local log = Log.get("finder")
+
 local M = {}
 
 ---@param cwd string
@@ -60,6 +62,7 @@ function M.create(method, label)
 		local enc = clients[1].offset_encoding or "utf-16"
 		local ok, params = pcall(vim.lsp.util.make_position_params, win, enc)
 		if not ok then
+			log.error("lsp request params failed", { src = method, err = params })
 			Toast("Could not build the language server request", vim.log.levels.ERROR, { title = "Finder" })
 			cb(nil)
 			return
