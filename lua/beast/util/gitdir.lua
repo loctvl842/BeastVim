@@ -29,26 +29,28 @@ local function git_dir_of(dir)
 		return nil
 	end
 
-	local git_dir ---@type string?
 	if stat.type == "directory" then
-		git_dir = dotgit
-	elseif stat.type == "file" then
-		local f = io.open(dotgit)
-		if not f then
-			return nil
-		end
-		local line = f:read("*l")
-		f:close()
-		local target = line and line:match("^gitdir:%s*(.-)%s*$")
-		if not target or target == "" then
-			return nil
-		end
-		-- A relative target is relative to the folder that holds the `.git` file.
-		local absolute = vim.startswith(target, "/") or target:match("^%a:[/\\]")
-		git_dir = uv.fs_realpath(absolute and target or vim.fs.joinpath(dir, target))
+		return dotgit
+	end
+	if stat.type ~= "file" then
+		return nil
 	end
 
-	-- A dangling worktree or a stray `.git` file has no HEAD: not a git dir.
+	local f = io.open(dotgit)
+	if not f then
+		return nil
+	end
+	local line = f:read("*l")
+	f:close()
+	local target = line and line:match("^gitdir:%s*(.-)%s*$")
+	if not target or target == "" then
+		return nil
+	end
+	-- A relative target is relative to the folder that holds the `.git` file.
+	local absolute = vim.startswith(target, "/") or target:match("^%a:[/\\]")
+	local git_dir = uv.fs_realpath(absolute and target or vim.fs.joinpath(dir, target))
+
+	-- A dangling worktree (its folder was removed) points at a dir with no HEAD: not a git dir.
 	if git_dir and uv.fs_stat(vim.fs.joinpath(git_dir, "HEAD")) then
 		return git_dir
 	end
