@@ -62,6 +62,8 @@ t.describe("finder lsp source", function()
 			vim.api.nvim_win_set_buf(0, buf)
 			_G.win = vim.api.nvim_get_current_win()
 
+			_G.Toast = function() end
+
 			local fake_client = { id = 1, offset_encoding = "utf-16" }
 			vim.lsp.get_clients = function()
 				return { fake_client }
@@ -83,6 +85,45 @@ t.describe("finder lsp source", function()
 		qf(5, PROFILE_REQUIRE, 11, 18),
 		qf(6, "profile.start()", 1, 8),
 	}
+
+	t.describe("messages", function()
+		---Run the source once with a recording `Toast`; returns the toasts.
+		---@return { msg: string, level: integer, title: string? }[]
+		local function toasts_of(setup)
+			return n.exec_lua(function(setup)
+				_G.toasts = {}
+				_G.Toast = function(msg, level, opts)
+					_G.toasts[#_G.toasts + 1] = { msg = msg, level = level, title = opts and opts.title }
+				end
+				loadstring(setup)()
+				require("beast.libs.finder.source.lsp")
+					.create("textDocument/references", "References")
+					.get({ cur_win = _G.win, cwd = "/scratch" }, function() end)
+				return _G.toasts
+			end, setup)
+		end
+
+		t.it("says no language server supports the request", function()
+			t.eq(
+				{ { msg = "No language server supports this request", level = vim.log.levels.WARN, title = "Finder" } },
+				toasts_of("vim.lsp.get_clients = function() return {} end")
+			)
+		end)
+
+		t.it("says the request could not be built", function()
+			t.eq(
+				{ { msg = "Could not build the language server request", level = vim.log.levels.ERROR, title = "Finder" } },
+				toasts_of("vim.lsp.util.make_position_params = function() error('boom') end")
+			)
+		end)
+
+		t.it("says nothing was found when the server answers with an empty list", function()
+			t.eq(
+				{ { msg = "No references found", level = vim.log.levels.INFO, title = "Finder" } },
+				toasts_of("vim.lsp.buf_request_all = function(_, _, _, handler) handler({ [1] = { result = {} } }) end")
+			)
+		end)
+	end)
 
 	t.describe("exact-column exclusion", function()
 		t.it("emits only the other occurrence", function()
