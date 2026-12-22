@@ -1,6 +1,7 @@
 ---@class Beast.Util
 ---@field root beast.util.root
 ---@field colors beast.util.colors
+---@field gitdir beast.util.gitdir
 ---@field debounce fun(ms: integer, fn: function): Beast.Util.Debouncer
 ---@field lsp beast.util.lsp
 ---@field modified beast.util.modified

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: explorer-worktree-live-git</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --code:#f3f0e8; --bad:#a3261c; --good:#1f7a3d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --code:#26231f; --bad:#ef7b70; --good:#6fcf8e; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:32px 0; }
+  h1 { margin:0 0 6px; } h2 { margin:0 0 12px; } h3 { margin:0 0 6px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  .lbl { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+  code { background:var(--code); border-radius:4px; padding:1px 4px; font:13px ui-monospace, Menlo, monospace; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:640px) { .grid { grid-template-columns:1fr; } }
+  table { border-collapse:collapse; width:100%; font-size:14px; } td,th { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  .rec td { border-color:var(--accent); }
+  .risk { font-size:12px; color:var(--muted); }
+  svg { width:100%; height:auto; color:var(--fg); }
+  .box { fill:var(--card); stroke:var(--line); stroke-width:1.5; }
+  .new { stroke:var(--accent); stroke-width:2; }
+  .t { fill:currentColor; font:13px ui-monospace, Menlo, monospace; }
+  .m { fill:var(--muted); font:12px system-ui, sans-serif; }
+  .ln { stroke:currentColor; stroke-width:1.5; fill:none; }
+</style>
+</head>
+<body>
+<main>
+<header data-spec="summary">
+  <h1>Shared git-dir finder and watcher</h1>
+  <p>Fixes issue #21. The explorer only watches <code>.git</code> when it is a directory, so worktrees and submodules (where <code>.git</code> is a file) get no live markers. Three places each find the git dir on their own. We add one module, <code>Util.gitdir</code>, with a resolver and a shared watcher, and switch the explorer and statusline to it. PM spec decision: shared finder (option A).</p>
+</header>
+
+<section data-spec="context">
+  <h2>Before and after</h2>
+  <svg viewBox="0 0 760 250" role="img" aria-label="Three copies replaced by one shared module">
+    <title>Three git-dir finders become one</title>
+    <text class="m" x="10" y="16">Today</text>
+    <rect class="box" x="10" y="24" width="200" height="40" rx="6"/><text class="t" x="20" y="49">explorer/git.lua</text>
+    <rect class="box" x="10" y="72" width="200" height="40" rx="6"/><text class="t" x="20" y="97">explorer/health.lua</text>
+    <rect class="box" x="10" y="120" width="200" height="40" rx="6"/><text class="t" x="20" y="145">statusline git_branch</text>
+    <rect class="box" x="10" y="168" width="200" height="40" rx="6"/><text class="t" x="20" y="193">explorer/watch.lua</text>
+    <text class="m" x="225" y="49">find .git upward</text>
+    <text class="m" x="225" y="97">find .git upward</text>
+    <text class="m" x="225" y="145">own walker + own watcher</text>
+    <text class="m" x="225" y="193">watch only if .git is a dir</text>
+    <text class="m" x="430" y="16">After</text>
+    <rect class="box new" x="430" y="70" width="320" height="76" rx="6"/>
+    <text class="t" x="446" y="96">util/gitdir.lua</text>
+    <text class="m" x="446" y="116">find(dir) -> root, git_dir</text>
+    <text class="m" x="446" y="134">watch(git_dir, fn) -> unsubscribe</text>
+    <text class="m" x="430" y="180">used by explorer (root, watch, health)</text>
+    <text class="m" x="430" y="198">and statusline (branch)</text>
+    <text class="m" x="430" y="222">libs/git/repo.lua stays on git rev-parse</text>
+  </svg>
+</section>
+
+<section data-spec="research">
+  <h2>Research</h2>
+  <div class="grid">
+    <div class="card"><div class="lbl">Found</div>
+      <p>Four git-dir discoveries and two watchers in the repo. <code>vim.fs.find(".git")</code> already returns a <code>.git</code> file, so the explorer root works in worktrees today; the gap is the git dir for the watcher. The statusline walker mis-parses relative <code>gitdir:</code> paths (greedy match).</p></div>
+    <div class="card"><div class="lbl">Decision</div>
+      <p><b>Build</b> a small sync resolver, <b>Reuse</b> existing fs_event patterns. Nothing built in parses <code>gitdir:</code>. <code>libs/git/repo.lua</code> is not touched: async, git-authoritative, no watcher.</p></div>
+  </div>
+</section>
+
+<section data-spec="architecture-changes">
+  <h2>Files</h2>
+  <table>
+    <tr><th>Path</th><th>New / modified</th><th>What</th></tr>
+    <tr><td><code>lua/beast/util/gitdir.lua</code></td><td>new</td><td><code>find</code>, <code>watch</code></td></tr>
+    <tr><td><code>lua/beast/util/init.lua</code></td><td>mod</td><td><code>---@field gitdir</code></td></tr>
+    <tr><td><code>lua/beast/libs/explorer/git.lua</code></td><td>mod</td><td>root via <code>find</code></td></tr>
+    <tr><td><code>lua/beast/libs/explorer/watch.lua</code></td><td>mod</td><td>subscribe via <code>watch</code>; drop the directory-only branch</td></tr>
+    <tr><td><code>lua/beast/libs/explorer/health.lua</code></td><td>mod</td><td>dry-run root via <code>find</code></td></tr>
+    <tr><td><code>lua/beast/libs/statusline/components/git_branch.lua</code></td><td>mod</td><td>drop own walker and watcher</td></tr>
+    <tr><td><code>test/util/gitdir_spec.lua</code></td><td>new</td><td>resolver and watcher, real git layouts</td></tr>
+    <tr><td><code>test/libs/explorer/live_git_spec.lua</code></td><td>mod</td><td>worktree and submodule groups</td></tr>
+    <tr><td><code>docs/CODEMAP/*</code></td><td>mod</td><td>util list, watch line</td></tr>
+  </table>
+</section>
+
+<section data-spec="phases">
+  <h2>Phases</h2>
+  <div class="card" data-spec="phase-1"><h3>1. Shared resolver</h3>
+    <p>Probe which files change under the git dir in a worktree and submodule. <code>Util.gitdir.find(dir)</code>: walk up; <code>.git</code> dir or <code>gitdir:</code> file (absolute or relative); accept only if <code>HEAD</code> exists; no cache inside. Spec with real <code>git worktree add</code> and <code>git submodule add</code>.</p>
+    <div class="risk">Risk: low. Visible change: none.</div></div>
+  <div class="card" data-spec="phase-2"><h3>2. Shared watcher</h3>
+    <p><code>Util.gitdir.watch(git_dir, fn)</code>: one <code>fs_event</code> per git dir on the directory (git renames lock files over <code>index</code>/<code>HEAD</code>), <code>*.lock</code> ignored, subscribers called on the main loop with the filename, last unsubscribe closes the handle, start failure logs WARN once and returns <code>false</code>.</p>
+    <div class="risk">Risk: medium (fast-event rules, handle lifecycle). Visible change: none.</div></div>
+  <div class="card" data-spec="phase-3"><h3>3. Explorer switch (the fix)</h3>
+    <p>Root and health use <code>find</code>. <code>start_git</code> subscribes for <code>index</code>/<code>HEAD</code>; the <code>isdirectory</code> branch and <code>GIT_DIR_KEY</code> go; <code>stop_all</code> unsubscribes; retry-after-failed-start kept. Specs: worktree, submodule, second worktree not refreshed, close stops, normal checkout unchanged.</p>
+    <div class="risk">Risk: medium (no leak or double subscribe on close and reopen).</div></div>
+  <div class="card" data-spec="phase-4"><h3>4. Statusline switch</h3>
+    <p>Keep the per-dir memo, fill it from <code>find</code>; one <code>watch</code> per git dir clears the cached branch on <code>HEAD</code> and fires the existing user event. Delete the walker, parser and direct <code>new_fs_event</code>.</p>
+    <div class="risk">Risk: medium (hot path: no stat per redraw). Statusline bench required.</div></div>
+  <div class="card" data-spec="phase-5"><h3>5. Docs</h3>
+    <p>Codemap, tick criteria, Completed section. No CHANGELOG edits.</p></div>
+</section>
+
+<section data-spec="decisions">
+  <h2>Decisions for you</h2>
+  <table>
+    <tr><th>#</th><th>Question</th><th>Recommended</th><th>Alternative</th></tr>
+    <tr class="rec" data-spec="decision-1"><td>1</td><td><code>libs/git/repo.lua</code></td><td>Leave on <code>git rev-parse</code> (async, authoritative, no watcher)</td><td>Route through <code>find</code>; changes an async path used by signs, blame, diff</td></tr>
+    <tr class="rec" data-spec="decision-2"><td>2</td><td>What to watch</td><td>The git directory, filter by name (survives lock-file rename)</td><td>Single files, as the statusline does today</td></tr>
+    <tr class="rec" data-spec="decision-3"><td>3</td><td>PR shape</td><td>One PR, one phase per commit</td><td>Split: module first, fix later</td></tr>
+  </table>
+</section>
+
+<section data-spec="testing-strategy">
+  <h2>Testing</h2>
+  <ul>
+    <li>Headless: <code>test/util/gitdir_spec.lua</code>, <code>live_git_spec.lua</code>, then <code>make test-parallel</code>; fix any red or flaky spec found.</li>
+    <li>Bench: <code>bench-explorer</code> (mixed about 470 to 500 us) and the statusline bench.</li>
+    <li>Manual: a real worktree as <code>NVIM_APPNAME=BeastVim-explorer-worktree-live-git</code>; PM scenarios 1 to 6.</li>
+  </ul>
+</section>
+
+<section data-spec="success-criteria">
+  <h2>Success criteria</h2>
+  <ul>
+    <li>&#9744; Worktree and submodule: add, commit, switch update explorer markers and statusline branch in about 1s, no focus, no save</li>
+    <li>&#9744; Normal checkout unchanged; non-git folder starts no watcher, no warning</li>
+    <li>&#9744; Staging in one worktree does not refresh another's explorer</li>
+    <li>&#9744; One <code>fs_event</code> per git dir; closing the explorer leaves none of its own</li>
+    <li>&#9744; No git-dir discovery left in explorer, statusline or health</li>
+    <li>&#9744; Benches unchanged, suite green, no new lint</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>

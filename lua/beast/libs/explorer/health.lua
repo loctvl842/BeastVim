@@ -360,11 +360,11 @@ function M.check()
 		health.info("Skipped: `git` not installed")
 	else
 		local cwd = vim.fn.getcwd()
-		local git_dir = vim.fs.find(".git", { path = cwd, upward = true })[1]
-		if not git_dir then
+		local repo = Util.gitdir.find(cwd)
+		if not repo then
 			health.info(string.format("Skipped: cwd (%s) is not inside a git repo", cwd))
 		else
-			local root = vim.fn.fnamemodify(git_dir, ":h")
+			local root = repo.root
 			local done, exit_code = false, nil
 			local stdout = "" ---@type string
 
