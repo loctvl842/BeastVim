@@ -10,6 +10,8 @@
 
 local uv = vim.uv
 
+local log = Log.get("gitdir")
+
 ---@class beast.util.gitdir
 local M = {}
 
@@ -72,6 +74,71 @@ function M.find(dir)
 			return nil
 		end
 		d = parent
+	end
+end
+
+-- One `fs_event` per git dir, shared by every subscriber: `git_dir -> { handle, subs }`, where
+-- `subs` maps a unique token to the subscriber's callback.
+---@type table<string, { handle: uv.uv_fs_event_t, subs: table<table, fun(name: string)> }>
+local watched = {}
+
+--- Watch a git dir. `fn(name)` runs on the main loop with the name of the file that changed inside
+--- it (`index`, `HEAD`, ...); filter on it. `*.lock` files, which come and go inside every git
+--- command, are never reported. The directory is watched, not single files, because git replaces
+--- `index` and `HEAD` by renaming a lock file over them, which would orphan a file-level watch.
+---
+--- The handle is shared by all subscribers of the same dir and closed with the last unsubscribe.
+---@param git_dir string  `find(...).git_dir`
+---@param fn fun(name: string)
+---@return (fun())|false unsubscribe  False when the watch could not start (logged once); retry later
+function M.watch(git_dir, fn)
+	local entry = watched[git_dir]
+	if not entry then
+		local handle, new_err = uv.new_fs_event()
+		if not handle then
+			log.warn("watch failed", { path = git_dir, err = new_err })
+			return false
+		end
+		entry = { handle = handle, subs = {} }
+
+		local function on_event(err, filename)
+			if err then
+				return vim.schedule(function()
+					log.warn("watch event failed", { path = git_dir, err = err })
+				end)
+			end
+			if not filename or vim.endswith(filename, ".lock") then
+				return
+			end
+			vim.schedule(function()
+				-- A snapshot: a callback may unsubscribe itself or another one.
+				for _, sub in ipairs(vim.tbl_values(entry.subs)) do
+					sub(filename)
+				end
+			end)
+		end
+
+		-- `start` returns 0, or nil plus an error message (not an exception): a nil result is a failure.
+		local ok, started, start_err = pcall(handle.start, handle, git_dir, {}, on_event)
+		if not ok or not started then
+			pcall(handle.close, handle)
+			log.warn("watch failed", { path = git_dir, err = ok and start_err or started })
+			return false
+		end
+		watched[git_dir] = entry
+	end
+
+	local token = {}
+	entry.subs[token] = fn
+	return function()
+		-- stylua: ignore
+		if not entry.subs[token] then return end
+		entry.subs[token] = nil
+		if next(entry.subs) == nil then
+			pcall(entry.handle.stop, entry.handle)
+			pcall(entry.handle.close, entry.handle)
+			watched[git_dir] = nil
+		end
 	end
 end
 
