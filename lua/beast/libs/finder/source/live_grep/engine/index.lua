@@ -20,6 +20,8 @@ local uv = vim.uv
 local extract = require("beast.libs.finder.source.live_grep.engine.extract")
 local serialize = require("beast.libs.finder.source.live_grep.engine.serialize")
 
+local log = Log.get("finder")
+
 local M = {}
 
 ---@class Beast.Finder.Index
@@ -123,6 +125,7 @@ function M.build(root, opts, on_done)
 	kill_inflight()
 	local out = cache_path(root)
 	local t0 = uv.hrtime()
+	log.info("index build started", { path = root })
 
 	-- uv.spawn replaces (not augments) the child's env, so pass the current
 	-- environment through explicitly — otherwise the child loses PATH and can't
@@ -144,8 +147,8 @@ function M.build(root, opts, on_done)
 		env[#env + 1] = k .. "=" .. v
 	end
 
-	local handle
-	handle = uv.spawn(vim.v.progpath, {
+	local handle, spawn_err
+	handle, spawn_err = uv.spawn(vim.v.progpath, {
 		args = { "--headless", "--clean", "-l", BUILDER_SCRIPT },
 		env = env,
 		stdio = { nil, nil, nil },
@@ -158,16 +161,23 @@ function M.build(root, opts, on_done)
 		vim.schedule(function()
 			local loaded = code == 0 and serialize.read(out, root) or nil
 			if not loaded then
+				if code ~= 0 then
+					log.warn("index build failed", { path = root, code = code })
+				else
+					log.warn("index load failed", { path = root })
+				end
 				on_done(nil)
 				return
 			end
 			local self = install(root, loaded, opts, (uv.hrtime() - t0) / 1e6)
+			log.info("index ready", { path = root, files = #self.files, ms = math.floor(self.build_ms) })
 			Toast(string.format("beast.finder: bigram index ready — %d files in %.0fms", #self.files, self.build_ms), vim.log.levels.INFO)
 			on_done(self)
 		end)
 	end)
 
 	if not handle then
+		log.warn("index spawn failed", { path = root, err = spawn_err })
 		on_done(nil)
 		return
 	end
