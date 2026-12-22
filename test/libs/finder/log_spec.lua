@@ -78,7 +78,9 @@ t.describe("finder log", function()
 					scope = function()
 						return ""
 					end,
-					search = function() end,
+					search = function()
+						return { kill = function() end }
+					end,
 				})
 			end
 			source(nil).check()
