@@ -146,6 +146,7 @@ t.describe("git notices", function()
 								return true
 							end
 						end
+						return false
 					end)
 				end)
 				local entry = find("hunk staged")
@@ -167,6 +168,7 @@ t.describe("git notices", function()
 								return true
 							end
 						end
+						return false
 					end)
 				end)
 				local entry = find("not a repo")
