@@ -115,8 +115,111 @@ t.describe("git notices", function()
 			t.eq(1, #r.toasts)
 			t.eq(vim.log.levels.ERROR, r.toasts[1].level)
 			t.eq(true, vim.startswith(r.toasts[1].msg, "Stage failed:"))
-			t.eq("stage failed", r.logs[1].msg)
-			t.eq("f.txt", r.logs[1].ctx.path)
+			local entry
+			for _, l in ipairs(r.logs) do
+				if l.msg == "stage failed" then
+					entry = l
+				end
+			end
+			t.eq("error", entry.level)
+			t.eq("f.txt", entry.ctx.path)
+		end)
+
+		-- Covers docs/dev-specs/git-nvim-013.md Phase 4: the diagnostic log.
+		t.describe("diagnostic log", function()
+			---@param msg string
+			---@return table?
+			local function find(msg)
+				return n.exec_lua(function(m)
+					for _, l in ipairs(_G.logs) do
+						if l.msg == m then
+							return l
+						end
+					end
+				end, msg)
+			end
+
+			t.it("a successful stage logs one INFO entry with the hunk count", function()
+				n.exec_lua(function()
+					vim.api.nvim_buf_set_lines(0, 1, 2, false, { "TWO" })
+					local Git = require("beast.libs.git")
+					vim.wait(1000, function()
+						return #Git.get_hunks(vim.api.nvim_get_current_buf()) > 0
+					end)
+					_G.logs = {}
+					Git.stage_hunk(vim.api.nvim_get_current_buf(), 2)
+					vim.wait(3000, function()
+						for _, l in ipairs(_G.logs) do
+							if l.msg == "hunk staged" then
+								return true
+							end
+						end
+					end)
+				end)
+				local entry = find("hunk staged")
+				t.eq("info", entry.level)
+				t.eq(1, entry.ctx.n)
+				t.eq(true, vim.endswith(entry.ctx.path, "f.txt"))
+			end)
+
+			t.it("a file outside a repository logs not a repo", function()
+				n.exec_lua(function()
+					local dir = vim.fn.resolve(vim.fn.tempname())
+					vim.fn.mkdir(dir, "p")
+					vim.fn.writefile({ "x" }, dir .. "/plain.txt")
+					_G.logs = {}
+					vim.cmd.edit(dir .. "/plain.txt")
+					vim.wait(3000, function()
+						for _, l in ipairs(_G.logs) do
+							if l.msg == "not a repo" then
+								return true
+							end
+						end
+					end)
+				end)
+				local entry = find("not a repo")
+				t.eq("debug", entry.level)
+				t.eq(true, entry.ctx.code ~= 0)
+			end)
+
+			t.it("a throwing diff logs the whole error and shows no hunks", function()
+				local r = n.exec_lua(function()
+					local diff = require("beast.libs.git.diff")
+					local orig = vim.text.diff
+					vim.text.diff = function()
+						error("boom")
+					end
+					package.loaded["beast.libs.git.diff"] = nil
+					local fresh = require("beast.libs.git.diff")
+					local hunks = fresh.compute_hunks("a\n", "b\n")
+					vim.text.diff = orig
+					package.loaded["beast.libs.git.diff"] = diff
+					return { n = #hunks, logs = _G.logs }
+				end)
+				t.eq(0, r.n)
+				local entry
+				for _, l in ipairs(r.logs) do
+					if l.msg == "diff failed" then
+						entry = l
+					end
+				end
+				t.eq("error", entry.level)
+				t.eq(true, string.find(entry.ctx.err, "boom", 1, true) ~= nil)
+			end)
+
+			t.it("editing text writes no log entry", function()
+				local count = n.exec_lua(function()
+					-- Let the attach bootstrap from before_each finish and log, then watch only the edits.
+					vim.wait(600)
+					_G.logs = {}
+					for i = 1, 20 do
+						vim.api.nvim_buf_set_lines(0, 0, 1, false, { "edit " .. i })
+					end
+					vim.wait(500)
+					return #_G.logs
+				end)
+				t.eq(0, count)
+			end)
 		end)
 	end)
 end)
