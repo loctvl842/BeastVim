@@ -293,8 +293,7 @@ function BlameView:close()
 		vim.wo[self.source_win].scrollbind = self.source_scrollbind_prev or false
 	end
 	-- Defer to base close (clears buf/win).
-	---@diagnostic disable-next-line: undefined-field -- resolved through the View module's __index
-	View.close(self)
+	View.Instance.close(self)
 	if current == self then
 		current = nil
 	end
