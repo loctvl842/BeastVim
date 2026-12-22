@@ -354,7 +354,7 @@ local function wire_close(buf, source_buf, source_win, hunk_lines, hunk_min, hun
 	local group = api.nvim_create_augroup("BeastGitPreview", { clear = true })
 	api.nvim_create_autocmd("BufLeave", {
 		group = group,
-		buffer = source_buf,
+		buf = source_buf,
 		callback = function()
 			vim.schedule(function()
 				if current and current.win and api.nvim_get_current_win() == current.win then
@@ -366,7 +366,7 @@ local function wire_close(buf, source_buf, source_win, hunk_lines, hunk_min, hun
 	})
 	api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
 		group = group,
-		buffer = source_buf,
+		buf = source_buf,
 		callback = function()
 			if not api.nvim_win_is_valid(source_win) then
 				M.close()

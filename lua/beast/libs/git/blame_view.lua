@@ -275,7 +275,7 @@ local function setup_lifecycle(self)
 	})
 	api.nvim_create_autocmd({ "BufWipeout", "BufUnload" }, {
 		group = self.augroup,
-		buffer = self.source_buf,
+		buf = self.source_buf,
 		callback = function()
 			vim.schedule(function()
 				self:close()
