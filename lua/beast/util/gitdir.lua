@@ -29,8 +29,9 @@ local function git_dir_of(dir)
 		return nil
 	end
 
+	-- Resolved, so the same repo reached through a symlinked path gives the same watcher key.
 	if stat.type == "directory" then
-		return dotgit
+		return uv.fs_realpath(dotgit)
 	end
 	if stat.type ~= "file" then
 		return nil
@@ -115,7 +116,10 @@ function M.watch(git_dir, fn)
 			vim.schedule(function()
 				-- A snapshot: a callback may unsubscribe itself or another one.
 				for _, sub in ipairs(vim.tbl_values(entry.subs)) do
-					sub(filename)
+					local ok, sub_err = pcall(sub, filename)
+					if not ok then
+						log.error("subscriber failed", { path = git_dir, err = sub_err })
+					end
 				end
 			end)
 		end
