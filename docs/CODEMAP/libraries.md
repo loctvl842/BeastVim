@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-13 | Files scanned: 389 | Token estimate: ~13964 -->
+<!-- Generated: 2026-12-22 | Files scanned: 395 | Token estimate: ~13964 -->
 
 # Libraries
 
@@ -21,7 +21,7 @@ explorer/
 ├── git.lua        ← async git status engine (vim.system, porcelain v1, propagation)
 ├── ui.lua         ← create split window, focus_path, render, flush
 ├── render.lua     ← draw tree nodes to buffer (git name colors + virt_text badges)
-├── watch.lua      ← fs_event watchers per expanded dir (100ms debounce) + live git: recursive tree-root watcher and `.git` watcher (`index`/`HEAD`) feed git.schedule_refresh
+├── watch.lua      ← fs_event watchers per expanded dir (100ms debounce) + live git: recursive tree-root watcher and a `Util.gitdir.watch` subscription on the real git dir (`index`/`HEAD`; also in worktrees and submodules) feed git.schedule_refresh
 ├── diagnostics.lua ← per-file/dir max severity map from DiagnosticChanged (node.diagnostic)
 ├── sticky.lua     ← floating ancestor headers (cursor-anchored, git colors)
 ├── prompt.lua     ← inline input prompt (create/rename)
@@ -53,7 +53,7 @@ Loaded via: `packer.lazy()` on VimEnter (deferred) + `<leader>e` keymap +
 
 Async `git status --porcelain=v1 --ignored` via `vim.system`. Parses output,
 stamps `node.git_status` on tree nodes, propagates to parent dirs (highest-priority
-child wins). Debounced refresh on BufWritePost + FocusGained + watch.lua (dir flush, tree root, `.git`). Status runs with `--no-optional-locks` so it never rewrites `.git/index` (no self-trigger loop). Badges: M, A, D, U, R, C, !.
+child wins). Debounced refresh on BufWritePost + FocusGained + watch.lua (dir flush, tree root, git dir). Status runs with `--no-optional-locks` so it never rewrites `.git/index` (no self-trigger loop). Badges: M, A, D, U, R, C, !.
 
 ### Visibility (hidden/gitignored filtering)
 
@@ -719,7 +719,7 @@ statusline/
 ├── truncate.lua      ← cross-region priority drop until total fits width
 └── components/
     ├── init.lua          ← barrel + types
-    ├── mode.lua, git_branch.lua, git_commit.lua, macro.lua
+    ├── mode.lua, git_branch.lua (git dir via Util.gitdir.find, HEAD via Util.gitdir.watch), git_commit.lua, macro.lua
     ├── diagnostics.lua, position.lua, filetype.lua
     ├── shiftwidth.lua, encoding.lua
     ├── claude.lua        ← Claude Code state (idle/running) from beast.libs.review

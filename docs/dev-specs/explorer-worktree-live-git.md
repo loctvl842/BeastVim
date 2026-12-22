@@ -58,7 +58,7 @@ The explorer only watches `<root>/.git` when it is a directory, so linked worktr
    - Why: confirms the watched file names before they are baked into the watcher.
    - Depends on: None. Risk: Low
 2. **`Util.gitdir.find(dir)`** (File: `lua/beast/util/gitdir.lua`, `lua/beast/util/init.lua`)
-   - Action: walk up from `dir`; at each level `fs_stat(<d>/.git)`: directory -> that is the git dir; file -> read the first line, match `^gitdir:%s*(.-)%s*$`, make it absolute against the file's directory when relative, `fs_realpath` it; accept only when `<git_dir>/HEAD` exists (bare marker files and dangling worktrees are rejected). Return `{ root = <d>, git_dir = ... }` or nil. No cache inside (a few `stat` calls); callers that run hot keep their own memo.
+   - Action: walk up from `dir`; at each level `fs_stat(<d>/.git)`: directory -> that is the git dir; file -> read the first line, match `^gitdir:%s*(.-)%s*$`, make it absolute against the file's directory when relative, `fs_realpath` it; a `.git` directory is trusted as is; a `gitdir:` target is accepted only when `<git_dir>/HEAD` exists (a dangling worktree is rejected). Return `{ root = <d>, git_dir = ... }` or nil. No cache inside (a few `stat` calls); callers that run hot keep their own memo.
    - Why: replaces three copies; fixes the greedy relative-path parse.
    - Depends on: probe. Risk: Low
 3. **Spec** (File: `test/util/gitdir_spec.lua`)
@@ -68,7 +68,7 @@ The explorer only watches `<root>/.git` when it is a directory, so linked worktr
 
 ## Phase 2: Shared watcher - one fs_event per git dir
 1. **`Util.gitdir.watch(git_dir, fn)`** (File: `lua/beast/util/gitdir.lua`)
-   - Action: module-local `handles[git_dir] = { handle, subs }`. First subscriber creates the `uv.new_fs_event` on the git dir (not on single files, because git replaces `HEAD` and `index` by renaming a lock file over them, which can orphan a file-level watch); the callback, in fast-event context, ignores `*.lock`, then `vim.schedule`s `fn(filename)` for every subscriber, so consumers run on the main loop and filter on `index` / `HEAD` themselves. Returns `unsubscribe()` (idempotent); the last one stops and closes the handle. A handle that fails to start is closed and logged WARN once (`Log.get("gitdir")` taken at module top); `watch` then returns a no-op unsubscribe and `false` so the caller can retry later.
+   - Action: module-local `handles[git_dir] = { handle, subs }`. First subscriber creates the `uv.new_fs_event` on the git dir (not on single files, because git replaces `HEAD` and `index` by renaming a lock file over them, which can orphan a file-level watch); the callback, in fast-event context, ignores `*.lock`, then `vim.schedule`s `fn(filename)` for every subscriber, so consumers run on the main loop and filter on `index` / `HEAD` themselves. Returns `unsubscribe()` (idempotent); the last one stops and closes the handle. A handle that fails to start is closed and logged WARN once (`Log.get("gitdir")` taken at module top); `watch` then returns `false` so the caller can retry later.
    - Why: explorer and statusline can both watch the same worktree with one handle; ownership and cleanup in one place.
    - Depends on: Phase 1. Risk: Medium (fast-event rules, handle lifecycle)
 2. **Spec** (File: `test/util/gitdir_spec.lua`)
@@ -119,9 +119,30 @@ The explorer only watches `<root>/.git` when it is a directory, so linked worktr
 
 # Success Criteria
 
-- [ ] In a linked worktree and in a submodule, `git add`, `commit` and a branch switch update the explorer markers and the statusline branch within about a second, with no focus change and no save
-- [ ] A normal checkout behaves exactly as before; a non-git folder starts no watcher and logs no warning
-- [ ] Staging in one worktree does not refresh another worktree's explorer
-- [ ] One `fs_event` per git dir regardless of how many consumers; closing the explorer leaves none of its own
-- [ ] The explorer, the statusline and the health check contain no git-dir discovery of their own
-- [ ] `bench-explorer` and the statusline bench unchanged; full test suite green; no new lint; no `vim.notify`, no em dash
+- [x] In a linked worktree and in a submodule, `git add`, `commit` and a branch switch update the explorer markers and the statusline branch (specs; the "about a second" feel is for the manual run below)
+- [x] A normal checkout behaves exactly as before; a non-git folder starts no watcher and logs no warning
+- [x] Staging in one worktree does not refresh another worktree's explorer (util level: `gitdir_spec`)
+- [x] One `fs_event` per git dir regardless of how many consumers; closing the explorer leaves none of its own
+- [x] The explorer, the statusline and the health check contain no git-dir discovery of their own
+- [x] `bench-explorer` and the statusline bench unchanged; full test suite green; no new lint; no `vim.notify`, no em dash
+- [ ] Manual run in a real worktree (`NVIM_APPNAME=BeastVim-explorer-worktree-live-git nvim`), PM scenarios 1 to 6: not run by the agent, left to the user
+
+---
+
+# Completed
+
+2026-12-22. Phases 1 and 2 (`Util.gitdir.find` and `watch`), Phase 3 (explorer root, health and watcher), Phase 4 (statusline), Phase 5 (codemap).
+
+- `026178b` feat(util): add gitdir.find to resolve the real git dir of worktrees and submodules
+- `bc40141` feat(util): add gitdir.watch, one shared fs_event per git dir
+- `d516ba6` fix(util): trust a .git directory as before, require HEAD only behind a gitdir file
+- `ba82c22` refactor(explorer): find the git root through Util.gitdir
+- `c6275a2` fix(explorer): watch the real git dir so markers are live in worktrees and submodules
+- `a7ab80d` refactor(statusline): use Util.gitdir for the branch git dir and its watcher
+- `ddbbb9b` test(statusline): cover the branch in worktrees, submodules and after a switch
+- `cbec4f6` fix(util): resolve the .git directory path and isolate a failing git dir subscriber
+- `b3a64ed` refactor(explorer): simplify the git dir subscription in start_git
+
+Deviations from the spec: `find` trusts a `.git` directory without checking `HEAD` (existing explorer specs use an empty `.git` dir as a fake repo; `HEAD` is required only behind a `gitdir:` file) and resolves its real path so one repo gives one watcher key; a throwing subscriber is caught and logged so it cannot starve the others; there is no explorer-level "second worktree" spec (the explorer is a singleton per Neovim; covered in `gitdir_spec`); the "logged once" claim for a failed start is not asserted (the spec harness stubs `Log`); the first-open manual run is left to the user.
+
+Verification: `make test-parallel` 2258 tests in 103 files green on the final commit (`gitdir_spec` 13, `live_git_spec` 22, `git_branch_spec` 3); `bench-statusline` 4.78 us vs 4.92 us on main; `bench-explorer` mixed 503 to 540 us vs 507 to 511 us on main (render path untouched, run-to-run noise); the new worktree and submodule explorer specs fail on the old `watch.lua` and pass on the new one.

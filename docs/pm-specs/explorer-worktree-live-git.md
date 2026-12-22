@@ -143,4 +143,4 @@ Step 1: Open the explorer in a plain folder with no git.
 # Out of Scope
 
 - Any new marker, color or badge. Only liveness changes.
-- Statusline and the git lib looking different. The issue notes that the explorer, the git lib and the statusline each find the git folder on their own and suggests one shared finder. That is an internal consolidation with no visible change, so it is not specified here. **Open question for review:** do this as part of this fix (one PR, larger but removes the duplicated logic that caused the bug), or fix the explorer first and consolidate in a follow-up PR?
+- Statusline and the git lib looking different. The issue notes that the explorer, the git lib and the statusline each find the git folder on their own and suggests one shared finder. That is an internal consolidation with no visible change, so it is not specified here. **Decided at review:** done as part of this fix (one shared finder).
