@@ -174,7 +174,7 @@ end
 --- Can a search run here? Returns the remote, or nil plus the reason to show the user.
 ---@param cwd string
 ---@return Beast.Git.Remote?
----@return string? err
+---@return string? err nil with no remote means the user cancelled
 function M.check(cwd)
 	if vim.fn.executable("glab") ~= 1 then
 		return nil, "GitLab CLI (glab) is not installed"
@@ -189,7 +189,10 @@ function M.check(cwd)
 		end
 		return nil, "No GitLab remote found for this directory"
 	end
-	local res = vim.system({ "glab", "auth", "status", "--hostname", repo.host }, { text = true }):wait(5000)
+	local res, err = require("beast.libs.finder.source.forge").wait_auth({ "glab", "auth", "status", "--hostname", repo.host }, "GitLab")
+	if not res then
+		return nil, err
+	end
 	if res.code ~= 0 then
 		return nil, ("Run `glab auth login --hostname %s` first"):format(repo.host)
 	end

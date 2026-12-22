@@ -60,7 +60,7 @@ end
 --- Can a search run here? Returns the repo, or nil plus the reason to show the user.
 ---@param cwd string
 ---@return Beast.Finder.Gh.Repo?
----@return string? err
+---@return string? err nil with no repo means the user cancelled
 function M.check(cwd)
 	if vim.fn.executable("gh") ~= 1 then
 		return nil, "GitHub CLI (gh) is not installed"
@@ -69,7 +69,10 @@ function M.check(cwd)
 	if not repo then
 		return nil, "No GitHub remote found for this directory"
 	end
-	local res = vim.system({ "gh", "auth", "token", "--hostname", repo.host }, { text = true }):wait()
+	local res, err = require("beast.libs.finder.source.forge").wait_auth({ "gh", "auth", "token", "--hostname", repo.host }, "GitHub")
+	if not res then
+		return nil, err
+	end
 	if res.code ~= 0 then
 		-- A host gh knows nothing about is most likely not GitHub at all.
 		if repo.host ~= "github.com" then
