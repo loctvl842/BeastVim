@@ -132,7 +132,7 @@ end
 ---@return Beast.Finder.Highlight[]
 function M.filename(item, max_width)
 	local path = item.file or item.text or ""
-	return file_row(relative(path, item.cwd or vim.fn.getcwd()), max_width)
+	return file_row(relative(path, item.cwd or Util.root()), max_width)
 end
 
 ---@param item Beast.Finder.Item
@@ -144,7 +144,7 @@ function M.buffers(item, max_width)
 	if not item.file or item.file == "" then
 		result = { { text = "[No Name]", hl = "BeastFinderListFile" } }
 	else
-		result = file_row(relative(item.file, item.cwd or vim.fn.getcwd()), max_width and max_width - (modified and 4 or 0))
+		result = file_row(relative(item.file, item.cwd or Util.root()), max_width and max_width - (modified and 4 or 0))
 	end
 	if modified then
 		result[#result + 1] = { text = " [+]", hl = "BeastFinderListMatch" }
@@ -289,7 +289,7 @@ end
 ---@param max_width? integer available column width for trimming
 ---@return Beast.Finder.Highlight[]
 function M.live_grep_header(item, max_width)
-	return file_row(relative(item.file or "", item.cwd or vim.fn.getcwd()), max_width)
+	return file_row(relative(item.file or "", item.cwd or Util.root()), max_width)
 end
 
 -- GitHub sources: Nerd Font git icons (octicons) and the highlight each state is drawn in.

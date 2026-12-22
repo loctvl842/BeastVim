@@ -85,6 +85,7 @@ end
 ---@return table<integer, {[1]: integer, [2]: integer}[]>
 local function compute_list_ranges(items, format_fn, from, to, stride)
 	local ranges_by_row = {}
+	local root = Util.root() -- cwd of items that carry none, read once for the whole slice
 	for i = from, to do
 		local item = items[i]
 		if not item or not item.positions or #item.positions == 0 then
@@ -93,7 +94,7 @@ local function compute_list_ranges(items, format_fn, from, to, stride)
 
 		local highlights = format_fn(item)
 		local item_text = item.text or ""
-		local cwd = item.cwd or vim.fn.getcwd()
+		local cwd = item.cwd or root
 		-- Positions index `item.text`; a part's `src` indexes the path relative to cwd.
 		local strip = item_text:sub(1, #cwd) == cwd and #cwd + 1 or 0
 		local sorted_pos = {}

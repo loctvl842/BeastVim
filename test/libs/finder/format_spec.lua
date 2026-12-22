@@ -53,6 +53,18 @@ t.describe("finder format", function()
 			)
 		end)
 
+		t.it("takes the folder of an item without a cwd from the project root, not from the current directory", function()
+			t.eq(
+				true,
+				n.exec_lua(function()
+					local root = Util.root()
+					vim.cmd("lcd " .. vim.fn.fnameescape(vim.uv.os_tmpdir()))
+					local txt = _G.text(_G.F.filename({ text = "x", file = root .. "/lua/beast/a.lua" }))
+					return txt:find("a.lua  lua/beast", 1, true) ~= nil
+				end)
+			)
+		end)
+
 		t.it("maps the dim folder to its source range", function()
 			t.eq(
 				{ text = "lua/beast", from = 1, to = 9 },
