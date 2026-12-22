@@ -321,12 +321,8 @@ local function resolve_git_root()
 	-- stylua: ignore
 	if not state.tree then return nil end
 
-	local root_path = state.tree.root.path
-	local git_dir = vim.fs.find(".git", { path = root_path, upward = true })[1]
-	if not git_dir then
-		return nil
-	end
-	return vim.fn.fnamemodify(git_dir, ":h")
+	local repo = Util.gitdir.find(state.tree.root.path)
+	return repo and repo.root
 end
 
 M.resolve_root = resolve_git_root
