@@ -301,7 +301,7 @@ function M.attach(buf)
 		return
 	end
 	if not buffer_eligible(buf) then
-		log.debug("attach skipped", { buf = buf, detail = "ineligible" })
+		log.debug("attach skipped", { buf = buf, why = "ineligible" })
 		return
 	end
 	attaching[buf] = true

@@ -157,7 +157,7 @@ local function fetch_and_fill(self)
 			contents = contents,
 		}, function(blame, _)
 			if not blame then
-				notice.fail(vim.log.levels.WARN, "Blame failed", "blame failed", { path = ctx.relpath })
+				notice.fail(vim.log.levels.WARN, "Blame failed", "blame failed", { path = ctx.toplevel .. "/" .. ctx.relpath })
 				self:close()
 				return
 			end
@@ -194,7 +194,7 @@ local function show_commit(self)
 						vim.log.levels.WARN,
 						"git show failed: " .. (result.stderr or ""),
 						"git show failed",
-						{ code = result.code, err = result.stderr, path = ctx.toplevel, detail = sha }
+						{ code = result.code, err = result.stderr, path = ctx.toplevel, sha = sha }
 					)
 					return
 				end

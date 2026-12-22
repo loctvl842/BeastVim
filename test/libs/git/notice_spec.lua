@@ -122,7 +122,7 @@ t.describe("git notices", function()
 				end
 			end
 			t.eq("error", entry.level)
-			t.eq("f.txt", entry.ctx.path)
+			t.eq(true, vim.endswith(entry.ctx.path, "/f.txt"))
 		end)
 
 		-- Covers docs/dev-specs/git-nvim-013.md Phase 4: the diagnostic log.

@@ -16,8 +16,8 @@ local api = vim.api
 
 local apply_mod = require("beast.libs.git.apply")
 local hunks_mod = require("beast.libs.git.hunks")
-local patch = require("beast.libs.git.patch")
 local notice = require("beast.libs.git.notice")
+local patch = require("beast.libs.git.patch")
 local repo = require("beast.libs.git.repo")
 
 local log = Log.get("git")
@@ -57,22 +57,12 @@ local function with_path_data(buf, st, run)
 	end
 	repo.intent_to_add(st.ctx, function(ok, err)
 		if not ok then
-			notice.fail(
-				vim.log.levels.ERROR,
-				"Intent-to-add failed: " .. err,
-				"intent-to-add failed",
-				{ err = err, path = st.ctx.relpath }
-			)
+			notice.fail(vim.log.levels.ERROR, "Intent-to-add failed: " .. err, "intent-to-add failed", { err = err, path = api.nvim_buf_get_name(buf) })
 			return
 		end
 		repo.get_path_data(st.ctx, function(data)
 			if not data then
-				notice.fail(
-					vim.log.levels.ERROR,
-					"Path data still missing after intent-to-add",
-					"path data missing",
-					{ path = st.ctx.relpath }
-				)
+				notice.fail(vim.log.levels.ERROR, "Path data still missing after intent-to-add", "path data missing", { path = api.nvim_buf_get_name(buf) })
 				return
 			end
 			if not api.nvim_buf_is_valid(buf) then
@@ -167,12 +157,7 @@ function M._stage(buf, st, hunk)
 		local lines = patch.format(ref_lines, buf_lines, { hunk }, state_with_pd.path_data)
 		apply_mod.apply(state_with_pd.ctx, lines, false, function(ok, err)
 			if not ok then
-				return notice.fail(
-					vim.log.levels.ERROR,
-					"Stage failed: " .. err,
-					"stage failed",
-					{ err = err, path = st.ctx.relpath }
-				)
+				return notice.fail(vim.log.levels.ERROR, "Stage failed: " .. err, "stage failed", { err = err, path = api.nvim_buf_get_name(buf) })
 			end
 			refresh_base_after_apply(buf, "hunk staged", 1)
 		end)
@@ -189,12 +174,7 @@ function M._unstage(buf, st, hunk)
 		local lines = patch.format(ref_lines, target_lines, { hunk }, state_with_pd.path_data)
 		apply_mod.apply(state_with_pd.ctx, lines, true, function(ok, err)
 			if not ok then
-				return notice.fail(
-					vim.log.levels.ERROR,
-					"Unstage failed: " .. err,
-					"unstage failed",
-					{ err = err, path = st.ctx.relpath }
-				)
+				return notice.fail(vim.log.levels.ERROR, "Unstage failed: " .. err, "unstage failed", { err = err, path = api.nvim_buf_get_name(buf) })
 			end
 			refresh_base_after_apply(buf, "hunk unstaged", 1)
 		end)
@@ -282,7 +262,7 @@ function M.stage_hunk_range(buf, s, e)
 					vim.log.levels.ERROR,
 					"Stage range failed: " .. err,
 					"stage range failed",
-					{ err = err, path = st.ctx.relpath }
+					{ err = err, path = api.nvim_buf_get_name(buf) }
 				)
 			end
 			refresh_base_after_apply(buf, "hunk staged", #selected)

@@ -245,7 +245,7 @@ function M.run(ctx, opts, cb)
 	vim.system(cmd, { text = true, stdin = stdin }, function(result)
 		vim.schedule(function()
 			if result.code ~= 0 then
-				log.debug("blame exited non-zero", { code = result.code, err = result.stderr, path = ctx.relpath })
+				log.debug("blame exited non-zero", { code = result.code, err = result.stderr, path = ctx.toplevel .. "/" .. ctx.relpath })
 				return cb(nil, nil)
 			end
 			local ok, blame, commits = pcall(M._parse, result.stdout or "")
@@ -254,7 +254,7 @@ function M.run(ctx, opts, cb)
 					vim.log.levels.WARN,
 					"Blame parse error: " .. tostring(blame),
 					"blame parse failed",
-					{ err = tostring(blame), path = ctx.relpath }
+					{ err = tostring(blame), path = ctx.toplevel .. "/" .. ctx.relpath }
 				)
 				return cb(nil, nil)
 			end
