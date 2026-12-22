@@ -96,10 +96,7 @@ function M.get_base(ctx, cb)
 	vim.system({ "git", "-C", ctx.toplevel, "show", ":" .. ctx.relpath }, { text = true }, function(result)
 		vim.schedule(function()
 			if result.code ~= 0 then
-				log.debug(
-					"git show failed",
-					{ code = result.code, path = ctx.toplevel .. "/" .. ctx.relpath, err = result.stderr, ref = "index" }
-				)
+				log.debug("git show failed", { code = result.code, path = ctx.toplevel .. "/" .. ctx.relpath, err = result.stderr, ref = "index" })
 				return cb("")
 			end
 			cb(result.stdout or "")
@@ -115,10 +112,7 @@ function M.get_head(ctx, cb)
 	vim.system({ "git", "-C", ctx.toplevel, "show", "HEAD:" .. ctx.relpath }, { text = true }, function(result)
 		vim.schedule(function()
 			if result.code ~= 0 then
-				log.debug(
-					"git show failed",
-					{ code = result.code, path = ctx.toplevel .. "/" .. ctx.relpath, err = result.stderr, ref = "HEAD" }
-				)
+				log.debug("git show failed", { code = result.code, path = ctx.toplevel .. "/" .. ctx.relpath, err = result.stderr, ref = "HEAD" })
 				return cb("")
 			end
 			cb(result.stdout or "")
