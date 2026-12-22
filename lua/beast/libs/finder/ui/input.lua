@@ -107,7 +107,7 @@ function M.create(on_change, total_w, total_h, win_row, win_col, title, debounce
 	end
 	M.set_debounce(view, debounce_ms)
 	vim.api.nvim_create_autocmd({ "TextChangedI", "TextChanged" }, {
-		buffer = buf,
+		buf = buf,
 		callback = function()
 			if view._debounced then
 				view._debounced()
@@ -116,7 +116,7 @@ function M.create(on_change, total_w, total_h, win_row, win_col, title, debounce
 	})
 
 	vim.api.nvim_create_autocmd("BufWipeout", {
-		buffer = buf,
+		buf = buf,
 		once = true,
 		callback = function()
 			if view._debounced then

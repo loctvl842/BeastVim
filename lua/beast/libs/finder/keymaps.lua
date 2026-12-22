@@ -252,7 +252,7 @@ local function mount_pane(session, role, spec)
 	local view = session.view[role]
 	-- stylua: ignore
 	if not view or not view:is_valid() then return end
-	local opts = { buffer = view.buf, nowait = true }
+	local opts = { buf = view.buf, nowait = true }
 
 	local groups = vim.list_extend({ chain_bindings(spec.chain, session) }, spec.keys)
 	for _, group in ipairs(groups) do
