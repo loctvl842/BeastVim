@@ -165,3 +165,26 @@ Convention (`DEVELOPMENT.md` logging section): short constant message, flat cont
 - [ ] The diagnostic log entries of phase 4 exist, use the project's key names, and nothing logs per keystroke, cursor move or redraw (benches unchanged with logging on and off).
 - [ ] No `vim.notify` left under `lua/beast/libs/git/` except the three-line blame result (Toast joins lines).
 - [ ] The tracker row is updated in the same PR; no CHANGELOG edits.
+
+---
+
+# Completed
+
+2026-12-22. Phases 1 to 5 done: shims removed, `buf` autocmd key, shared `notice` module (Toast and Log), diagnostic log, tracker row. Extra, outside the spec: `BlameView:close` called a nil `View.close` since commit a91dd1a (the blame side window never closed cleanly); fixed with a regression test.
+
+- `ad5cd0b` docs(git): add the nvim 0.13 upgrade specs
+- `04536b0` refactor(git): use vim.text.diff and vim.uv directly
+- `9a9973d` refactor(git): use the buf key for autocmds
+- `724713a` fix(git): close the blame view through the View instance method
+- `82746c4` refactor(git): add a shared notice helper
+- `5508444` feat(git): show notices as toasts and log failures
+- `b546276` test(git): cover the notices
+- `f0d0e71` test(git): stub Log and Toast in the git benches
+- `9a8fa64` feat(git): log lifecycle, git failures and actions
+- `9c4dcfe` test(git): cover the diagnostic log
+- `def12ee` refactor(git): follow the log key names and share the not-a-repo entry
+- `b4a0fbe` fix(git): keep the three-line blame result on the notify stack
+- `6038e24` docs(git): record that Toast cannot show the three-line blame result
+- `e9fc4e4` docs(nvim-0.13): record the git review in the tracker
+
+Verification: 67 git tests pass (55 at baseline, 12 new). Diff bench 20k lines about 20 ms, same as baseline measured on the same machine at the same commit (the machine drifted from the 17.5 ms first reading). Blame bench is about 1.5 ms slower on the `init.lua` fixture only because the branch's own commits lengthen that file's history; on an untouched file (`hunks.lua`) the branch and the baseline commit are equal (8.3 vs 8.1 ms). The benches stub `Log` and `Toast`, so they do not measure logging; hot paths do not log (a test asserts 20 buffer edits write no entry). E2E in tmux (`NVIM_APPNAME=BeastVim-git-nvim-013`, log at debug): no-hunk notice, forced stage failure (index lock) shows a Toast and writes an ERROR entry, hunk staged INFO entry, repo resolved / attached DEBUG entries, untracked-file and blame-toggle notices, hunk preview and blame window close correctly. Not exercised by hand: the preview no-hunk selection notices and the `git show` failure in the blame window (covered by the code path only).
