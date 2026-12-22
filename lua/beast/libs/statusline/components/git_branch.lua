@@ -1,5 +1,4 @@
 local sep = package.config:sub(1, 1)
-local uv = vim.uv or vim.loop
 
 local git_dir_by_dir = {}
 local branch_by_git_dir = {}
@@ -30,66 +29,23 @@ local function resolve_git_dir(start_dir)
 		return cached or nil
 	end
 
-	local dir = start_dir
-	while dir and dir ~= "" do
-		if git_dir_by_dir[dir] ~= nil then
-			git_dir_by_dir[start_dir] = git_dir_by_dir[dir]
-			return git_dir_by_dir[dir] or nil
-		end
-
-		local git_path = dir .. sep .. ".git"
-		local stat = uv.fs_stat(git_path)
-		if stat then
-			local git_dir
-			if stat.type == "directory" then
-				git_dir = git_path
-			elseif stat.type == "file" then
-				local f = io.open(git_path)
-				if f then
-					local content = f:read()
-					f:close()
-					git_dir = content and content:match("gitdir: (.+)$")
-					if git_dir and git_dir:sub(1, 1) ~= sep and not git_dir:match("^%a:.*$") then
-						git_dir = git_path:match("(.*).git") .. git_dir
-					end
-				end
-			end
-			if git_dir and uv.fs_stat(git_dir .. sep .. "HEAD") then
-				git_dir_by_dir[dir] = git_dir
-				git_dir_by_dir[start_dir] = git_dir
-				return git_dir
-			end
-		end
-
-		local parent = dir:match("(.*)" .. sep .. ".-$")
-		if parent == dir or parent == nil or parent == "" then
-			break
-		end
-		dir = parent
-	end
-
-	git_dir_by_dir[start_dir] = false
-	return nil
+	local repo = Util.gitdir.find(start_dir)
+	git_dir_by_dir[start_dir] = repo and repo.git_dir or false
+	return repo and repo.git_dir
 end
 
 ---@param git_dir string
 local function ensure_watcher(git_dir)
-	if watchers[git_dir] then
+	-- A failed start is not retried: the provider runs on every redraw (the failure is logged once).
+	if watchers[git_dir] ~= nil then
 		return
 	end
-	local handle = uv.new_fs_event()
-	if not handle then
-		return
-	end
-	watchers[git_dir] = handle
-	handle:start(
-		git_dir .. sep .. "HEAD",
-		{},
-		vim.schedule_wrap(function()
+	watchers[git_dir] = Util.gitdir.watch(git_dir, function(name)
+		if name == "HEAD" then
 			branch_by_git_dir[git_dir] = nil
 			vim.api.nvim_exec_autocmds("User", { pattern = "BeastStatuslineGitChanged" })
-		end)
-	)
+		end
+	end)
 end
 
 ---@param bufnr integer
