@@ -88,8 +88,7 @@ local function classify_failure(res, status, headers, body, host)
 	local err = res.stderr or ""
 	local lower = err:lower()
 	status = status or tonumber(err:match("HTTP (%d%d%d)"))
-	local ok, decoded = pcall(vim.json.decode, body, JSON)
-	local msg = ok and api_message(decoded) or nil
+	local msg = api_message(vim.npcall(vim.json.decode, body, JSON))
 
 	-- vim.system kills the process and reports 124 when `timeout` runs out
 	if res.code == 124 then
@@ -135,8 +134,8 @@ local function parse_response(res, host)
 	if res.code ~= 0 then
 		return { headers = headers, error = classify(res, status, headers, body, host) }
 	end
-	local ok, decoded = pcall(vim.json.decode, body, JSON)
-	if not ok or type(decoded) ~= "table" then
+	local decoded = vim.npcall(vim.json.decode, body, JSON)
+	if type(decoded) ~= "table" then
 		return { headers = headers, error = { kind = "other", message = "unexpected response from GitLab" } }
 	end
 	return { headers = headers, body = decoded }

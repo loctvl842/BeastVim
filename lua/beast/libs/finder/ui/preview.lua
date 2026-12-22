@@ -187,8 +187,8 @@ function M.show(view, item)
 	local ft = ""
 	local title = ""
 	if item.file then
-		local ok, result = pcall(vim.fn.readfile, item.file, "", MAX_PREVIEW_LINES)
-		if ok then
+		local result = vim.npcall(vim.fn.readfile, item.file, "", MAX_PREVIEW_LINES)
+		if result then
 			for i, line in ipairs(result) do
 				result[i] = line:gsub("[\r%z]", "")
 			end

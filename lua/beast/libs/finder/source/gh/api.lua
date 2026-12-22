@@ -138,9 +138,9 @@ end
 ---@return Beast.Finder.Gh.Error
 local function classify_failure(res)
 	local err = res.stderr or ""
-	local ok, body = pcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
-	local api_msg = ok and type(body) == "table" and body.errors and body.errors[1] and body.errors[1].message or nil
-	local lower = (err .. " " .. (ok and type(body) == "table" and body.message or "")):lower()
+	local body = vim.npcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
+	local api_msg = type(body) == "table" and body.errors and body.errors[1] and body.errors[1].message or nil
+	local lower = (err .. " " .. (type(body) == "table" and body.message or "")):lower()
 
 	if err:find("HTTP 422", 1, true) then
 		if api_msg and api_msg:find("cannot be searched", 1, true) then
@@ -176,8 +176,8 @@ function M.parse(res, host)
 	if res.code ~= 0 then
 		return { error = classify(res) }
 	end
-	local ok, body = pcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
-	if not ok or type(body) ~= "table" or type(body.items) ~= "table" then
+	local body = vim.npcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
+	if type(body) ~= "table" or type(body.items) ~= "table" then
 		return { error = { kind = "other", message = "unexpected response from GitHub" } }
 	end
 	local items = {}
@@ -309,8 +309,8 @@ local function pages(item, endpoint, normalize, cb)
 				if res.code ~= 0 then
 					return done({ error = classify(res) })
 				end
-				local ok, list = pcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
-				if not ok or type(list) ~= "table" then
+				local list = vim.npcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
+				if type(list) ~= "table" then
 					return done({ error = { kind = "other", message = "unexpected response from GitHub" } })
 				end
 				done({ list = list })
@@ -395,8 +395,8 @@ function M.commit(item, sha, cb)
 			if res.code ~= 0 then
 				return cb({ error = classify(res) })
 			end
-			local ok, raw = pcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
-			if not ok or type(raw) ~= "table" then
+			local raw = vim.npcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
+			if type(raw) ~= "table" then
 				return cb({ error = { kind = "other", message = "unexpected response from GitHub" } })
 			end
 			local files = {}
@@ -521,8 +521,8 @@ function M.detail(item, cb)
 				cb({ error = (res.stderr or ""):match("[^\r\n]+") or ("gh exited with code " .. res.code) })
 				return
 			end
-			local ok, raw = pcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
-			if not ok or type(raw) ~= "table" then
+			local raw = vim.npcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
+			if type(raw) ~= "table" then
 				cb({ error = "unexpected response from GitHub" })
 				return
 			end

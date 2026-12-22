@@ -33,8 +33,8 @@ function M.get()
 	local vimruntime = vim.env.VIMRUNTIME or ""
 	for _, tf in ipairs(tag_file_paths) do
 		local is_plugin = tf:sub(1, #vimruntime) ~= vimruntime
-		local ok, content = pcall(vim.fn.readfile, tf)
-		if ok then
+		local content = vim.npcall(vim.fn.readfile, tf)
+		if content then
 			for _, line in ipairs(content) do
 				if not line:match("^!_TAG_") then
 					local tag, filename = line:match("^([^\t]+)\t([^\t]+)\t")
