@@ -15,11 +15,9 @@ local M = {}
 ---@field b_count integer
 ---@field type "add" | "change" | "delete"
 
---- Backend: prefer vim.text.diff (≥ 0.11) over vim.diff (≥ 0.10).
----@diagnostic disable-next-line: deprecated
-local diff_fn = (vim.text and vim.text.diff) or vim.diff
+local diff_fn = vim.text.diff
 
-M.backend = (vim.text and vim.text.diff) and "vim.text.diff" or "vim.diff"
+M.backend = "vim.text.diff"
 
 local DIFF_OPTS = {
 	result_type = "indices",
@@ -32,9 +30,6 @@ local DIFF_OPTS = {
 ---@param current string
 ---@return Beast.Git.RawHunk[]
 function M.compute_hunks(base, current)
-	if not diff_fn then
-		return {}
-	end
 	local ok, raw = pcall(diff_fn, base, current, DIFF_OPTS)
 	if not ok or type(raw) ~= "table" then
 		return {}

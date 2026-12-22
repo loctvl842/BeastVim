@@ -9,7 +9,7 @@
 -- `init.lua` on BufFilePost and on `detach`. Base/head/path_data are
 -- re-fetched on demand by the diff scheduler.
 
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 
 local M = {}
 

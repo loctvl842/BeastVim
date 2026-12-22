@@ -22,7 +22,7 @@
 -- completion if anything is pending.
 
 local api = vim.api
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 
 local config = require("beast.libs.git.config")
 local conflict = require("beast.libs.git.conflict")
