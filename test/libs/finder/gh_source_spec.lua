@@ -150,6 +150,17 @@ t.describe("finder gh source", function()
 			t.eq(vim.log.levels.WARN, toast.level)
 		end)
 
+		t.it("fails quietly, with no toast, when the check was cancelled", function()
+			t.eq(
+				{ passed = false, toasts = 0 },
+				n.exec_lua(function()
+					_G.check_result = { repo = nil, err = nil }
+					local passed = _G.pr.check()
+					return { passed = passed, toasts = #_G.toast_log }
+				end)
+			)
+		end)
+
 		t.it("passes with a repo", function()
 			t.eq(
 				true,

@@ -94,6 +94,20 @@ t.describe("finder gh api", function()
 			t.eq({ err = "Run `gh auth login` first" }, check())
 		end)
 
+		t.it("cancels quietly when CTRL-C interrupts the login check", function()
+			gh.set({ ["git -C /x config --get-regexp"] = gh.ok("remote.origin.url git@github.com:o/n.git\n") })
+			gh.interrupt({ "gh auth token" })
+			t.eq({}, check())
+		end)
+
+		t.it("says GitHub did not answer in time when the login check times out", function()
+			gh.set({
+				["git -C /x config --get-regexp"] = gh.ok("remote.origin.url git@github.com:o/n.git\n"),
+				["gh auth token --hostname github.com"] = SYSTEM(124),
+			})
+			t.eq({ err = "GitHub did not answer in time" }, check())
+		end)
+
 		t.it("does not treat an unknown host as a GitHub remote", function()
 			gh.set({
 				["git -C /x config --get-regexp"] = gh.ok("remote.origin.url git@git.acme.dev:o/n.git\n"),

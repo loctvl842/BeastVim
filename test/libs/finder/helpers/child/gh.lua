@@ -8,6 +8,7 @@ local M = {}
 M.calls = {} ---@type string[]
 M.argvs = {} ---@type string[][] the same commands as raw argv
 M.hold = {} ---@type string[] command prefixes whose answers wait until `release()`
+M.interrupt = {} ---@type string[] command prefixes whose `wait()` raises "interrupted" (CTRL-C)
 local held = {} ---@type fun()[]
 M.script = {} ---@type table<string, vim.SystemCompleted>
 
@@ -101,7 +102,7 @@ function M.install(opts)
 		orig_system, orig_executable = vim.system, vim.fn.executable
 	end
 	require("beast.libs.git.remote").invalidate()
-	M.calls, M.argvs, M.hold, held, M.killed = {}, {}, {}, {}, 0
+	M.calls, M.argvs, M.hold, M.interrupt, held, M.killed = {}, {}, {}, {}, {}, 0
 	M.script = {}
 	if not (opts and opts.bare) then
 		M.script["git -C"] = M.ok("remote.origin.url git@github.com:o/n.git\n")
@@ -141,6 +142,11 @@ function M.install(opts)
 		end
 		return {
 			wait = function()
+				for _, prefix in ipairs(M.interrupt) do
+					if line:sub(1, #prefix) == prefix then
+						error("interrupted", 0)
+					end
+				end
 				return res
 			end,
 			kill = function()
