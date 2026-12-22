@@ -28,6 +28,16 @@ local RUNS = 5
 vim.opt.runtimepath:prepend(vim.fn.getcwd())
 package.path = "./lua/?.lua;./lua/?/init.lua;" .. package.path
 
+-- The git modules take a logger and a Toast at load time; the bench must not write a log file or show toasts.
+local function noop() end
+local logger = { trace = noop, debug = noop, info = noop, warn = noop, error = noop }
+_G.Log = {
+	get = function()
+		return logger
+	end,
+}
+_G.Toast = noop
+
 local ok, blame = pcall(require, "beast.libs.git.blame")
 if not ok then
 	io.stderr:write("BENCH ERROR could not load beast.libs.git.blame: " .. tostring(blame) .. "\n")
