@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797870946429,
+  "lastUpdate": 1797939908141,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4639,6 +4639,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 37.1546,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fd9058eae1930f2f65cd5eda5f945c6c591e5d0a",
+          "message": "Merge pull request #22 from loctvl842/fix/explorer-worktree-live-git\n\nfix(explorer): live git markers in worktrees and submodules",
+          "timestamp": "2026-12-22T18:44:43+07:00",
+          "tree_id": "54cbc557b240ae4fad0d31729298be418867373f",
+          "url": "https://github.com/loctvl842/BeastVim/commit/fd9058eae1930f2f65cd5eda5f945c6c591e5d0a"
+        },
+        "date": 1797939907600,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 42.06977215000001,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 41.117939,
             "unit": "ms"
           }
         ]
