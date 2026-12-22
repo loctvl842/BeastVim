@@ -545,7 +545,8 @@ function M.blame_line(opts)
 			(c.author_mail or "") .. "  " .. (c.author_time and os.date("%Y-%m-%d %H:%M", c.author_time) or ""),
 			c.summary or "",
 		}
-		notice.info(table.concat(lines, "\n"), "Git blame (line " .. lnum .. ")")
+		-- Toast joins lines into one row, so this three-line result keeps the notify stack.
+		vim.notify(table.concat(lines, "\n"), vim.log.levels.INFO, { title = "Git blame (line " .. lnum .. ")" })
 	end)
 end
 

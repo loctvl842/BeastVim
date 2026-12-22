@@ -1,6 +1,6 @@
 -- User-facing messages of the git lib: one Toast titled "Git", and a log entry for failures.
 --
---   info(msg, title?) / warn(msg)        → Toast only
+--   info(msg) / warn(msg)                → Toast only
 --   fail(level, msg, event, ctx?)        → Toast, plus log.<level>(event, ctx)
 --
 -- `msg` is what the user reads (capitalized, no prefix); `event` is a short constant log message and `ctx`
@@ -14,9 +14,8 @@ local levels = vim.log.levels
 local M = {}
 
 ---@param msg string
----@param title? string overrides "Git" (the blame result names its line)
-function M.info(msg, title)
-	Toast(msg, levels.INFO, { title = title or TITLE })
+function M.info(msg)
+	Toast(msg, levels.INFO, { title = TITLE })
 end
 
 ---@param msg string

@@ -39,14 +39,6 @@ t.describe("git notices", function()
 			t.eq(0, #r.logs)
 		end)
 
-		t.it("info takes a title override", function()
-			local title = n.exec_lua(function()
-				require("beast.libs.git.notice").info("a\nb\nc", "Git blame (line 3)")
-				return _G.toasts[1].opts.title
-			end)
-			t.eq("Git blame (line 3)", title)
-		end)
-
 		t.it("fail shows the Toast and logs the reason at the same level", function()
 			local r = n.exec_lua(function()
 				local notice = require("beast.libs.git.notice")
