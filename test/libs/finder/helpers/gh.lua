@@ -16,6 +16,7 @@
 --   gh.set(answers)         add or replace scripted answers: { [command prefix] = vim.SystemCompleted }
 --   gh.hold(prefixes)       delay the (async) answers of commands starting with these prefixes ...
 --   gh.release()            ... until released
+--   gh.interrupt(prefixes)  make `wait()` of commands starting with these prefixes raise "interrupted" (CTRL-C)
 --   gh.count(prefix)        how many recorded commands start with `prefix`
 --   gh.calls()              string[] of every command run
 --   gh.argvs()             string[][] of every command run, one element per argument
@@ -101,6 +102,13 @@ function M.killed()
 	return n.exec_lua(function()
 		return _G.GH.killed
 	end)
+end
+
+---@param prefixes string[]
+function M.interrupt(prefixes)
+	n.exec_lua(function(p)
+		_G.GH.interrupt = p
+	end, prefixes)
 end
 
 function M.restore()

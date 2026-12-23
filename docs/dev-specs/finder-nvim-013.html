@@ -1,0 +1,265 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dev spec: finder-nvim-013</title><style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --ok:#2f7d32; --hi:#b3261e; --med:#b4540a; --low:#6b675f; --code:#f1eee6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --ok:#6fcf74; --hi:#f2796f; --med:#e08a3c; --low:#a29d92; --code:#2a2723; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { margin:0 0 6px; font-size:1.7rem; }
+  h2 { margin:36px 0 12px; font-size:1.2rem; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  h3 { margin:0 0 6px; font-size:1.05rem; }
+  section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:14px 0; }
+  .badges { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 10px; }
+  .b { font-size:.75rem; padding:2px 8px; border-radius:99px; border:1px solid var(--line); color:var(--muted); }
+  .b.high { color:var(--hi); border-color:var(--hi); }
+  .b.med { color:var(--med); border-color:var(--med); }
+  .b.low { color:var(--low); }
+  .b.adopt { color:var(--ok); border-color:var(--ok); font-weight:600; }
+  .row { display:grid; grid-template-columns:110px 1fr; gap:4px 12px; padding:5px 0; border-top:1px dashed var(--line); }
+  .row:first-of-type { border-top:0; }
+  .row > b { color:var(--muted); font-weight:600; font-size:.85rem; }
+  .ref { color:var(--muted); font-size:.82rem; margin-top:2px; }
+  table { width:100%; border-collapse:collapse; font-size:.92rem; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  code, pre { background:var(--code); border-radius:4px; font:.88em ui-monospace, Menlo, monospace; }
+  code { padding:1px 4px; }
+  pre { padding:8px 10px; overflow-x:auto; }
+  .choice { border:1px solid var(--accent); border-radius:10px; padding:12px 16px; background:var(--card); }
+  .choice li { margin:4px 0; }
+  details { margin:10px 0; }
+  summary { cursor:pointer; color:var(--muted); }
+  a { color:var(--accent); }
+  @media (max-width:600px) { .row { grid-template-columns:1fr; } }
+
+pre.panel{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;font:.85em/1.45 ui-monospace,Menlo,monospace;white-space:pre}
+section.sec{margin:26px 0;padding:0}
+ul.check{list-style:none;padding-left:0} ul.check li{margin:4px 0}
+.chg{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:6px 16px 12px;background:var(--card);margin:20px 0}
+</style></head><body><main><header data-spec="header"><h1>finder-nvim-013</h1><p class="ref">Neovim 0.13 upgrade of the finder lib in eight small phases: test reliability, 0.13 floor cleanups, project directory, cancellable auth check, Toast and central Log, helper adoption, window pinning, one-pass file preview</p></header><p>&gt; PM Spec: [docs/pm-specs/finder-nvim-013.md](../pm-specs/finder-nvim-013.md)</p>
+<h2 data-spec="summary">Summary</h2>
+<p>One spec, one worktree and one PR for the 0.13 review of <code>lua/beast/libs/finder/</code>, with one phase per PM change (Changes 1 to 8). Nine proposals were reviewed and all adopted, with 0.13 as the floor for the lib; the rest of the review (P7, the <code>vim.async</code> request handles, PM Change 9) is its own later spec. Every phase keeps behavior unchanged except where the PM spec says otherwise (Changes 4, 5, 6 and 7), and every phase ends green on <code>make test-parallel</code> and the matcher bench before the next one starts. The evidence for each phase (0.13 references, <code>file:line</code>) is in <code>nvim-0.13/proposals/finder.md</code>, which is an untracked working file.</p>
+<p>Work in a worktree: <code>git worktree add ~/.config/BeastVim-finder-nvim-013 -b feat/finder-nvim-013 origin/main</code> (check <code>git branch -r</code> before pushing), test it with <code>NVIM_APPNAME=BeastVim-finder-nvim-013 nvim</code>.</p>
+<h2 data-spec="context">Context</h2>
+<h3 data-spec="problem">Problem</h3>
+<p>Baseline on nvim 0.13.0: 1192 finder tests, 1191 pass; the one failure (<code>test/libs/finder/source_behavior_spec.lua:147</code>, live_grep &quot;opens the selected match on Enter&quot;, expected row 9, got 3) passed 3 of 3 alone. The bench <code>scripts/bench-finder-matcher.lua</code> passes (full scan 18.0 ms against a limit of 80, subset 16.4 ms against 50). No runtime deprecation warnings.</p>
+<p>What the review found in the code:</p>
+<ul>
+<li>Ctrl-C during the blocking auth check raises &quot;interrupted&quot; on 0.13 and nothing catches it (<code>source/gh/api.lua:72</code>, <code>source/gl/api.lua:192</code>, called from <code>source/live.lua:58</code>).</li>
+<li>Six <code>vim.notify</code> calls (the rest of the lib uses <code>Toast</code>), no logging at all, 74 <code>pcall</code> and a few hand-written dedupe loops.</li>
+<li>Fallbacks for versions older than 0.13 (<code>vim.uv or vim.loop</code> x6) and the <code>buffer</code> option key (x6, deprecated for <code>buf</code>).</li>
+<li>The picker&#x27;s windows are not pinned, so <code>:only</code> closes them (verified by probe on 0.13.0).</li>
+<li><code>item.cwd or vim.fn.getcwd()</code> at four places gives a second answer to &quot;which project&quot;.</li>
+</ul>
+<h3 data-spec="solution">Solution</h3>
+<p>After this change the finder needs 0.13, catches Ctrl-C and times out the auth check, reports problems as <code>Toast</code> and writes failures to the central <code>Log</code>, pins its windows, derives its fallback directory from <code>Util.root()</code>, uses <code>vim.list.unique</code>, <code>vim.npcall</code> and <code>vim.fs.slug</code> where they remove code, and previews a file from one string if that turns out simpler than the current loop.</p>
+<h2 data-spec="research">Research</h2>
+<h3 data-spec="repo-search">Repo Search</h3>
+<ul>
+<li>Searched for: <code>vim.notify</code>, <code>getcwd</code>, <code>vim.uv or vim.loop</code>, <code>buffer =</code>, <code>pcall</code> (74 uses, each classified), <code>seen[</code> dedupe loops, <code>:wait(</code>, <code>nvim_open_win</code>, <code>vim.lsp</code>, <code>vim.iter</code>, <code>vim.list.</code>, <code>Log</code>, <code>Toast</code> across <code>lua/beast/libs/finder/</code>; <code>Log.get</code>, <code>:Beast log</code> in <code>lua/beast/log/</code> and the explorer; <code>finder</code> tests and helpers under <code>test/libs/finder/</code>.</li>
+<li>Found:</li>
+</ul>
+<p>  - <code>Toast(message, level, { title = ... })</code> is already used in the lib (<code>action.lua:28, 135, 173</code>); <code>Log.get(&quot;&lt;lib&gt;&quot;)</code> is the shared logger (<code>lua/beast/log/init.lua:206</code>, explorer files <code>Log.get(&quot;explorer&quot;)</code>); the logging convention is in <code>DEVELOPMENT.md</code> (&quot;Logging message convention&quot;: constant lowercase message, one flat context table, keys <code>err code ms n path src cmd</code>, never log in hot paths, never in a loop).</p>
+<p>  - Finder specs run the code in a child nvim and record toasts in <code>_G.Toast</code> (<code>test/libs/finder/helpers/child/finder.lua:18-21</code>, <code>FH.get_toasts()</code> at <code>:277</code>). <code>Log</code> is a no-op stub in specs (<code>docs/development/testing.md</code>), so a spec that asserts a log entry must install its own recording <code>Log</code> in the child before requiring the module (the modules call <code>Log.get</code> at the top of the file).</p>
+<p>  - The scripted <code>vim.system</code> fake lives in <code>test/libs/finder/helpers/child/gh.lua</code> (<code>wait</code> at <code>:143</code>) and <code>helpers/gl.lua</code>; tests of the real auth check are <code>gh_api_spec.lua:66-100</code> and <code>gl_api_spec.lua:35-42</code>; tests of <code>source.check()</code> through the source are <code>gh_source_spec.lua:132-160</code> and <code>gl_source_spec.lua:124-215</code>.</p>
+<p>  - <code>item.cwd</code> is set by every file source (<code>files</code>, <code>buffers</code>, <code>live_grep</code>, <code>lsp</code>, git and forge file sources); the fallback is only reached by items without a file (issue grep, messages), so <code>getcwd()</code> there is effectively dead.</p>
+<p>  - The picker opens five floats: input (<code>ui/input.lua:57</code>), list (<code>ui/list.lua:60</code>), preview (<code>ui/preview.lua:129</code>), backdrop (<code>ui/backdrop.lua:11</code>) and hint (<code>ui/hint.lua:71</code>).</p>
+<p>  - <code>Util.root(opts?)</code> takes <code>{ buf }</code>, caches per buffer and falls back to <code>vim.uv.cwd()</code> (<code>lua/beast/util/root.lua:366-375</code>).</p>
+<p>  - <code>serialize.fnv1a</code> also stores the <code>root_hash</code> in the index file (<code>engine/serialize.lua:106, 171</code>), so it must stay when <code>cache_path</code> moves to <code>vim.fs.slug</code>.</p>
+<ul>
+<li>Reuse opportunity: Yes. <code>Toast</code>, <code>Log</code>, <code>Util.root</code>, the existing <code>gh</code>/<code>gl</code> scripted <code>vim.system</code>, <code>FH.get_toasts</code>.</li>
+</ul>
+<h3 data-spec="built-in-existing-lib-check">Built-in / Existing Lib Check</h3>
+<ul>
+<li>Checked: news.txt and deprecated.txt of 0.13.0, <code>:help SystemObj:wait()</code>, <code>vim.npcall()</code>, <code>vim.list.unique()</code>, <code>vim.fs.slug()</code>, <code>&#x27;winpinned&#x27;</code>, <code>nvim_buf_set_lines()</code> string form, <code>vim.log</code>; competitors (fzf-lua, snacks picker, fff) for 0.13 adoption.</li>
+<li>Found, verified by probe on 0.13.0: CTRL-C during <code>wait()</code> raises <code>interrupted</code> (tmux, real terminal); a float is closed by <code>:only</code> and survives with <code>winpinned</code>; <code>vim.fs.slug(&quot;/Users/x/my proj/a b&quot;)</code> returns <code>Users-x-my-proj-a-b-d1b131e4</code>; <code>nvim_buf_set_lines</code> with a string drops a trailing newline and keeps <code>\r</code>; <code>vim.list.unique(t, &quot;file&quot;)</code> keeps items whose key is nil; <code>vim.npcall</code> returns the value or nil. Competitors adopt 0.13 APIs only behind aliases and fallbacks and show nothing new. Duplicate search on open was measured and does not occur.</li>
+<li>Decision: <b>Use</b> the built-ins above, <b>Reuse</b> <code>Toast</code>, <code>Log</code>, <code>Util.root</code> and the test helpers, <b>Build</b> nothing new. No new module is added.</li>
+</ul>
+<h2 data-spec="architecture-changes">Architecture Changes</h2>
+<ul>
+<li><code>test/libs/finder/source_behavior_spec.lua</code> (and possibly <code>test/libs/finder/helpers/</code>): remove the race in the test (Phase 1).</li>
+<li><code>lua/beast/libs/finder/matcher.lua</code>, <code>pipeline/stream.lua</code>, <code>source/files.lua</code>, <code>source/live_grep/init.lua</code>, <code>source/live_grep/engine/builder.lua</code>, <code>source/live_grep/engine/index.lua</code>: <code>vim.uv</code> instead of <code>vim.uv or vim.loop</code> (Phase 2).</li>
+<li><code>lua/beast/libs/finder/autocmds.lua</code>, <code>ui/input.lua</code>, <code>keymaps.lua</code>: <code>buf</code> instead of <code>buffer</code> (Phase 2).</li>
+<li><code>lua/beast/libs/finder/format.lua</code>, <code>match_hl.lua</code>: <code>Util.root()</code> instead of <code>vim.fn.getcwd()</code> (Phase 3).</li>
+<li><code>lua/beast/libs/finder/source/gh/api.lua</code>, <code>source/gl/api.lua</code>, <code>source/live.lua</code>: catch CTRL-C, time out the check, a silent cancel (Phase 4).</li>
+<li><code>lua/beast/libs/finder/pipeline/match.lua</code>, <code>source/files.lua</code>, <code>source/lsp.lua</code>, <code>source/live_grep/init.lua</code>: <code>Toast</code> instead of <code>vim.notify</code>; <code>source/live_grep/engine/index.lua</code>, <code>source/live.lua</code>, <code>source/gh/api.lua</code>, <code>source/gl/api.lua</code>, <code>source/live_grep/init.lua</code>, <code>source/colorscheme_swatches.lua</code>: <code>Log</code> entries (Phase 5).</li>
+<li><code>lua/beast/libs/finder/chains.lua</code>, <code>source/live_grep/engine/extract.lua</code>, <code>source/live_grep/engine/bigram.lua</code>, <code>source/colorschemes.lua</code>: <code>vim.list.unique</code> (Phase 6).</li>
+<li><code>lua/beast/libs/finder/source/gh/api.lua</code>, <code>source/gl/api.lua</code>, <code>source/live_grep/init.lua</code>, <code>source/colorscheme_swatches.lua</code>, <code>ui/preview.lua</code>, <code>source/help_tags.lua</code>: <code>vim.npcall</code> at 12 sites (Phase 6).</li>
+<li><code>lua/beast/libs/finder/source/live_grep/engine/index.lua</code>: <code>cache_path</code> through <code>vim.fs.slug</code> (Phase 6).</li>
+<li><code>lua/beast/libs/finder/ui/input.lua</code>, <code>ui/list.lua</code>, <code>ui/preview.lua</code>: <code>winpinned</code> (Phase 7).</li>
+<li><code>lua/beast/libs/finder/ui/preview.lua</code>: file preview from one string (Phase 8).</li>
+<li><code>docs/CODEMAP/libraries.md</code>, <code>nvim-0.13/TRACKER.md</code>: docs (Phase 9).</li>
+</ul>
+<h3 data-spec="implementation-phases">Implementation Phases</h3>
+<p>Each phase is its own commit series, and the verification block below runs after each one:</p>
+<pre class="panel">make test-parallel TEST_FILE=test/libs/finder      # the finder specs, one process per file (about a minute)
+nvim --clean --headless -l scripts/bench-finder-matcher.lua   # PASS: full scan &lt; 80 ms, subset &lt; 50 ms
+stylua --check lua test                            # CI lint job; run `stylua lua test` to fix</pre>
+<h3 data-spec="phase-1-reliable-tests">Phase 1: Reliable tests - Change 1 (P5)</h3>
+<p>Goal: know whether the one failing test is a race before it can mask anything later.</p>
+<p>1. <b>Reproduce</b> (File: none)</p>
+<p>   - Action: run <code>make test-parallel TEST_FILE=test/libs/finder/source_behavior_spec.lua</code> 20 times, then the whole finder directory 5 times under load (several runs started together). Record failures.</p>
+<p>   - Why: the baseline failure showed a 981789 ms duration for the test, which points at a clock jump (machine asleep), but <code>FH.settle</code> only waits for <code>finder.idle()</code> and the live_grep rows arrive through a render timer, so a pressed <code>&lt;C-j&gt;</code> can land before the rows exist.</p>
+<p>   - Depends on: None</p>
+<p>   - Risk: Low</p>
+<p>2. <b>Fix the race if it reproduces</b> (File: <code>test/libs/finder/source_behavior_spec.lua</code> around <code>:100-150</code>)</p>
+<p>   - Action: in the <code>before_each</code> of &quot;live_grep: matches grouped under one header per file&quot;, after <code>F.type(&quot;x&quot;)</code> wait for the rows with <code>vim.wait(2000, function() return F.has_row(&quot;x again&quot;) end)</code> through a helper (a condition wait, as <code>docs/development/testing.md</code> asks), so the <code>&lt;C-j&gt;</code> of &quot;opens the selected match on Enter&quot; acts on a full list. If the cause is in <code>helpers/child/finder.lua</code> (<code>H.type</code> settles for 300 ms), fix it there so every spec benefits.</p>
+<p>   - Why: tests must wait for a condition, not for a time.</p>
+<p>   - Depends on: Step 1</p>
+<p>   - Risk: Low</p>
+<p>3. <b>Close as not a bug if it never reproduces</b> (File: none)</p>
+<p>   - Action: if 20 isolated and 5 loaded full runs pass, note &quot;clock jump, no change&quot; in the PR and make no edit.</p>
+<p>   - Depends on: Step 1</p>
+<p>   - Risk: Low</p>
+<h3 data-spec="phase-2-0-13-floor-cleanups">Phase 2: 0.13 floor cleanups - Change 2 (P2, P3)</h3>
+<p>Goal: remove the old-version fallbacks and the deprecated key; behavior unchanged.</p>
+<p>1. <b><code>vim.uv</code> directly</b> (Files: <code>lua/beast/libs/finder/matcher.lua:356</code>, <code>pipeline/stream.lua:6</code>, <code>source/files.lua:1</code>, <code>source/live_grep/init.lua:1</code>, <code>source/live_grep/engine/builder.lua:12</code>, <code>source/live_grep/engine/index.lua:19</code>)</p>
+<p>   - Action: replace <code>vim.uv or vim.loop</code> by <code>vim.uv</code>. <code>builder.lua</code> and <code>scripts/build-finder-index.lua</code> run in the headless <code>nvim -l</code> child, where <code>vim.uv</code> exists as well.</p>
+<p>   - Why: 0.13 is the floor; <code>vim.loop</code> is only the old name.</p>
+<p>   - Depends on: None</p>
+<p>   - Risk: Low</p>
+<p>2. <b><code>buf</code> instead of <code>buffer</code></b> (Files: <code>autocmds.lua:40, 46, 53</code>, <code>ui/input.lua:110, 119</code>, <code>keymaps.lua:255</code>)</p>
+<p>   - Action: rename the key in <code>nvim_create_autocmd</code> options and in the <code>vim.keymap.set</code> options table.</p>
+<p>   - Why: deprecated.txt &quot;DEPRECATED IN 0.13 &gt; API&quot; and &quot;0.12 &gt; LUA&quot;.</p>
+<p>   - Depends on: None</p>
+<p>   - Risk: Low</p>
+<h3 data-spec="phase-3-one-source-for-the-project-directory">Phase 3: One source for the project directory - Change 3 (P4)</h3>
+<p>Goal: the fallback directory comes from <code>Util.root()</code>, the same source <code>Filter</code> uses.</p>
+<p>1. <b>Replace the four fallbacks</b> (Files: <code>format.lua:135, 147, 292</code>, <code>match_hl.lua:96</code>)</p>
+<p>   - Action: <code>item.cwd or vim.fn.getcwd()</code> becomes <code>item.cwd or Util.root()</code>. Read it once per formatter call, not per row, where a loop would call it repeatedly (<code>match_hl.lua:96</code> is inside a per-item loop: hoist the <code>Util.root()</code> call above the loop).</p>
+<p>   - Why: reviewer decision (round 1): <code>Util.root()</code> is the one source for the whole session; <code>getcwd()</code> follows <code>:bcd</code>/<code>:lcd</code> state, <code>Util.root()</code> follows the file&#x27;s project and is cached per buffer.</p>
+<p>   - Depends on: None</p>
+<p>   - Risk: Low. Known caveat: <code>Util.root()</code> without <code>buf</code> still reads the current buffer when the row is drawn, so an async draw after switching buffers can differ from the picker&#x27;s own <code>filter.cwd</code>. Items from every file source carry <code>cwd</code>, so the fallback is reached only by items without a file; if a test or the E2E shows a visible case, pass <code>filter.cwd</code> through <code>session.lua</code> instead and note it in the PR.</p>
+<p>2. <b>Test</b> (File: <code>test/libs/finder/format_spec.lua</code>, <code>test/libs/finder/helpers/</code>)</p>
+<p>   - Action: add a case: an item without <code>cwd</code>, <code>:lcd</code> to another directory, expect the path relative to <code>Util.root()</code> and not to the lcd folder.</p>
+<p>   - Depends on: Step 1</p>
+<p>   - Risk: Low</p>
+<h3 data-spec="phase-4-cancel-and-time-limit-the-auth-check">Phase 4: Cancel and time-limit the auth check - Change 4 (P10)</h3>
+<p>Goal: Ctrl-C during the GitHub or GitLab check cancels quietly; a check that does not answer in 5 seconds says so.</p>
+<p>1. <b>Catch the interrupt and time out</b> (Files: <code>source/gh/api.lua:72</code>, <code>source/gl/api.lua:192</code>)</p>
+<p>   - Action: wrap <code>vim.system(...):wait(5000)</code> in <code>pcall</code>. On the error &quot;interrupted&quot; return <code>nil, nil</code> (cancelled, no reason). When the result code is 124 (timeout), return <code>nil, &quot;GitHub did not answer in time&quot;</code> / <code>nil, &quot;GitLab did not answer in time&quot;</code> (exact wording confirmed at the PM review). The existing &quot;Run <code>gh auth login</code> first&quot; path stays for a real non-zero code.</p>
+<p>   - Why: on 0.13 CTRL-C raises instead of returning code 124 (news.txt LUA, <code>:help SystemObj:wait()</code>); the <code>gh</code> call has no timeout today.</p>
+<p>   - Depends on: None</p>
+<p>   - Risk: Medium (changes the <code>check</code> contract: a nil reason now means cancelled)</p>
+<p>2. <b>Quiet cancel in the source</b> (File: <code>source/live.lua:58-66</code>)</p>
+<p>   - Action: <code>source.check</code> only shows the Toast when <code>err</code> is not nil; with <code>found == nil</code> and <code>err == nil</code> it returns <code>false</code> silently. Update the <code>---@field check</code> annotation (<code>live.lua:10</code>).</p>
+<p>   - Depends on: Step 1</p>
+<p>   - Risk: Low</p>
+<p>3. <b>Tests</b> (Files: <code>test/libs/finder/helpers/child/gh.lua</code>, <code>helpers/gl.lua</code>, <code>gh_api_spec.lua</code>, <code>gl_api_spec.lua</code>, <code>gh_source_spec.lua</code>, <code>gl_source_spec.lua</code>)</p>
+<p>   - Action: let the scripted <code>wait</code> raise <code>&quot;interrupted&quot;</code> and return code 124 on request; assert <code>check()</code> returns no error on interrupt, the timeout message on 124, and that <code>source.check()</code> shows no toast on cancel and the toast on a reason.</p>
+<p>   - Depends on: Steps 1-2</p>
+<p>   - Risk: Low</p>
+<h3 data-spec="phase-5-toast-and-the-central-log">Phase 5: Toast and the central Log - Change 5 (P1, P13)</h3>
+<p>Goal: problems are toasts titled &quot;Finder&quot;, and failures are written to the shared log.</p>
+<p>1. <b><code>Toast</code> instead of <code>vim.notify</code></b> (Files: <code>pipeline/match.lua:106</code>, <code>source/files.lua:132</code>, <code>source/lsp.lua:52, 63, 125</code>, <code>source/live_grep/init.lua:274</code>)</p>
+<p>   - Action: <code>Toast(msg, level, { title = &quot;Finder&quot; })</code>, without the <code>beast.finder</code> prefix; texts per the PM spec (confirmed at review): no language server supports the request, live grep needs ugrep or ripgrep, no file finder found, query has no source. Keep the existing <code>vim.schedule</code> wrappers.</p>
+<p>   - Why: project convention (notices via Toast); the rest of the lib already does it.</p>
+<p>   - Depends on: None</p>
+<p>   - Risk: Low</p>
+<p>2. <b>Log the silent failures and background work</b> (Files: <code>source/live_grep/engine/index.lua</code>, <code>source/live.lua</code>, <code>source/gh/api.lua</code>, <code>source/gl/api.lua</code>, <code>source/live_grep/init.lua</code>, <code>source/colorscheme_swatches.lua</code>)</p>
+<p>   - Action: <code>local log = Log.get(&quot;finder&quot;)</code> at the top (main thread, once). Entries, constant lowercase messages with one flat context table, as <code>DEVELOPMENT.md</code> asks: <code>index build started</code> (<code>path</code>), <code>index ready</code> (<code>files</code>, <code>ms</code>), <code>index build failed</code> (<code>path</code>, <code>code</code>; at <code>index.lua:161</code> and a <code>spawn</code> failure at <code>:171</code>), <code>source check failed</code> (<code>src</code>, reason), <code>forge request failed</code> (<code>src</code>, <code>code</code>, <code>kind</code>), <code>json decode failed</code> (<code>src</code>). Call as plain statements (no <code>return log.warn(...)</code>). Never log inside the item loops or the per-keystroke path. Capture the index child&#x27;s stderr (<code>stdio</code> at <code>index.lua:151</code>) so the failure entry can carry it as <code>err</code> (whole, not shortened); if that is more than a few lines, log only the exit code and say so in the PR.</p>
+<p>   - Why: the finder has no trace of its failures; the explorer got the same in PR #16. The child (<code>scripts/build-finder-index.lua</code>, <code>engine/builder.lua</code>) has no <code>Log</code> global, so nothing in those files logs.</p>
+<p>   - Depends on: Step 1 for the check-failure entry; Phase 4 for the <code>check</code> contract</p>
+<p>   - Risk: Medium (touches several failure branches; keep each one to a single log call)</p>
+<p>3. <b>Tests</b> (Files: <code>test/libs/finder/lsp_source_spec.lua</code>, <code>source_behavior_spec.lua</code> or a new <code>log_spec.lua</code>, <code>preflight_spec.lua</code>)</p>
+<p>   - Action: assert toasts through <code>FH.get_toasts()</code> for the four messages (title and level, text); install a recording <code>Log</code> in the child before requiring a module and assert the entries for index failure, check failure and forge failure.</p>
+<p>   - Depends on: Steps 1-2</p>
+<p>   - Risk: Low</p>
+<h3 data-spec="phase-6-smaller-helpers">Phase 6: Smaller helpers - Change 6 (P11, P12, P8)</h3>
+<p>Goal: remove hand-written dedupe, ok-checks and cache naming; behavior unchanged apart from the one-time index rebuild.</p>
+<p>1. <b><code>vim.list.unique</code></b> (Files: <code>chains.lua:29-37</code>, <code>source/live_grep/engine/extract.lua:57-66</code>, <code>source/live_grep/engine/bigram.lua:47-55</code>, <code>source/colorschemes.lua:36-47</code>)</p>
+<p>   - Action: build the full list, then <code>vim.list.unique</code>. <code>file_paths</code> first keeps only items with a file and maps them to paths, then <code>unique(paths)</code> (calling <code>unique(items, &quot;file&quot;)</code> would keep items without a file). <code>extract.keys</code> collects all run keys then one <code>unique</code>; <code>bigram.keys_of</code> the same. <code>colorschemes.get</code> collects every <code>{ name, path, rank }</code> and calls <code>unique(found, &quot;name&quot;)</code> (first of each name wins, same as today). Leave <code>source/help_tags.lua</code> and <code>source/lsp.lua</code> alone (they dedupe while streaming).</p>
+<p>   - Why: removes the <code>seen</code> table at four sites; benchmark showed it is not slower (5000 ints: 34.2 vs 56.6 us).</p>
+<p>   - Depends on: None</p>
+<p>   - Risk: Low (check <code>bigram_spec.lua</code> and <code>engines_spec.lua</code>; <code>keys_of</code> runs per query)</p>
+<p>2. <b><code>vim.npcall</code> at 12 sites</b> (Files: <code>source/gh/api.lua:136, 166, 299, 385, 511</code>, <code>source/gl/api.lua:89, 124</code>, <code>source/live_grep/init.lua:182</code>, <code>source/colorscheme_swatches.lua:34, 87</code>, <code>ui/preview.lua:190</code>, <code>source/help_tags.lua:36</code>)</p>
+<p>   - Action: <code>local ok, x = pcall(f, ...)</code> followed by <code>if not ok or type(x) ~= &quot;table&quot;</code> becomes <code>local x = vim.npcall(f, ...)</code> followed by <code>if type(x) ~= &quot;table&quot;</code>; the two file reads become <code>local content = vim.npcall(vim.fn.readfile, ...)</code> with <code>if content then</code>. Not changed: the two optional requires (<code>format.lua:18</code>, <code>search.lua:33</code>), the FFI/bit flags, the statement-form and boolean <code>pcall</code>s, and <code>source/lsp.lua:61</code> (needs the error text).</p>
+<p>   - Why: one value, one test; list and reasons in the proposals file.</p>
+<p>   - Depends on: Phase 5 (the same decode branches get a log entry)</p>
+<p>   - Risk: Low</p>
+<p>3. <b><code>vim.fs.slug</code> for the index cache name</b> (File: <code>source/live_grep/engine/index.lua:57-65</code>)</p>
+<p>   - Action: <code>cache_path</code> becomes <code>dir .. &quot;/&quot; .. vim.fs.slug(root, { maxlen = 100 }) .. &quot;.idx&quot;</code> (drop the <code>gsub</code>, the <code>&quot;root&quot;</code> fallback and the <code>fnv1a</code> call there; keep <code>serialize.fnv1a</code> for <code>root_hash</code>). Keep <code>vim.fn.mkdir(dir, &quot;p&quot;)</code>. Do not delete the orphaned <code>&lt;basename&gt;-&lt;hash&gt;.idx</code> files (PM out of scope). Pick <code>maxlen</code> so a file name stays under 255 bytes with the <code>.idx</code> suffix.</p>
+<p>   - Why: replaces hand-rolled naming; the name now comes from the whole path.</p>
+<p>   - Depends on: None</p>
+<p>   - Risk: Medium (every project&#x27;s index is rebuilt once; check the first-open flow end to end)</p>
+<p>4. <b>Tests</b> (Files: <code>test/libs/finder/bigram_spec.lua</code>, <code>engines_spec.lua</code>, <code>chain_*</code>/<code>source_contract_spec.lua</code>)</p>
+<p>   - Action: add a case for <code>colorschemes</code> deduping by name (first wins) and for <code>file_paths</code> dropping items without a file; assert the cache file name is filesystem-safe for a path with spaces.</p>
+<p>   - Depends on: Steps 1-3</p>
+<p>   - Risk: Low</p>
+<h3 data-spec="phase-7-pin-the-finder-windows">Phase 7: Pin the finder windows - Change 7 (P9)</h3>
+<p>Goal: <code>:only</code> and <code>:fclose</code> cannot close the picker&#x27;s windows.</p>
+<p>1. <b><code>winpinned</code> on the three windows</b> (Files: <code>ui/input.lua:57</code>, <code>ui/list.lua:60</code>, <code>ui/preview.lua:129</code>)</p>
+<p>   - Action: after each <code>nvim_open_win</code>, <code>View.win.wo(win, &quot;winpinned&quot;, true)</code> (same helper the neighbors use). Not the backdrop and the hint (the backdrop closing is harmless and the session closes it, the hint is transient); say so in a comment only if the choice is surprising.</p>
+<p>   - Why: probe on 0.13.0 showed a float closed by <code>:only</code> and kept with <code>winpinned</code>.</p>
+<p>   - Depends on: Phase 2 (floor)</p>
+<p>   - Risk: Low (the session still closes its windows explicitly through <code>session:close</code>; <code>nvim_win_close</code> of a pinned window by id is allowed: &quot;specifically targeted&quot;)</p>
+<p>2. <b>Test</b> (File: <code>test/libs/finder/lifecycle_spec.lua</code>)</p>
+<p>   - Action: open a picker, run <code>vim.cmd(&quot;only&quot;)</code> in the child, assert the three windows are valid; then <code>F.close()</code> and assert none is.</p>
+<p>   - Depends on: Step 1</p>
+<p>   - Risk: Low</p>
+<h3 data-spec="phase-8-file-preview-from-one-string">Phase 8: File preview from one string - Change 8 (P6)</h3>
+<p>Goal: replace the per-line read-and-clean loop if the replacement is simpler; otherwise drop the phase.</p>
+<p>1. <b>Prototype</b> (File: <code>ui/preview.lua:186-228</code>)</p>
+<p>   - Action: read at most <code>MAX_PREVIEW_BYTES</code> of the file with <code>vim.uv.fs_open/fs_fstat/fs_read</code> (the current limit is 3000 lines, which a line-count readfile gives for free; a byte limit is a behavior change on files with very long lines, so choose a generous cap and note it), return &quot;(binary file)&quot; when the text contains a NUL (this replaces the <code>pcall</code> of <code>nvim_buf_set_lines</code> that detects it today at <code>:211-220</code>), strip <code>\r</code> once with <code>gsub</code>, pass the string to <code>nvim_buf_set_lines</code>, then delete any line past <code>MAX_PREVIEW_LINES</code> through the buffer, and take <code>view.loaded_line_count</code> from <code>nvim_buf_line_count</code>. Run the <code>scratchpad</code> micro-benchmark again (old loop 204 us, string 142 us on a 526-line file).</p>
+<p>   - Why: news.txt PERFORMANCE and API (&quot;String instead of array-of-lines&quot;); this is the only call site that splits only to hand lines over.</p>
+<p>   - Depends on: Phase 2</p>
+<p>   - Risk: Medium (3000-line cap, CRLF, binary and very long lines must all match the old behavior)</p>
+<p>2. <b>Gate</b> (File: none)</p>
+<p>   - Action: keep the change only if the new code is shorter and no harder to read than the loop it replaces, and the preview specs below pass; otherwise revert the phase and record &quot;dropped: not simpler&quot; in the tracker notes.</p>
+<p>   - Depends on: Step 1</p>
+<p>   - Risk: Low</p>
+<p>3. <b>Tests</b> (File: a new <code>test/libs/finder/preview_spec.lua</code> if none covers file preview)</p>
+<p>   - Action: normal file, file with CRLF, binary file (expects &quot;(binary file)&quot;), file with 10000 lines (expects 3000 shown), file with one 5 MB line (does not freeze, shows something sensible).</p>
+<p>   - Depends on: Step 1</p>
+<p>   - Risk: Low</p>
+<h3 data-spec="phase-9-docs-and-tracker-last">Phase 9: Docs and tracker (last)</h3>
+<p>Goal: documentation matches the code, and the tracker row ships with the PR.</p>
+<p>1. <b>Codemap</b> (File: <code>docs/CODEMAP/libraries.md</code>, finder section)</p>
+<p>   - Action: note that the finder logs through <code>Log.get(&quot;finder&quot;)</code>, pins its windows, and takes its fallback directory from <code>Util.root()</code>; update the &quot;Last updated&quot; line if the codemap does.</p>
+<p>   - Depends on: Phases 1-8</p>
+<p>   - Risk: Low</p>
+<p>2. <b>Tracker row</b> (File: <code>nvim-0.13/TRACKER.md</code>)</p>
+<p>   - Action: set the finder row to <code>in progress</code> (the split-out spec is still open), Scopes <code>finder-nvim-013 (#PR)</code> and <code>finder-async-requests</code> (P7), and under Notes the proposals that were dropped or kept out with reasons: <code>nvim_buf_set_lines</code> string form kept to the file preview only (the diff and GitHub preview split because they parse); <code>vim.fs.slug</code> kept only for the index name; <code>vim.pos</code>/<code>vim.range</code>, <code>vim.net.request</code>, <code>vim.ui.img</code>, <code>DirReadPost</code> and the LSP <code>reuse_win</code>/&#x27;switchbuf&#x27; changes (no matching code); <code>Iter:count</code> (8x slower in <code>source.count</code>); <code>vim.ui.input</code> scope (belongs to the input lib); <code>vim.fn.systemlist</code> in <code>engine/builder.lua</code> (runs in the index child); duplicate search on open (measured, none). Put the PR number in once known. Do not edit any CHANGELOG.</p>
+<p>   - Depends on: Phases 1-8</p>
+<p>   - Risk: Low</p>
+<p>3. <b>Cleanup after merge</b> (File: <code>nvim-0.13/proposals/finder.md</code>, <code>.html</code>, <code>.review/</code>)</p>
+<p>   - Action: not part of the PR (untracked): delete them after the split-out spec is also merged, per the skill&#x27;s Step 6.</p>
+<p>   - Depends on: the split-out spec</p>
+<p>   - Risk: Low</p>
+<h2 data-spec="testing-strategy">Testing Strategy</h2>
+<ul>
+<li>Headless tests: <code>make test-parallel TEST_FILE=test/libs/finder</code> after every phase, and the whole <code>make test-parallel</code> once at the end. New or changed specs: <code>source_behavior_spec.lua</code> (Phase 1), <code>format_spec.lua</code> (3), <code>gh_api_spec.lua</code>, <code>gl_api_spec.lua</code>, <code>gh_source_spec.lua</code>, <code>gl_source_spec.lua</code> plus the scripted-<code>wait</code> helpers (4), <code>lsp_source_spec.lua</code>, <code>preflight_spec.lua</code> and a log spec (5), <code>bigram_spec.lua</code>, <code>engines_spec.lua</code> (6), <code>lifecycle_spec.lua</code> (7), <code>preview_spec.lua</code> (8). Repeat the full finder run three times at the end to confirm the flaky test is settled.</li>
+<li>Bench: <code>nvim --clean --headless -l scripts/bench-finder-matcher.lua</code> after Phases 2 and 6 (<code>matcher.lua</code> and the <code>uv</code> line are touched) and at the end; PASS needs a full scan under 80 ms and a subset scan under 50 ms (baseline 18.0 and 16.4).</li>
+<li>Lint and types: <code>stylua --check lua test</code>, and the CI type check <code>lua-language-server --check . --checklevel=Warning</code> (command in <code>DEVELOPMENT.md</code>).</li>
+<li>Manual (tmux, <code>NVIM_APPNAME=BeastVim-finder-nvim-013</code>, one scenario each, from the PM spec):</li>
+</ul>
+<p>  - Scenarios 1 to 3: GitHub and GitLab picker, press Ctrl-C right after the key (a <code>gh</code> wrapper that sleeps makes the window long enough), a <code>gh</code> that sleeps longer than 5 s, and a logged-out <code>gh</code>.</p>
+<p>  - Scenarios 4 and 5: live grep without ugrep or rg on PATH; a project whose index build fails, then <code>:Beast log finder level=W</code>.</p>
+<p>  - Scenario 6: first live grep in a project after the update shows the &quot;bigram index ready&quot; toast once.</p>
+<p>  - Scenario 7: open the file picker, run <code>:only</code> from a mapping, expect the three windows to stay.</p>
+<p>  - Scenario 8: preview a source file, a CRLF file, a binary and a 10000-line file.</p>
+<ul>
+<li>Per the user&#x27;s standing instructions, look at the picker pixel by pixel in the manual pass (border, title, toast text) and fix anything off along the way.</li>
+</ul>
+<h2 data-spec="success-criteria">Success Criteria</h2>
+<p>From the PM spec:</p>
+<ul class="check">
+<li>&#9744; Behavior unchanged for every picker: files, buffers, live grep, help, git, GitHub, GitLab, LSP results, colorschemes.</li>
+<li>&#9744; Ctrl-C while the GitHub or GitLab picker is opening shows nothing and opens nothing.</li>
+<li>&#9744; A GitHub or GitLab check that never answers gives up after 5 seconds with a toast.</li>
+<li>&#9744; The four problem messages are &quot;Finder&quot; toasts without the <code>beast.finder</code> prefix.</li>
+<li>&#9744; <code>:Beast log finder</code> shows the index build, a failed build, and a failed GitHub or GitLab request.</li>
+<li>&#9744; <code>:only</code> while a picker is open leaves its windows in place.</li>
+<li>&#9744; The first live grep after the update rebuilds the index once and is fast afterward.</li>
+<li>&#9744; The file preview matches the old one for source, Windows-line-ending, binary and very long files (or Phase 8 is dropped).</li>
+<li>&#9744; The finder tests pass, including the live-grep &quot;opens the selected match&quot; test, on repeated full runs.</li>
+<li>&#9744; No bench regression: matcher full scan under 80 ms and subset under 50 ms.</li>
+</ul>
+<p>Technical gates:</p>
+<ul class="check">
+<li>&#9744; <code>stylua --check lua test</code> and the type check are clean.</li>
+<li>&#9744; No <code>vim.notify</code>, no <code>vim.loop</code>, no <code>buffer =</code> key, no <code>vim.fn.getcwd()</code> left in <code>lua/beast/libs/finder/</code> (grep).</li>
+<li>&#9744; No em dash in any file touched (project rule).</li>
+<li>&#9744; The tracker row is updated in the same PR.</li>
+</ul></main></body></html>

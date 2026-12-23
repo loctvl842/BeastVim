@@ -51,6 +51,41 @@ t.describe("finder lifecycle", function()
 		t.it("lists the rows", function()
 			t.eq(true, F.has_row("a.lua") and F.has_row("c.lua"))
 		end)
+
+		t.it("keeps the input, list and preview windows when `:only` runs", function()
+			local function valid()
+				return n.exec_lua(function()
+					local panes = FH.panes()
+					return {
+						vim.api.nvim_win_is_valid(panes.input.win),
+						vim.api.nvim_win_is_valid(panes.list.win),
+						vim.api.nvim_win_is_valid(panes.preview.win),
+					}
+				end)
+			end
+			n.exec_lua(function()
+				_G.wins = {}
+				for name, pane in pairs(FH.panes()) do
+					_G.wins[name] = pane.win
+				end
+				vim.api.nvim_win_call(_G.main, function()
+					vim.cmd("only")
+				end)
+			end)
+			t.eq({ true, true, true }, valid())
+			-- pinned windows still close when the picker itself closes
+			F.close()
+			t.eq(
+				{ false, false, false },
+				n.exec_lua(function()
+					return {
+						vim.api.nvim_win_is_valid(_G.wins.input),
+						vim.api.nvim_win_is_valid(_G.wins.list),
+						vim.api.nvim_win_is_valid(_G.wins.preview),
+					}
+				end)
+			)
+		end)
 	end)
 
 	t.describe("opening again", function()

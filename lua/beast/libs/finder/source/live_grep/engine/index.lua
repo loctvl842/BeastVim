@@ -16,9 +16,11 @@
 -- One index per root. Rebuilds when the cwd changes. Freshness within a session
 -- is layered on via an fs_event watcher (refresh/tombstone).
 
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 local extract = require("beast.libs.finder.source.live_grep.engine.extract")
 local serialize = require("beast.libs.finder.source.live_grep.engine.serialize")
+
+local log = Log.get("finder")
 
 local M = {}
 
@@ -48,20 +50,15 @@ local SELF = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p")
 local LUA_ROOT = vim.fn.fnamemodify(SELF, ":h:h:h:h:h:h:h")
 local BUILDER_SCRIPT = vim.fn.fnamemodify(LUA_ROOT, ":h") .. "/scripts/build-finder-index.lua"
 
---- Per-root binary cache file (overwritten each build). Named `<basename>-<hash>`
---- so it's identifiable at a glance while staying filesystem-safe. Two roots that
---- collide on the hash just trigger a rebuild — serialize.read rejects a file
---- whose stored root_hash doesn't match, so a collision is safe (never loaded).
+--- Per-root binary cache file (overwritten each build), named by `vim.fs.slug`: a readable prefix of the
+--- path plus a short hash, so it is identifiable at a glance while staying filesystem-safe. Two roots that
+--- collide just trigger a rebuild: serialize.read rejects a file whose stored root_hash doesn't match.
 ---@param root string
 ---@return string
 local function cache_path(root)
 	local dir = vim.fn.stdpath("cache") .. "/beast/finder"
 	vim.fn.mkdir(dir, "p")
-	local name = vim.fn.fnamemodify(root, ":t"):gsub("[^%w%-_.]", "_")
-	if name == "" then
-		name = "root"
-	end
-	return string.format("%s/%s-%08x.idx", dir, name, serialize.fnv1a(root))
+	return dir .. "/" .. vim.fs.slug(root, { maxlen = 100 }) .. ".idx"
 end
 
 -- The in-flight builder subprocess (module-local). A superseding build (e.g. a
@@ -123,6 +120,7 @@ function M.build(root, opts, on_done)
 	kill_inflight()
 	local out = cache_path(root)
 	local t0 = uv.hrtime()
+	log.info("index build started", { path = root })
 
 	-- uv.spawn replaces (not augments) the child's env, so pass the current
 	-- environment through explicitly — otherwise the child loses PATH and can't
@@ -144,8 +142,8 @@ function M.build(root, opts, on_done)
 		env[#env + 1] = k .. "=" .. v
 	end
 
-	local handle
-	handle = uv.spawn(vim.v.progpath, {
+	local handle, spawn_err
+	handle, spawn_err = uv.spawn(vim.v.progpath, {
 		args = { "--headless", "--clean", "-l", BUILDER_SCRIPT },
 		env = env,
 		stdio = { nil, nil, nil },
@@ -158,16 +156,23 @@ function M.build(root, opts, on_done)
 		vim.schedule(function()
 			local loaded = code == 0 and serialize.read(out, root) or nil
 			if not loaded then
+				if code ~= 0 then
+					log.warn("index build failed", { path = root, code = code })
+				else
+					log.warn("index load failed", { path = root })
+				end
 				on_done(nil)
 				return
 			end
 			local self = install(root, loaded, opts, (uv.hrtime() - t0) / 1e6)
+			log.info("index ready", { path = root, files = #self.files, ms = math.floor(self.build_ms) })
 			Toast(string.format("beast.finder: bigram index ready — %d files in %.0fms", #self.files, self.build_ms), vim.log.levels.INFO)
 			on_done(self)
 		end)
 	end)
 
 	if not handle then
+		log.warn("index spawn failed", { path = root, err = spawn_err })
 		on_done(nil)
 		return
 	end

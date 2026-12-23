@@ -44,15 +44,11 @@ M.key_of = key_of
 ---@return integer[]
 function M.keys_of(s)
 	s = s:lower()
-	local seen, keys = {}, {}
+	local keys = {}
 	for i = 1, #s - 1 do
-		local k = key_of(s:byte(i), s:byte(i + 1))
-		if not seen[k] then
-			seen[k] = true
-			keys[#keys + 1] = k
-		end
+		keys[#keys + 1] = key_of(s:byte(i), s:byte(i + 1))
 	end
-	return keys
+	return vim.list.unique(keys)
 end
 
 --- Whether the FFI backend is available (LuaJIT). Pure-Lua hosts get nil.

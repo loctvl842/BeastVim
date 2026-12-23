@@ -3,6 +3,8 @@
 --- (see `gh/api.lua`), so no other module sees raw GitLab JSON.
 local pager = require("beast.libs.finder.source.pager")
 
+local log = Log.get("finder")
+
 ---@class Beast.Finder.Gl.Api
 local M = {}
 
@@ -82,12 +84,11 @@ end
 ---@param body string
 ---@param host string
 ---@return Beast.Finder.Gh.Error
-local function classify(res, status, headers, body, host)
+local function classify_failure(res, status, headers, body, host)
 	local err = res.stderr or ""
 	local lower = err:lower()
 	status = status or tonumber(err:match("HTTP (%d%d%d)"))
-	local ok, decoded = pcall(vim.json.decode, body, JSON)
-	local msg = ok and api_message(decoded) or nil
+	local msg = api_message(vim.npcall(vim.json.decode, body, JSON))
 
 	-- vim.system kills the process and reports 124 when `timeout` runs out
 	if res.code == 124 then
@@ -114,6 +115,18 @@ local function classify(res, status, headers, body, host)
 end
 
 ---@param res vim.SystemCompleted
+---@param status? integer
+---@param headers table<string, string>
+---@param body string
+---@param host string
+---@return Beast.Finder.Gh.Error
+local function classify(res, status, headers, body, host)
+	local failure = classify_failure(res, status, headers, body, host)
+	log.warn("forge request failed", { src = "gitlab", code = res.code, kind = failure.kind })
+	return failure
+end
+
+---@param res vim.SystemCompleted
 ---@param host string
 ---@return Beast.Finder.Gl.Response
 local function parse_response(res, host)
@@ -121,8 +134,8 @@ local function parse_response(res, host)
 	if res.code ~= 0 then
 		return { headers = headers, error = classify(res, status, headers, body, host) }
 	end
-	local ok, decoded = pcall(vim.json.decode, body, JSON)
-	if not ok or type(decoded) ~= "table" then
+	local decoded = vim.npcall(vim.json.decode, body, JSON)
+	if type(decoded) ~= "table" then
 		return { headers = headers, error = { kind = "other", message = "unexpected response from GitLab" } }
 	end
 	return { headers = headers, body = decoded }
@@ -174,7 +187,7 @@ end
 --- Can a search run here? Returns the remote, or nil plus the reason to show the user.
 ---@param cwd string
 ---@return Beast.Git.Remote?
----@return string? err
+---@return string? err nil with no remote means the user cancelled
 function M.check(cwd)
 	if vim.fn.executable("glab") ~= 1 then
 		return nil, "GitLab CLI (glab) is not installed"
@@ -189,7 +202,10 @@ function M.check(cwd)
 		end
 		return nil, "No GitLab remote found for this directory"
 	end
-	local res = vim.system({ "glab", "auth", "status", "--hostname", repo.host }, { text = true }):wait(5000)
+	local res, err = require("beast.libs.finder.source.forge").wait_auth({ "glab", "auth", "status", "--hostname", repo.host }, "GitLab")
+	if not res then
+		return nil, err
+	end
 	if res.code ~= 0 then
 		return nil, ("Run `glab auth login --hostname %s` first"):format(repo.host)
 	end

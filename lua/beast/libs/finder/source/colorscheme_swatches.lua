@@ -31,9 +31,9 @@ local function load()
 	cache = {}
 	local f = io.open(cache_path(), "r")
 	if f then
-		local ok, decoded = pcall(vim.json.decode, f:read("*a"))
+		local decoded = vim.npcall(vim.json.decode, f:read("*a"))
 		f:close()
-		if ok and type(decoded) == "table" then
+		if type(decoded) == "table" then
 			cache = decoded
 		end
 	end
@@ -84,8 +84,8 @@ function M.ensure(themes, on_done)
 	vim.system(cmd, { text = true }, function(res)
 		vim.schedule(function()
 			running = false
-			local ok, decoded = pcall(vim.json.decode, res.stdout or "")
-			if not ok or type(decoded) ~= "table" then
+			local decoded = vim.npcall(vim.json.decode, res.stdout or "")
+			if type(decoded) ~= "table" then
 				return
 			end
 			local entries = load()

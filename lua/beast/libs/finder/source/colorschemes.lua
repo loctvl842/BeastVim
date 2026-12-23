@@ -33,19 +33,15 @@ end
 function M.get()
 	-- Only include colorschemes from currently loaded plugins (in rtp)
 	local rtp = vim.o.runtimepath
-	local seen = {} ---@type table<string, boolean>
 	local found = {} ---@type {name: string, path: string, rank: integer}[]
 
 	for _, pattern in ipairs({ "colors/*.vim", "colors/*.lua" }) do
 		local files = vim.fn.globpath(rtp, pattern, true, true)
 		for _, fullpath in ipairs(files) do
-			local name = vim.fn.fnamemodify(fullpath, ":t:r")
-			if not seen[name] then
-				seen[name] = true
-				found[#found + 1] = { name = name, path = fullpath, rank = rank(fullpath) }
-			end
+			found[#found + 1] = { name = vim.fn.fnamemodify(fullpath, ":t:r"), path = fullpath, rank = rank(fullpath) }
 		end
 	end
+	vim.list.unique(found, "name") -- the first of each name wins
 
 	table.sort(found, function(a, b)
 		if a.rank ~= b.rank then

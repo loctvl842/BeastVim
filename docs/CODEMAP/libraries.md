@@ -152,7 +152,7 @@ finder/
 │   ├── colorscheme_swatches_worker.lua ← headless child: applies each theme, prints 10 role colors (bg, fg, red…purple, grey)
 │   ├── help_tags.lua  ← sync (rtp-only tag parsing)
 │   ├── live.lua       ← factory create(spec): the live picker of a code host (stale-response guard, message rows incl. wrapped hints, count, title, check); spec = name/title/initial_query/debounce_ms/check/scope/search
-│   ├── forge.lua      ← what differs per host, keyed by `item.provider` (nil = GitHub): api(item), name, ref ("#30"/"!412"), review ("PR"/"MR"), project ("Repo"/"Project"); the shared gh_* sources and the preview go through it
+│   ├── forge.lua      ← what differs per host, keyed by `item.provider` (nil = GitHub): api(item), name, ref ("#30"/"!412"), review ("PR"/"MR"), project ("Repo"/"Project"), wait_auth(cmd, name) (the blocking login check: 5 s limit, nil + no reason when Ctrl-C cancels it); the shared gh_* sources and the preview go through it
 │   ├── pager.lua      ← collect(run, normalize, cb): page loop (3 pages of 100 + one probe page for "truncated") shared by the gh and gl apis
 │   ├── gh.lua         ← create(kind): GitHub spec for live.lua, prompt text = GitHub search query (`gh api search/issues`)
 │   ├── gh_pr.lua, gh_issue.lua ← one-line instances (<leader>ghp / <leader>ghi)
@@ -160,7 +160,7 @@ finder/
 │   ├── gl_mr.lua, gl_issue.lua ← one-line instances (<leader>gmr / <leader>gmi; keys only where `Git.has_provider("gitlab")`)
 │   ├── gl/
 │   │   ├── query.lua   ← pure: parse(text, kind) → params / project / words / users or error + wrapped hint; flags state author assignee reviewer label milestone draft source target sort project; scope()
-│   │   └── api.lua     ← `glab api --hostname <host> --include` wrapper (30 s timeout): repo() = `Git.remote("gitlab")` (nested group paths), check() (glab, remote, `glab auth status`), me() (@me, cached), search() (list + X-Total), user_exists(), files()/commits()/commit() via pager (commits reversed to oldest first), detail() (item + notes), normalize*, error classes (401/404/429 with reset time/network/timeout)
+│   │   └── api.lua     ← `glab api --hostname <host> --include` wrapper (30 s timeout): repo() = `Git.remote("gitlab")` (nested group paths), check() (glab, remote, `glab auth status` via `forge.wait_auth`), me() (@me, cached), search() (list + X-Total), user_exists(), files()/commits()/commit() via pager (commits reversed to oldest first), detail() (item + notes), normalize*, error classes (401/404/429 with reset time/network/timeout)
 │   └── gh/
 │       ├── query.lua   ← pure: build(text, repo) adds repo:/sort:created-desc unless present; scope(); default_text(kind)
 │       ├── api.lua     ← `gh` CLI wrapper (items carry provider="github" and ref): repo() = `Git.remote("github")`, check() local pre-flight, search() (gh api search/issues), files() (pulls/{n}/files, 3 pages + truncation probe), detail() (gh pr|issue view), normalize*, error classes
@@ -240,6 +240,13 @@ rebuilds on a `gitignored`-keyed `BeastVisibilityChanged` (registered once via
 `index.M.setup()`, called from `finder/init.lua:M.setup()`) — `hidden` never
 invalidates the index since it's always a safe superset there. An open
 picker's `autocmds.lua` re-runs its active query live on the same event.
+
+Messages and logging: problems for the user are `Toast` titled "Finder" (never `vim.notify`); the
+finder's failures and background work go to the central log through `Log.get("finder")` (index build
+started/ready/failed, forge request failed with exit code and kind, source check failed, LSP request
+params failed). The index builder child has no `Log`. A `check()` that returns no reason means the
+user cancelled (Ctrl-C), so nothing is shown. The input, list and preview windows are `winpinned`
+(`:only` cannot close them), and a row without its own `cwd` takes `Util.root()` as its base folder.
 
 Binary files are excluded from live grep: the bigram builder skips NUL-containing
 files when indexing (rg searches explicitly named files even if binary) and `ug` gets

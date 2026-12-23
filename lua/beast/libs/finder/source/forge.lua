@@ -7,6 +7,8 @@ local M = {}
 local MODULE = { github = "beast.libs.finder.source.gh.api", gitlab = "beast.libs.finder.source.gl.api" }
 local NAME = { github = "GitHub", gitlab = "GitLab" }
 
+local AUTH_TIMEOUT_MS = 5000
+
 ---@param item { provider?: string }
 ---@return string
 local function provider(item)
@@ -46,6 +48,28 @@ end
 ---@return string
 function M.project(item)
 	return provider(item) == "gitlab" and "Project" or "Repo"
+end
+
+--- Run the command that asks a host's CLI whether you are logged in, and wait for it. Blocks the editor,
+--- so it gives up after 5 seconds; CTRL-C while waiting raises "interrupted" (0.13) and cancels it.
+---@param cmd string[]
+---@param name string "GitHub" or "GitLab", for the message
+---@return vim.SystemCompleted? res nil when cancelled or timed out
+---@return string? err why it timed out; nil when the user cancelled
+function M.wait_auth(cmd, name)
+	local ok, res = pcall(function()
+		return vim.system(cmd, { text = true }):wait(AUTH_TIMEOUT_MS)
+	end)
+	if not ok then
+		if tostring(res):find("interrupted", 1, true) then
+			return nil
+		end
+		error(res, 0)
+	end
+	if res.code == 124 then
+		return nil, name .. " did not answer in time"
+	end
+	return res
 end
 
 return M

@@ -9,7 +9,7 @@
 -- Kept free of `arg`/env parsing (the thin script wrapper handles that) so the
 -- build routine stays directly unit-testable.
 
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 local bigram = require("beast.libs.finder.source.live_grep.engine.bigram")
 local serialize = require("beast.libs.finder.source.live_grep.engine.serialize")
 

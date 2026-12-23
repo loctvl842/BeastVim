@@ -26,14 +26,13 @@ local format = require("beast.libs.finder.format")
 ---@param items Beast.Finder.Item[]
 ---@return string[]
 local function file_paths(items)
-	local seen, paths = {}, {}
+	local paths = {}
 	for _, item in ipairs(items) do
-		if item.file and not seen[item.file] then
-			seen[item.file] = true
+		if item.file then
 			paths[#paths + 1] = item.file
 		end
 	end
-	return paths
+	return vim.list.unique(paths)
 end
 
 ---@param ctx Beast.Finder.ChainCtx

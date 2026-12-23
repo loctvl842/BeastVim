@@ -1,4 +1,4 @@
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 local bigram = require("beast.libs.finder.source.live_grep.engine.bigram")
 local config = require("beast.libs.finder.config")
 local index = require("beast.libs.finder.source.live_grep.engine.index")
@@ -271,7 +271,7 @@ function M.get(filter, cb)
 	ensure_cmd(filter.pattern)
 	if not M.cmd then
 		vim.schedule(function()
-			vim.notify("beast.finder: ug (ugrep) or rg (ripgrep) is required for live_grep", vim.log.levels.WARN)
+			Toast("Live grep needs ugrep or ripgrep installed", vim.log.levels.WARN, { title = "Finder" })
 			cb(nil)
 		end)
 		return

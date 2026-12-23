@@ -37,20 +37,20 @@ function M.mount(session)
 	-- Hide cursor when entering the list buffer
 	vim.api.nvim_create_autocmd("BufEnter", {
 		group = session.augroup,
-		buffer = session.view.list.buf,
+		buf = session.view.list.buf,
 		callback = hide_cursor,
 	})
 	-- Restore cursor when leaving the list buffer
 	vim.api.nvim_create_autocmd("BufLeave", {
 		group = session.augroup,
-		buffer = session.view.list.buf,
+		buf = session.view.list.buf,
 		callback = restore_cursor,
 	})
 
 	-- Sync view.cursor when user moves cursor natively in the list window
 	vim.api.nvim_create_autocmd("CursorMoved", {
 		group = session.augroup,
-		buffer = session.view.list.buf,
+		buf = session.view.list.buf,
 		callback = function()
 			-- stylua: ignore
 			if not session.view.list:is_valid() then return end

@@ -7,12 +7,14 @@
 ---@field title string "Pull Requests": start of the title bar
 ---@field initial_query string prompt text the picker opens with
 ---@field debounce_ms integer wait for typing to pause
----@field check fun(cwd: string): Beast.Git.Remote?, string? the project, or nil plus the reason to show
+---@field check fun(cwd: string): Beast.Git.Remote?, string? the project, or nil plus the reason to show (no reason: the user cancelled)
 ---@field scope fun(text: string, repo: Beast.Git.Remote): string what the title bar names after the title
 ---@field search fun(text: string, repo: Beast.Git.Remote, done: fun(result: Beast.Finder.Gh.Result)): Beast.Finder.Gh.Handle one search; `done` is not called for a killed one
 
 ---@class Beast.Finder.Source.Live
 local M = {}
+
+local log = Log.get("finder")
 
 --- A row that explains the list instead of being an item.
 ---@param text string
@@ -58,7 +60,10 @@ function M.create(spec)
 	function source.check()
 		local found, err = spec.check(Util.root())
 		if not found then
-			Toast(err, vim.log.levels.WARN)
+			if err then
+				log.warn("source check failed", { src = spec.name, err = err })
+				Toast(err, vim.log.levels.WARN)
+			end
 			return false
 		end
 		repo = found

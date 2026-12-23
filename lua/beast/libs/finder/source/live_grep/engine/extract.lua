@@ -54,16 +54,11 @@ end
 ---@param query string
 ---@return integer[]
 function M.keys(query)
-	local seen, keys = {}, {}
+	local keys = {}
 	for _, run in ipairs(M.literal_runs(query)) do
-		for _, k in ipairs(bigram.keys_of(run)) do
-			if not seen[k] then
-				seen[k] = true
-				keys[#keys + 1] = k
-			end
-		end
+		vim.list_extend(keys, bigram.keys_of(run))
 	end
-	return keys
+	return vim.list.unique(keys)
 end
 
 return M

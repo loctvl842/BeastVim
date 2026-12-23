@@ -90,6 +90,16 @@ t.describe("finder gl api", function()
 			t.eq("Run `glab auth login --hostname gitlab.com` first", r.err)
 		end)
 
+		t.it("cancels quietly when CTRL-C interrupts the login check", function()
+			gl.interrupt({ "glab auth status" })
+			t.eq({}, check())
+		end)
+
+		t.it("says GitLab did not answer in time when the login check times out", function()
+			gl.set({ ["glab auth status"] = { code = 124, stdout = "", stderr = "" } })
+			t.eq({ err = "GitLab did not answer in time" }, check())
+		end)
+
 		t.it("does not take an unknown host for a gitlab remote, and names the setting", function()
 			gl.install("git@git.acme.dev:platform/payments/api.git")
 			local r = check()
