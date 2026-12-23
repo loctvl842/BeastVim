@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798007304870,
+  "lastUpdate": 1798007405636,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4809,6 +4809,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 44.563259,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "229676033220cb49238784bf32a136fd7a4ad4bf",
+          "message": "Merge pull request #26 from loctvl842/feat/finder-async-requests\n\nrefactor(finder): run the GitHub, GitLab and git requests as vim.async tasks",
+          "timestamp": "2026-12-23T13:29:40+07:00",
+          "tree_id": "bc0a1b1454bb29aa536cf4e4d9cb72297e5aad85",
+          "url": "https://github.com/loctvl842/BeastVim/commit/229676033220cb49238784bf32a136fd7a4ad4bf"
+        },
+        "date": 1798007405241,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 48.52675925000001,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 46.495119,
             "unit": "ms"
           }
         ]
