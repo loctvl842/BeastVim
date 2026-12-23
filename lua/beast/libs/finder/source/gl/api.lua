@@ -102,7 +102,10 @@ local function classify_failure(res, status, headers, body, host)
 	end
 	if status == 429 or lower:find("rate limit", 1, true) then
 		local secs = reset_in(headers)
-		return { kind = "rate_limit", message = "GitLab rate limit reached" .. (secs and (", resets in %ds"):format(secs) or "") }
+		return {
+			kind = "rate_limit",
+			message = "GitLab rate limit reached" .. (secs and (", resets in %ds"):format(secs) or ""),
+		}
 	end
 	if lower:find("no such host", 1, true) or lower:find("connection refused", 1, true) or lower:find("i/o timeout", 1, true) then
 		return { kind = "network", message = "cannot reach " .. host }
@@ -161,12 +164,12 @@ local function request(host, path, fields, cb)
 	end)
 end
 
---- Several requests at once; `kill` stops all of them.
+--- Several requests at once; `close` stops all of them.
 ---@param procs vim.SystemObj[]
 ---@return Beast.Finder.Gh.Handle
 local function handle_of(procs)
 	return {
-		kill = function()
+		close = function()
 			for _, proc in ipairs(procs) do
 				pcall(proc.kill, proc, 15)
 			end
@@ -275,7 +278,7 @@ local me_cache = {}
 function M.me(host, cb)
 	if me_cache[host] then
 		cb(me_cache[host])
-		return { kill = function() end }
+		return { close = function() end }
 	end
 	return handle_of({
 		request(host, "user", nil, function(res)
@@ -305,7 +308,7 @@ local function wants_me(params)
 	return false
 end
 
---- Run one search. `cb` is called on the main loop, also after `kill()` (with an error result);
+--- Run one search. `cb` is called on the main loop, also after `close()` (with an error result);
 --- callers that cancel must ignore it.
 ---@param kind Beast.Finder.Gl.Kind
 ---@param project string path of the project to search
@@ -357,11 +360,15 @@ function M.search(kind, project, params, host, cb)
 			end
 			list(fields)
 		end)
-		procs[#procs + 1] = { kill = pending.kill }
+		procs[#procs + 1] = {
+			kill = function()
+				pending:close()
+			end,
+		}
 	end
 
 	return {
-		kill = function()
+		close = function()
 			killed = true
 			for _, proc in ipairs(procs) do
 				pcall(proc.kill, proc, 15)
@@ -478,7 +485,7 @@ local function project_path(item, tail)
 	return ("projects/%s/%s"):format(M.project_id(item.repo), tail)
 end
 
---- The files a merge request changes. `cb` runs on the main loop, also after `kill()`; callers that cancel must ignore it.
+--- The files a merge request changes. `cb` runs on the main loop, also after `close()`; callers that cancel must ignore it.
 ---@param item Beast.Finder.Gh.Item the merge request
 ---@param cb fun(result: Beast.Finder.Gh.FilesResult)
 ---@return Beast.Finder.Gh.Handle
@@ -594,7 +601,7 @@ function M.normalize_detail(kind, raw, notes)
 end
 
 --- Fetch what the preview pane needs beyond the list: the item and its conversation, two requests at once.
---- `cb` runs on the main loop, also after `kill()`; callers that cancel must ignore it.
+--- `cb` runs on the main loop, also after `close()`; callers that cancel must ignore it.
 ---@param item Beast.Finder.Gh.Item
 ---@param cb fun(result: { detail?: Beast.Finder.Gh.Detail, error?: string })
 ---@return Beast.Finder.Gh.Handle

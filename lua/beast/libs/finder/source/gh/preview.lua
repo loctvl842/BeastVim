@@ -64,7 +64,14 @@ function M.reltime(iso, now)
 		return ""
 	end
 	local secs = math.max(0, (now or os.time()) - t)
-	local units = { { 31536000, "year" }, { 2592000, "month" }, { 604800, "week" }, { 86400, "day" }, { 3600, "hour" }, { 60, "minute" } }
+	local units = {
+		{ 31536000, "year" },
+		{ 2592000, "month" },
+		{ 604800, "week" },
+		{ 86400, "day" },
+		{ 3600, "hour" },
+		{ 60, "minute" },
+	}
 	for _, u in ipairs(units) do
 		local n = math.floor(secs / u[1])
 		if n >= 1 then
@@ -150,7 +157,12 @@ function M.build(item, detail, failure, now)
 	end
 	field("Status", status)
 	-- colour just the icon + word, like the list row
-	spans[#spans + 1] = { row = #lines - 1, col = LABEL_WIDTH, end_col = LABEL_WIDTH + #icon + 1 + #STATUS_WORD[item.state], hl = icon_hl }
+	spans[#spans + 1] = {
+		row = #lines - 1,
+		col = LABEL_WIDTH,
+		end_col = LABEL_WIDTH + #icon + 1 + #STATUS_WORD[item.state],
+		hl = icon_hl,
+	}
 	field(forge.project(item), item.repo)
 	if item.author then
 		field("Author", item.author, "BeastFinderGhAuthor")
@@ -274,7 +286,7 @@ local function clear(view)
 	st.key = nil
 	st.req = nil
 	if st.proc then
-		st.proc.kill()
+		st.proc:close()
 		st.proc = nil
 	end
 	-- stylua: ignore
@@ -304,7 +316,7 @@ function M.show(view, item)
 	if st.key == item.url and view.loaded_file == "gh:" .. item.url then return end
 	st.key = item.url
 	if st.proc then
-		st.proc.kill()
+		st.proc:close()
 		st.proc = nil
 	end
 

@@ -72,11 +72,11 @@ local function fetch(item, cb)
 		end, base and (base .. ".." .. ref) or ref)
 	end)
 	return {
-		kill = function()
+		close = function()
 			stopped = true
 			for _, proc in ipairs({ base_proc or false, commits or false }) do
 				if proc then
-					proc.kill()
+					proc:close()
 				end
 			end
 		end,
@@ -98,7 +98,7 @@ function M.show(view, item)
 	local state = states[view] or {}
 	states[view] = state
 	if state.proc then
-		state.proc.kill()
+		state.proc:close()
 		state.proc = nil
 	end
 	if not item or item.message then

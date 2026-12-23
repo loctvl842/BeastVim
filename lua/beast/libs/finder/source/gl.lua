@@ -21,7 +21,7 @@ function M.create(kind)
 		local parsed = query.parse(text, kind)
 		if parsed.error then
 			done({ error = { kind = "other", message = parsed.error, hint = parsed.hint, bare = true } })
-			return { kill = function() end }
+			return { close = function() end }
 		end
 
 		local current ---@type Beast.Finder.Gh.Handle
@@ -52,9 +52,9 @@ function M.create(kind)
 		end)
 
 		return {
-			kill = function()
+			close = function()
 				killed = true
-				current.kill()
+				current:close()
 			end,
 		}
 	end

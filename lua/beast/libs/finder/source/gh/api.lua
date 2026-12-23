@@ -40,7 +40,7 @@ local log = Log.get("finder")
 ---@field error? Beast.Finder.Gh.Error
 
 ---@class Beast.Finder.Gh.Handle
----@field kill fun()
+---@field close fun(self?: any, on_close?: fun())
 
 local pager = require("beast.libs.finder.source.pager")
 
@@ -206,7 +206,7 @@ local function add_reset_hint(host, err, done)
 	)
 end
 
---- Run one search. `cb` is called on the main loop, also after `kill()` (with an error result);
+--- Run one search. `cb` is called on the main loop, also after `close()` (with an error result);
 --- callers that cancel must ignore it.
 ---@param q string full query (already built)
 ---@param host string
@@ -238,7 +238,7 @@ function M.search(q, host, cb)
 		end)
 	end)
 	return {
-		kill = function()
+		close = function()
 			pcall(proc.kill, proc, 15)
 		end,
 	}
@@ -283,7 +283,7 @@ function M.normalize_file(raw)
 end
 
 --- Read a list endpoint of a pull request page by page (see `pager`). `cb` runs on the main loop, also
---- after `kill()`; callers that cancel must ignore it.
+--- after `close()`; callers that cancel must ignore it.
 ---@generic T
 ---@param item Beast.Finder.Gh.Item the pull request
 ---@param endpoint string "files" or "commits"
@@ -319,7 +319,7 @@ local function pages(item, endpoint, normalize, cb)
 	end, normalize, cb)
 end
 
---- The files a pull request changes. `cb` runs on the main loop, also after `kill()`; callers that cancel must ignore it.
+--- The files a pull request changes. `cb` runs on the main loop, also after `close()`; callers that cancel must ignore it.
 ---@param item Beast.Finder.Gh.Item the pull request
 ---@param cb fun(result: Beast.Finder.Gh.FilesResult)
 ---@return Beast.Finder.Gh.Handle
@@ -376,7 +376,7 @@ end
 ---@field detail? Beast.Finder.Gh.CommitDetail
 ---@field error? Beast.Finder.Gh.Error
 
---- One commit with the files it changed. `cb` runs on the main loop, also after `kill()`.
+--- One commit with the files it changed. `cb` runs on the main loop, also after `close()`.
 ---@param item Beast.Finder.Gh.Item the pull request (for the repository)
 ---@param sha string
 ---@param cb fun(result: Beast.Finder.Gh.CommitDetailResult)
@@ -403,11 +403,13 @@ function M.commit(item, sha, cb)
 			for _, file in ipairs(raw.files or {}) do
 				files[#files + 1] = M.normalize_file(file)
 			end
-			cb({ detail = { message = raw.commit and raw.commit.message or "", files = files, truncated = #files >= 300 } })
+			cb({
+				detail = { message = raw.commit and raw.commit.message or "", files = files, truncated = #files >= 300 },
+			})
 		end)
 	end)
 	return {
-		kill = function()
+		close = function()
 			pcall(proc.kill, proc, 15)
 		end,
 	}
@@ -478,7 +480,12 @@ function M.normalize_detail(kind, raw)
 		-- a bare "commented" review with no text adds nothing next to its inline comments
 		local verdict = r.state ~= "COMMENTED" and r.state or nil
 		if (r.body or "") ~= "" or verdict then
-			conversation[#conversation + 1] = { author = r.author and r.author.login, body = r.body or "", created = r.submittedAt or "", state = verdict }
+			conversation[#conversation + 1] = {
+				author = r.author and r.author.login,
+				body = r.body or "",
+				created = r.submittedAt or "",
+				state = verdict,
+			}
 		end
 	end
 	table.sort(conversation, function(a, b)
@@ -501,7 +508,7 @@ function M.normalize_detail(kind, raw)
 end
 
 --- Fetch what the preview pane needs beyond the search result. `cb` runs on the main loop, also after
---- `kill()`; callers that cancel must ignore it.
+--- `close()`; callers that cancel must ignore it.
 ---@param item Beast.Finder.Gh.Item
 ---@param cb fun(result: { detail?: Beast.Finder.Gh.Detail, error?: string })
 ---@return Beast.Finder.Gh.Handle
@@ -530,7 +537,7 @@ function M.detail(item, cb)
 		end)
 	end)
 	return {
-		kill = function()
+		close = function()
 			pcall(proc.kill, proc, 15)
 		end,
 	}

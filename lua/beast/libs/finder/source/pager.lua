@@ -17,7 +17,7 @@ M.PER_PAGE = 100
 M.PAGES = 3
 
 --- `run(page, done)` starts the request for one page and returns its process; `done` takes the decoded
---- list or an error. `cb` runs on the main loop, also after `kill()`; callers that cancel must ignore it.
+--- list or an error. `cb` runs on the main loop, also after `close()`; callers that cancel must ignore it.
 ---@generic T
 ---@param run fun(page: integer, done: fun(page: Beast.Finder.Pager.Page)): vim.SystemObj
 ---@param normalize fun(raw: table): T
@@ -49,7 +49,7 @@ function M.collect(run, normalize, cb)
 	fetch(1)
 
 	return {
-		kill = function()
+		close = function()
 			killed = true
 			if proc then
 				pcall(proc.kill, proc, 15)

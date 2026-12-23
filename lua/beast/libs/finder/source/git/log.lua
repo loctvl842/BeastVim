@@ -19,7 +19,7 @@ local function failure(res)
 	return { kind = "other", message = text ~= "" and text or ("git failed (exit %d)"):format(res.code) }
 end
 
---- Run `git` in `cwd`; `cb` runs on the main loop, also after `kill()`.
+--- Run `git` in `cwd`; `cb` runs on the main loop, also after `close()`.
 ---@param cwd string
 ---@param args string[]
 ---@param cb fun(res: vim.SystemCompleted)
@@ -31,7 +31,7 @@ local function git(cwd, args, cb)
 		end)
 	end)
 	return {
-		kill = function()
+		close = function()
 			pcall(proc.kill, proc, 15)
 		end,
 	}
@@ -187,10 +187,14 @@ end
 ---@param cb fun(result: Beast.Finder.Git.BranchesResult)
 ---@return Beast.Finder.Gh.Handle
 function M.branches(cwd, cb)
-	local format = table.concat(
-		{ "%(HEAD)", "%(refname:lstrip=2)", "%(objectname)", "%(authorname)", "%(authordate:iso-strict)", "%(contents)" },
-		FIELD
-	) .. RECORD
+	local format = table.concat({
+		"%(HEAD)",
+		"%(refname:lstrip=2)",
+		"%(objectname)",
+		"%(authorname)",
+		"%(authordate:iso-strict)",
+		"%(contents)",
+	}, FIELD) .. RECORD
 	local args = { "for-each-ref", "--sort=-committerdate", "--format=" .. format, "refs/heads" }
 	return git(cwd, args, function(res)
 		if res.code ~= 0 then

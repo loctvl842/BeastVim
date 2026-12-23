@@ -160,7 +160,7 @@ function M.show(view, item)
 	if not item or item.message then
 		state.key, state.req = nil, nil
 		if state.proc then
-			state.proc.kill()
+			state.proc:close()
 			state.proc = nil
 		end
 		return require("beast.libs.finder.ui.preview").clear(view)
@@ -171,7 +171,7 @@ function M.show(view, item)
 	if state.key == key(item) and view.loaded_file == MARK .. key(item) then return end
 	state.key = key(item)
 	if state.proc then
-		state.proc.kill()
+		state.proc:close()
 		state.proc = nil
 	end
 

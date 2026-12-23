@@ -30,7 +30,7 @@ local ui = require("beast.libs.finder.ui")
 ---@field main_win? integer
 ---@field augroup? integer
 ---@field pending? table token of a chain request still waiting for its answer (see chain.drill)
----@field pending_handle? { kill: fun() } the request of `pending`
+---@field pending_handle? Beast.Finder.Gh.Handle the request of `pending`
 local M = {}
 M.__index = M
 
@@ -208,7 +208,7 @@ end
 function M:cancel_pending()
 	self.pending = nil
 	if self.pending_handle then
-		self.pending_handle.kill()
+		self.pending_handle:close()
 		self.pending_handle = nil
 	end
 	if self.view and self.view.input then
@@ -295,7 +295,7 @@ function M:close()
 	-- turns those re-entrant calls into no-ops so M.view is not nilled mid-cleanup.
 	self.closed = true
 	if self.pending_handle then
-		self.pending_handle.kill()
+		self.pending_handle:close()
 	end
 	self.pending, self.pending_handle = nil, nil
 	local render = require("beast.libs.finder.render")

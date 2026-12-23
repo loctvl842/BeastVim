@@ -36,7 +36,7 @@ function M.create(spec)
 	local function stop()
 		generation = generation + 1
 		if handle then
-			handle.kill()
+			handle:close()
 			handle = nil
 		end
 	end
