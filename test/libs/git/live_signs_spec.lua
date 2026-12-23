@@ -142,4 +142,116 @@ t.describe("git live signs", function()
 			)
 		end)
 	end)
+	-- The signs themselves, on a real attached buffer.
+	t.describe("signs", function()
+		---@param cwd? string repo to open (defaults to the temp repo)
+		local function open_buffer(cwd)
+			n.exec_lua(function(dir)
+				dir = dir ~= vim.NIL and dir or _G.repo_dir
+				_G.dir = dir
+				-- Edit before `setup`: setup attaches the loaded buffers, and an unnamed one would cache "not a repo".
+				vim.cmd.edit(dir .. "/f.txt")
+				_G.buf = vim.api.nvim_get_current_buf()
+				local Git = require("beast.libs.git")
+				Git.setup({ blame = { enabled = false } })
+				vim.wait(3000, function()
+					return Git._get_state(_G.buf) ~= nil
+				end)
+				-- Change line 2 in the buffer and on disk, so it is an unstaged hunk.
+				vim.api.nvim_buf_set_lines(_G.buf, 1, 2, false, { "TWO" })
+				vim.cmd.write()
+				vim.wait(2000, function()
+					return next(Git._get_state(_G.buf).line_signs) ~= nil
+				end)
+			end, cwd)
+		end
+
+		---@param what "line_signs"|"staged_line_signs"
+		---@return integer count
+		local function sign_count(what)
+			return n.exec_lua(function(w)
+				local c = 0
+				for _ in pairs(require("beast.libs.git")._get_state(_G.buf)[w]) do
+					c = c + 1
+				end
+				return c
+			end, what)
+		end
+
+		---@param what "line_signs"|"staged_line_signs"
+		---@param want_empty boolean
+		local function wait_for(what, want_empty)
+			return n.exec_lua(function(w, empty)
+				return vim.wait(3000, function()
+					local st = require("beast.libs.git")._get_state(_G.buf)
+					return (next(st[w]) == nil) == empty
+				end)
+			end, what, want_empty)
+		end
+
+		t.it("git add outside the buffer moves the line to the staged tier (scenario 1)", function()
+			open_buffer()
+			t.eq(true, wait_for("staged_line_signs", true))
+			n.exec_lua(function()
+				_G.sh("git add f.txt")
+			end)
+			t.eq(true, wait_for("staged_line_signs", false))
+			t.eq(true, wait_for("line_signs", true))
+		end)
+
+		t.it("git commit clears the staged tier (scenario 2)", function()
+			open_buffer()
+			n.exec_lua(function()
+				_G.sh("git add f.txt")
+			end)
+			t.eq(true, wait_for("staged_line_signs", false))
+			n.exec_lua(function()
+				_G.sh("git commit -qm two")
+			end)
+			t.eq(true, wait_for("staged_line_signs", true))
+		end)
+
+		t.it("a linked worktree behaves the same (scenario 4)", function()
+			local wt = n.exec_lua(function()
+				local path = vim.fn.resolve(vim.fn.tempname())
+				_G.sh("git worktree add -q " .. path .. " -b wt")
+				return path
+			end)
+			open_buffer(wt)
+			n.exec_lua(function()
+				_G.sh("git add f.txt", _G.dir)
+			end)
+			t.eq(true, wait_for("staged_line_signs", false))
+		end)
+
+		t.it("staging from Neovim ends with the right signs (scenario 5)", function()
+			open_buffer()
+			n.exec_lua(function()
+				require("beast.libs.git").stage_hunk(_G.buf, 2)
+			end)
+			t.eq(true, wait_for("staged_line_signs", false))
+			t.eq(true, wait_for("line_signs", true))
+		end)
+
+		t.it("wiping the buffer releases the subscription (scenario 8)", function()
+			open_buffer()
+			t.eq(
+				1,
+				n.exec_lua(function()
+					return _G.live
+				end)
+			)
+			n.exec_lua(function()
+				vim.cmd("bwipeout! " .. _G.buf)
+			end)
+			t.eq(
+				true,
+				n.exec_lua(function()
+					return vim.wait(2000, function()
+						return _G.live == 0
+					end)
+				end)
+			)
+		end)
+	end)
 end)
