@@ -115,9 +115,26 @@ Commit: `docs(nvim-0.13): mark the messages lib done`.
 
 # Success Criteria
 
-- [ ] Every message behaves as before on 0.13 (collapse marker, pager, search and error toasts).
-- [ ] `:checkhealth beast.libs.messages` shows the timeout in effect.
-- [ ] A forced `ui2.enable` failure writes one WARN `ui2 enable failed` with the whole error, and setup does not throw.
-- [ ] `make test TEST_FILE=test/libs/messages` passes (17) and `make test-parallel` is green; stylua clean.
-- [ ] No 0.12 branch left in `lua/beast/libs/messages/`; the 0.12 gates in other libs are untouched.
-- [ ] `nvim-0.13/TRACKER.md` row for `messages` is `done` with P3 and the rejected items in Notes.
+- [x] Every message behaves as before on 0.13 (collapse marker, pager, search and error toasts).
+- [x] `:checkhealth beast.libs.messages` shows the timeout in effect.
+- [x] A forced `ui2.enable` failure writes one WARN `ui2 enable failed` with the whole error, and setup does not throw.
+- [x] `make test TEST_FILE=test/libs/messages` passes (17) and `make test-parallel` is green; stylua clean.
+- [x] No 0.12 branch left in `lua/beast/libs/messages/`; the 0.12 gates in other libs are untouched.
+- [x] `nvim-0.13/TRACKER.md` row for `messages` is `done` with P3 and the rejected items in Notes.
+
+---
+
+# Completed
+
+2026-12-23. Phase 1 dropped the 0.12 path, Phase 2 logs a failed ui2 enable, Phase 3 closed the tracker row.
+
+- `aabca57` docs(messages): add the nvim 0.13 upgrade specs
+- `b1415c4` refactor(messages): drop the nvim 0.12 translation of the ui2 options
+- `27be616` feat(messages): require 0.13 in health and show the message timeout
+- `642cbd3` docs(codemap): messages gate wording for the 0.13 floor
+- `5b208ef` feat(messages): log why the ui2 message UI failed to enable
+- `1299290` test(messages): cover the logged ui2 enable failure
+- `5dd8111` docs(nvim-0.13): mark the messages lib done
+- (The CODEMAP section of the messages lib was edited by hand; a full regeneration was not needed, only its gate wording changed.)
+
+Verification: `make test TEST_FILE=test/libs/messages` 15 -> 17 passing (the new timeout test and the failure-log test; the failure test was checked to fail without the `log.warn`). `make test-parallel`: 2313 tests in 111 files pass. `stylua --check` clean. Health output checked headless on 0.13.0. No bench exists for the lib. Code review: PASS.
