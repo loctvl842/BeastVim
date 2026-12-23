@@ -190,6 +190,27 @@ t.describe("finder gl api", function()
 			t.eq(true, has(last_call(), "-f assignee_username=loctvl842"))
 		end)
 
+		t.it("starts no list request when closed during the user lookup", function()
+			gl.hold({ USER })
+			n.exec_lua(function()
+				_G.answers = 0
+				_G.handle = _G.api.search("mr", "o/n", { state = "opened", author_username = "@me" }, "gitlab.com", function()
+					_G.answers = _G.answers + 1
+				end)
+				vim.wait(50)
+				_G.handle:close()
+			end)
+			gl.release()
+			t.eq(
+				0,
+				n.exec_lua(function()
+					vim.wait(100)
+					return _G.answers
+				end)
+			)
+			t.eq({ 1, 0, 1 }, { gl.count(USER), gl.count(MR_LIST), gl.killed() })
+		end)
+
 		t.it("asks for the user once and remembers", function()
 			search("mr", "o/n", { state = "opened", author_username = "@me", assignee_username = "@me" })
 			t.eq(1, gl.count(USER))
