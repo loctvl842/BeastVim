@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: messages for Neovim 0.13</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --term:#1c1b19; --termfg:#e6e6e6; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  pre { background:var(--term); color:var(--termfg); padding:10px 12px; border-radius:8px; font:13px/1.35 ui-monospace,Menlo,monospace; overflow-x:auto; }
+  .tag { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; color:var(--muted); }
+  .same { color:var(--muted); } li { margin:4px 0; } code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:12px; } @media (max-width:640px){ .cols{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>messages for Neovim 0.13</h1>
+    <p>The message UI (long messages, pager, error and search toasts) already works on 0.13. This removes leftover 0.12 code and makes a failed message-UI startup show up in the log. <b>What you see day to day does not change.</b> Covers P1 and P2; P3 (progress as toasts) is deferred.</p>
+  </header>
+
+  <section data-spec="problem">
+    <h2>Problem</h2>
+    <ul>
+      <li>Setup still carries a translation layer for 0.12, which is no longer supported: untested dead code.</li>
+      <li>If Neovim's experimental message UI changes its settings again, BeastVim silently falls back to the old prompt. Nothing says why.</li>
+    </ul>
+  </section>
+
+  <section data-spec="changes">
+    <h2>Changes</h2>
+
+    <div class="card" data-spec="change-1">
+      <h3>1. Drop the 0.12 path <span class="tag">P1</span> <span class="tag">behavior unchanged on 0.13</span></h3>
+      <p>One setup path written for 0.13. The message timeout comes from the editor's own message options. Health requires 0.13 and shows the timeout in effect.</p>
+      <div class="cols">
+        <div><b class="same">Today</b><pre>:checkhealth beast.libs.messages
+- OK Neovim >= 0.12
+- OK vim._core.ui2 available
+- OK Message router installed
+- OK Toast available
+- cmdheight = 0</pre></div>
+        <div><b>After</b><pre>:checkhealth beast.libs.messages
+- OK Neovim >= 0.13
+- OK vim._core.ui2 available
+- OK Message router installed
+- OK Message timeout 4000 ms
+- OK Toast available
+- cmdheight = 0</pre></div>
+      </div>
+      <p class="same">On 0.12 the legacy prompt is used instead (0.12 is no longer supported).</p>
+    </div>
+
+    <div class="card" data-spec="change-2">
+      <h3>2. Log why the message UI failed to start <span class="tag">P2</span></h3>
+      <p>Same fallback, plus one WARN line naming the error. Normal startup writes nothing.</p>
+      <pre>log (messages, WARN):
+  ui2 enable failed, using the default message UI: &lt;error text&gt;</pre>
+    </div>
+  </section>
+
+  <section data-spec="scenarios">
+    <h2>Scenarios</h2>
+    <div class="card" data-spec="scenario-1">
+      <h3>1 - Normal startup on 0.13</h3>
+      <ol><li>Start Neovim: no message-UI warning, no "ui2 enable failed" log line.</li>
+      <li><code>:echo</code> a 40-line list, then <code>g&lt;</code>: first lines with a <code>[+x]</code> marker, then the pager. As before.</li>
+      <li><code>/zzzz</code>: toast "Pattern not found: zzzz" (Search). As before.</li></ol>
+    </div>
+    <div class="card" data-spec="scenario-2">
+      <h3>2 - The message UI cannot start</h3>
+      <ol><li>Start Neovim: it starts normally, with the legacy prompt (no error toasts).</li>
+      <li>Open the log: <code>WARN ui2 enable failed, using the default message UI: ...</code></li>
+      <li><code>:checkhealth beast.libs.messages</code>: WARN "Message router not installed". The log line explains why.</li></ol>
+    </div>
+    <div class="card" data-spec="scenario-3">
+      <h3>3 - Health check on 0.13</h3>
+      <ol><li><code>:checkhealth beast.libs.messages</code>: OK for 0.13, ui2, router, timeout 4000 ms, Toast.</li></ol>
+    </div>
+  </section>
+
+  <section data-spec="behavior-rules">
+    <h2>Behavior rules</h2>
+    <ul>
+      <li>No change to which messages become toasts, or to titles, levels and text.</li>
+      <li>No change to the message window look, the 4000 ms default or the pager keys.</li>
+      <li>The log line appears only on failure, once per startup.</li>
+      <li>The failure fallback stays: the editor still starts with its normal prompt.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success-criteria">
+    <h2>Success criteria</h2>
+    <ul>
+      <li>&#9744; Every message behaves as before on 0.13 (collapse marker, pager, search and error toasts).</li>
+      <li>&#9744; Health shows the timeout in effect.</li>
+      <li>&#9744; A forced startup failure writes one WARN line and the editor still starts.</li>
+      <li>&#9744; Message-lib tests pass (15 before, plus new ones).</li>
+      <li>&#9744; Tracker row for messages is <code>done</code>, P3 and rejected items noted.</li>
+      <li>&#9744; No bench regression (no hot path touched, no bench exists).</li>
+    </ul>
+  </section>
+
+  <section data-spec="out-of-scope">
+    <h2>Out of scope</h2>
+    <ul>
+      <li>Progress messages as toasts (P3): needs the toast lib and a payload check.</li>
+      <li>The <code>pager:&lt;CR&gt;</code> key, highlight changes, anything the review rejected.</li>
+      <li>Other libs still checking for 0.12 (treesitter, lsp health): their own runs.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

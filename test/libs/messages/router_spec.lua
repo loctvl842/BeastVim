@@ -105,6 +105,10 @@ t.describe("messages router", function()
 			t.eq(true, n.exec_lua("return require('beast.libs.messages').is_routing()"))
 		end)
 
+		t.it("sets the message timeout in messagesopt", function()
+			t.eq(true, n.exec_lua("return vim.o.messagesopt:find('timeout:4000', 1, true) ~= nil"))
+		end)
+
 		t.it("turns a failed search into a toast without a hit-enter prompt", function()
 			n.api.nvim_buf_set_lines(0, 0, -1, false, { "abc", "abd" })
 			n.feed("/zzz<CR>")
@@ -151,6 +155,41 @@ t.describe("messages router", function()
 					return found ~= nil and found:find("Normal:BeastMessagesMsg", 1, true) ~= nil
 				end)
 			)
+		end)
+	end)
+
+	t.describe("ui2 enable failure", function()
+		t.before_each(function()
+			h.clear()
+			n.exec_lua(function()
+				_G.entries = {}
+				_G.Log = {
+					get = function()
+						return {
+							warn = function(msg, ctx)
+								_G.entries[#_G.entries + 1] = { msg = msg, ctx = ctx }
+							end,
+						}
+					end,
+				}
+				_G.Toast = function() end
+				require("vim._core.ui2").enable = function()
+					error("boom")
+				end
+			end)
+		end)
+
+		t.it("logs the whole error and falls back to the default message UI", function()
+			local result = n.exec_lua(function()
+				local messages = require("beast.libs.messages")
+				local ok = pcall(messages.setup)
+				return { ok = ok, routing = messages.is_routing(), entries = _G.entries }
+			end)
+			t.eq(true, result.ok)
+			t.eq(false, result.routing)
+			t.eq(1, #result.entries)
+			t.eq("ui2 enable failed", result.entries[1].msg)
+			t.matches("boom", result.entries[1].ctx.err)
 		end)
 	end)
 end)

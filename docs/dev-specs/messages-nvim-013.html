@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: messages for Neovim 0.13</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th,td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; }
+  pre { background:#1c1b19; color:#e6e6e6; padding:10px 12px; border-radius:8px; font:12.5px/1.4 ui-monospace,Menlo,monospace; overflow-x:auto; }
+  .tag { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; color:var(--muted); margin-right:4px; }
+  .muted { color:var(--muted); font-size:14px; } li { margin:4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>Dev spec: messages for Neovim 0.13</h1>
+    <p>Two small changes in <code>lua/beast/libs/messages/</code>: remove the 0.12 translation (0.13 is the floor), and log a failed <code>ui2.enable</code> through <code>Log.get("messages")</code>. One PR, three phases. Behavior on 0.13 is unchanged. PM spec: <code>docs/pm-specs/messages-nvim-013.md</code>.</p>
+  </header>
+
+  <section data-spec="context">
+    <h2>Context</h2>
+    <p><code>init.lua:62-79</code> rewrites the 0.13-shaped config into the 0.12 shape, untested. <code>available()</code> and <code>health.lua</code> gate on 0.12. A failed <code>pcall(enable_ui2)</code> (<code>init.lua:70-72</code>) discards the error.</p>
+    <pre>-- after (init.lua)
+local function enable_ui2()
+  vim.opt.messagesopt:append("timeout:" .. config.timeout)
+  require("vim._core.ui2").enable(vim.deepcopy(config.ui2))
+end
+local ok, err = pcall(enable_ui2)
+if not ok then log.warn("ui2 enable failed", { err = err }); return end</pre>
+  </section>
+
+  <section data-spec="research">
+    <h2>Research</h2>
+    <ul>
+      <li><b>Repo</b>: 0.12 gates in this lib are only <code>init.lua:19</code>, <code>:68</code>, <code>health.lua:9</code>; treesitter and lsp health gates are other libs. Reuse the recording <code>Log</code> stub from <code>test/libs/finder/log_spec.lua</code>.</li>
+      <li><b>Built-ins</b>: <code>vim.opt.messagesopt:append</code> verified on 0.13.0, and skips a value already present. <code>ui2.enable</code> merges with <code>keep</code> (<code>ui2.lua:204-216</code>), so <code>vim.deepcopy</code> stays to protect the read-only config.</li>
+      <li><b>Decision</b>: Use built-ins, Reuse the test pattern, Build nothing.</li>
+    </ul>
+  </section>
+
+  <section data-spec="architecture-changes">
+    <h2>Files</h2>
+    <table>
+      <tr><th>Path</th><th>Phase</th><th>What</th></tr>
+      <tr><td><code>lua/beast/libs/messages/init.lua</code></td><td>1, 2</td><td>simplify <code>available()</code> and <code>enable_ui2</code>; log the failure</td></tr>
+      <tr><td><code>lua/beast/libs/messages/health.lua</code></td><td>1</td><td>require 0.13, report the timeout</td></tr>
+      <tr><td><code>lua/beast/libs/messages/config.lua</code></td><td>1</td><td>drop the 0.12 comment</td></tr>
+      <tr><td><code>test/libs/messages/router_spec.lua</code></td><td>1, 2</td><td>timeout test; failure-log test</td></tr>
+      <tr><td><code>docs/CODEMAP/libraries.md</code></td><td>1</td><td>messages gate wording</td></tr>
+      <tr><td><code>nvim-0.13/TRACKER.md</code></td><td>3</td><td>messages row to done</td></tr>
+    </table>
+  </section>
+
+  <section data-spec="phases">
+    <h2>Phases</h2>
+    <div class="card" data-spec="phase-1">
+      <h3>Phase 1 - Drop the 0.12 path <span class="tag">PM change 1 / P1</span><span class="tag">risk low</span></h3>
+      <ol>
+        <li data-spec="phase-1-step-1"><code>init.lua</code>: <code>enable_ui2</code> = append <code>timeout:</code> + <code>ui2.enable</code>; <code>available()</code> = <code>pcall(require, "vim._core.ui2")</code> only.</li>
+        <li data-spec="phase-1-step-2"><code>health.lua</code>: <code>has("nvim-0.13")</code> check; add "Message timeout N ms (messagesopt)" (warn when absent).</li>
+        <li data-spec="phase-1-step-3"><code>config.lua</code>: drop the "translates them for 0.12" comment.</li>
+        <li data-spec="phase-1-step-4"><code>router_spec.lua</code>: "sets the message timeout in messagesopt" asserts <code>timeout:4000</code>.</li>
+        <li data-spec="phase-1-step-5">CODEMAP messages section: gate wording.</li>
+      </ol>
+      <p class="muted">Commit: <code>refactor(messages): drop the nvim 0.12 path, show the timeout in health</code></p>
+    </div>
+    <div class="card" data-spec="phase-2">
+      <h3>Phase 2 - Log the ui2 enable failure <span class="tag">PM change 2 / P2</span><span class="tag">risk low</span><span class="tag">depends on phase 1</span></h3>
+      <ol>
+        <li data-spec="phase-2-step-1"><code>init.lua</code>: <code>local log = Log.get(M.meta.name)</code> at the top; on failure <code>log.warn("ui2 enable failed", { err = err })</code>. Plain statement call. The message follows the logging convention (short constant, whole error in <code>err</code>), so it is worded slightly differently from the PM spec's illustration.</li>
+        <li data-spec="phase-2-step-2"><code>router_spec.lua</code>: new describe with a recording <code>Log</code> stub; make <code>ui2.enable</code> throw; assert one warn entry with <code>ctx.err</code>, <code>is_routing()</code> false, and no throw out of <code>setup</code>. Own <code>before_each</code>, not the screen one.</li>
+      </ol>
+      <p class="muted">Commit: <code>feat(messages): log why the ui2 message UI failed to start</code></p>
+    </div>
+    <div class="card" data-spec="phase-3">
+      <h3>Phase 3 - Docs and tracker <span class="tag">closes the lib</span><span class="tag">risk low</span></h3>
+      <ol>
+        <li data-spec="phase-3-step-1"><code>nvim-0.13/TRACKER.md</code>, messages row: <code>done</code>, scope <code>messages-nvim-013 (#PR)</code>, Notes with P3 deferred, the rejected items, and the lead that treesitter and lsp health still check 0.12. PR number added after the PR opens.</li>
+      </ol>
+      <p class="muted">Commit: <code>docs(nvim-0.13): mark the messages lib done</code></p>
+    </div>
+  </section>
+
+  <section data-spec="testing-strategy">
+    <h2>Testing</h2>
+    <ul>
+      <li><code>make test TEST_FILE=test/libs/messages</code> after every phase: 15 now, 17 at the end. <code>make test-parallel</code> once before the PR. <code>stylua --check</code> on touched files.</li>
+      <li>No bench: no hot path touched.</li>
+      <li>Manual in <code>NVIM_APPNAME=BeastVim-messages-nvim-013 nvim</code>: PM scenarios 1 and 3 by hand; scenario 2 via the test or a forced throw.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success-criteria">
+    <h2>Success criteria</h2>
+    <ul>
+      <li>&#9744; Messages behave as before on 0.13.</li>
+      <li>&#9744; Health shows the timeout in effect.</li>
+      <li>&#9744; A forced enable failure writes one WARN with the whole error; setup does not throw.</li>
+      <li>&#9744; Messages tests pass (17), <code>make test-parallel</code> green, stylua clean.</li>
+      <li>&#9744; No 0.12 branch left in the lib; other libs' gates untouched.</li>
+      <li>&#9744; Tracker row <code>done</code> with P3 and rejected items in Notes.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
