@@ -745,7 +745,7 @@ API: `stl.setup({ left = {...}, right = {...} })` — components are tables.
 
 ```
 messages/
-├── init.lua       ← setup(): gate (nvim 0.12 + vim._core.ui2), ui2.enable(), wraps
+├── init.lua       ← setup(): gate (vim._core.ui2 loads; 0.13 is the floor), ui2.enable(), wraps
 │                    ui2.messages.msg_show → router → Toast (scheduled; pending toasts can be cancelled)
 ├── config.lua     ← ui2 opts (target "msg", list_cmd → pager) + ordered `routes`
 ├── router.lua     ← pure resolve(routes, kind, text), flatten(content), first-line spill "[+n]"
@@ -758,7 +758,7 @@ API: `setup(opts)`, `available()`, `is_routing()`
 Default routes: E486 → "Pattern not found" (warn); `search hit BOTTOM/TOP` → "Search wrapped"
 (cancelled when E486 follows); `search_count` dropped; other `emsg/echoerr/lua_error/rpc_error` → error toast,
 other `wmsg` → warn toast. Everything else (echo, `:ls`, …) stays in ui2 (msg window / pager). No hit-enter prompt.
-Loaded: eagerly in `beast.setup()` after toast. Experimental API: version-gated, falls back to native UI.
+Loaded: eagerly in `beast.setup()` after toast. Experimental API: falls back to native UI when ui2 is missing or fails to enable.
 
 ---
 
