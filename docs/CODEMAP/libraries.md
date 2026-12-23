@@ -853,6 +853,7 @@ git/
 ├── blame.lua      ← async `git blame --incremental` parser; run(ctx, { lnum?, contents?, ignore_whitespace?, revision?, untracked? }, cb)
 ├── current_line_blame.lua ← cursor-driven virt_text; namespace beast_git_blame; debounced via Util.debounce; cursor-race guard
 ├── blame_view.lua ← Beast.View subclass; <leader>gL opens left side window with full-file blame; scrollbind-synced; <CR>=show commit, r=reblame parent, R=reset
+├── watch.lua      ← one Util.gitdir.watch subscription per git dir + the attached buffers of it; index/HEAD change → debounced schedule_diff(buf, true, true) (git add/commit/switch in a terminal refresh the signs live)
 ├── notice.lua     ← user messages: info/warn = Toast titled "Git"; fail(level, msg, event, ctx) = Toast + Log entry (every module takes `Log.get("git")`; diagnostic entries: repo resolved, attached, hunk staged, diff failed, ...)
 ├── highlights.lua ← BeastGit{Add,Change,Delete,TopDelete,Changedelete} + BeastGitStaged* + BeastGitPreview{Add,Delete}{,Word} + BeastGitCurrentLineBlame + BeastGitBlameView{Sha,Author,Date}
 └── health.lua     ← :checkhealth — git bin, diff backend, namespaces, attached count, staged-tier hl groups, blame config + user.name

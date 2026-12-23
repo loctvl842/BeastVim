@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: git live signs</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1c1b19;--muted:#6b675f;--line:#dcd8cf;--card:#fff;--accent:#b4540a}
+@media (prefers-color-scheme:dark){:root{--bg:#161513;--fg:#ece8df;--muted:#a29d92;--line:#3a3732;--card:#1f1d1a;--accent:#e08a3c}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:24px 16px 80px}section{margin:28px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+code{font-size:13px;word-break:break-word}.muted{color:var(--muted)}li{margin:3px 0}
+</style></head><body><main>
+<header data-spec="summary"><h1>Git live signs: dev spec</h1>
+<p>One new module, <code>git/watch.lua</code>: one subscription per git dir to the shared <code>Util.gitdir.watch</code> (PR #22). On <code>index</code> or <code>HEAD</code> change it refreshes every attached buffer of that git dir once per burst through the existing single-flight <code>schedule_diff</code>. <code>init.lua</code> registers on attach, removes on detach. No setting, no change to diff or sign code.</p>
+<p class="muted">PM spec: <code>docs/pm-specs/git-live-signs.md</code></p></header>
+
+<section data-spec="context"><h2>Context</h2>
+<p>Index and HEAD are refetched only on save, focus, text reload and after the lib's own stage. <code>git add</code>, <code>commit</code>, <code>restore --staged</code> in a terminal split change <code>index</code>/<code>HEAD</code>, not the buffer's file, so neither focus nor autoread fires.</p></section>
+
+<section data-spec="research"><h2>Research</h2><div class="card"><ul>
+<li><b>Reuse</b> <code>Util.gitdir.watch(git_dir, fn)</code> (<code>lua/beast/util/gitdir.lua</code>): one <code>fs_event</code> per git dir shared by subscribers, watches the directory (git renames lock files over <code>index</code>/<code>HEAD</code>), never reports <code>*.lock</code>, returns unsubscribe or <code>false</code> (logged once), worktree and submodule aware. Pattern copied from <code>explorer/watch.lua:138-145</code>.</li>
+<li><b>Reuse</b> <code>ctx.gitdir</code> (from <code>rev-parse --absolute-git-dir</code>), single-flight <code>schedule_diff</code>, <code>Util.debounce</code>, <code>config.debounce_ms</code> (200). Signs are cleared and re-placed in one tick, so a repeated identical refresh does not flicker.</li>
+<li><b>autoread</b> covers file-content changes only (0.13.0 probe: <code>git add</code> and <code>commit</code> gave zero events; a file-changing branch switch reloaded, already handled).</li>
+<li><b>Rejected</b>: <code>autoread</code> on hidden buffers of <code>.git/index</code> and <code>HEAD</code>. It works (probed) but loads the whole binary index as text on every git write, adds loaded buffers that other code walks (this lib attaches to loaded buffers, sessions, <code>:ls!</code>) and needs a per-repo lifecycle that <code>Util.gitdir.watch</code> already has.</li>
+<li><b>Build</b> only the per-git-dir buffer registry.</li></ul>
+<p><b>Settled</b>: key by <code>realpath(ctx.gitdir)</code> (shares the explorer's and statusline's handle); one debouncer per git dir (<code>config.debounce_ms</code>) so a burst is one refresh per buffer; a stage from Neovim triggers one extra refetch after the watcher fires, which re-places identical signs in one tick (no skip-if-unchanged shortcut, <code>on_reload</code> and the untracked retry need the recompute); unsubscribe with the last buffer of a git dir; DEBUG logs only per subscribe, unsubscribe and burst.</p></div></section>
+
+<section data-spec="architecture-changes"><h2>Files</h2>
+<table><tr><th>Path</th><th>New / modified</th><th>What</th></tr>
+<tr><td><code>lua/beast/libs/git/watch.lua</code></td><td>new</td><td>registry over <code>Util.gitdir.watch</code>, filter, debounce</td></tr>
+<tr><td><code>lua/beast/libs/git/init.lua</code></td><td>mod</td><td><code>watch.add</code> after attach, <code>watch.remove</code> in detach</td></tr>
+<tr><td><code>test/libs/git/live_signs_spec.lua</code></td><td>new</td><td>terminal-style git commands against open buffers</td></tr>
+<tr><td><code>docs/CODEMAP/libraries.md</code>, <code>nvim-0.13/TRACKER.md</code></td><td>mod</td><td>docs, git row to done</td></tr></table></section>
+
+<section data-spec="phases"><h2>Phases</h2>
+<div class="card" data-spec="phase-1"><b>Phase 1 - The watch module</b> <span class="muted">risk low</span>
+<ol><li>New <code>git/watch.lua</code>: <code>dirs</code> map realpath(gitdir) to <code>{ unsub, bufs, debounce }</code>. <code>add(gitdir, buf, refresh)</code> creates the entry on first use via <code>Util.gitdir.watch</code> (callback acts only on <code>index</code> and <code>HEAD</code>; if the watch returns <code>false</code> store nothing so the next attach retries; DEBUG <code>watching git dir</code>). <code>remove(gitdir, buf)</code> drops the buffer; with the last one: <code>unsub()</code>, close the debouncer, delete the entry, DEBUG <code>unwatched git dir</code>. The debounced fire logs DEBUG <code>refresh on git change</code> {path, n} once and calls <code>refresh(buf)</code> for each valid buffer.</li>
+<li>Tests in <code>live_signs_spec.lua</code>: real temp repo; 5 rapid <code>git add</code> give one refresh per buffer; a lock-file write gives none; removing the last buffer unsubscribes (wrap <code>Util.gitdir.watch</code> to count live subscriptions).</li>
+<li>Commits <code>feat(git): add a per git dir watcher registry</code>, <code>test(git): cover the git dir watcher registry</code>. Verify: git tests.</li></ol></div>
+<div class="card" data-spec="phase-2"><b>Phase 2 - Wire into attach and detach</b> <span class="muted">risk low, tests medium (async timing)</span>
+<ol><li><code>init.lua</code>, after the <code>attached</code> log: <code>watch.add(st.ctx.gitdir, buf, refresh)</code> with one module-level <code>refresh = function(b) schedule_diff(b, true, true) end</code>.</li>
+<li><code>init.lua</code> <code>M.detach</code>, before <code>state[buf] = nil</code>: <code>watch.remove(st.ctx.gitdir, buf)</code>.</li>
+<li>Integration tests: scenario 1 (<code>git add</code> moves the line from unstaged to staged signs), 2 (<code>commit</code> clears staged), 4 (worktree and submodule), 5 (stage from Neovim: right signs, few refetches), 8 (wipe buffer: live subscriptions back to 0), fallbacks unchanged. Wait loops with a 3 s timeout, no fixed sleeps.</li>
+<li>Commits <code>feat(git): refresh signs when git changes the index or HEAD</code>, <code>test(git): cover live signs</code>. Verify: tests, both benches unchanged, tmux E2E with <code>NVIM_APPNAME=BeastVim-git-live-signs</code> for PM scenarios 1 to 8 (terminal split with <code>git add -p</code>, <code>commit</code>, <code>switch</code>; worktree; <code>git add -A</code>; close the file); at debug level one <code>refresh on git change</code> per burst.</li></ol></div>
+<div class="card" data-spec="phase-3"><b>Phase 3 - Docs and tracker</b> <span class="muted">risk low</span>
+<ol><li>Codemap: add <code>watch.lua</code> to the git tree.</li>
+<li>Tracker git row: scopes <code>git-nvim-013 (#23) merged</code>, <code>git-live-signs (#PR)</code> (replaces <code>git-shared-watcher</code>); notes: PR #22 delivered the shared resolver and watcher, so the scope shrank to this lib; <code>autoread</code> on hidden <code>.git</code> buffers rejected; set <code>done</code> (last scope). No CHANGELOG edits.</li></ol></div></section>
+
+<section data-spec="testing-strategy"><h2>Testing strategy</h2><ul>
+<li>Tests after each phase (67 baseline plus the new spec). Both benches once after phase 2 (the watcher is not on their path).</li>
+<li><code>stylua --check</code> on touched files; CI also runs lua-language-server.</li>
+<li>Manual: PM scenarios 1 to 8 in tmux, worktree config, log at debug.</li></ul></section>
+
+<section data-spec="success-criteria"><h2>Success criteria</h2><ul>
+<li>[ ] Signs update about a second after <code>git add</code>, <code>commit</code>, <code>switch</code> in a terminal split (no save, no focus), in a checkout, a worktree and a submodule.</li>
+<li>[ ] Staging from Neovim does not visibly repaint twice.</li>
+<li>[ ] <code>git add -A</code>: one refresh per buffer after the burst; Neovim stays responsive.</li>
+<li>[ ] Closing the last file of a repo leaves no subscription.</li>
+<li>[ ] Save and focus refresh unchanged; benches unchanged; at most one DEBUG line per burst, subscribe and unsubscribe.</li>
+<li>[ ] Tracker row <code>done</code> in the same PR; no CHANGELOG edits.</li></ul></section>
+</main></body></html>
