@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798005518516,
+  "lastUpdate": 1798007304870,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4775,6 +4775,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 45.979645,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b956b5960e274dc93937de5d3c6db42d61ef1bd1",
+          "message": "Merge pull request #27 from loctvl842/feat/messages-nvim-013\n\nrefactor(messages): drop the nvim 0.12 path and log a failed ui2 enable",
+          "timestamp": "2026-12-23T13:27:55+07:00",
+          "tree_id": "543a2a7a5e6b2caf408747b71c646d5f3d3709d2",
+          "url": "https://github.com/loctvl842/BeastVim/commit/b956b5960e274dc93937de5d3c6db42d61ef1bd1"
+        },
+        "date": 1798007303530,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 68.26328025000001,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 44.563259,
             "unit": "ms"
           }
         ]
