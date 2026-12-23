@@ -80,14 +80,13 @@ end
 ---@param opts? vim.SystemOpts
 ---@return vim.SystemCompleted
 function M.exec(cmd, opts)
-	local res = async.await(3, vim.system, cmd, vim.tbl_extend("keep", opts or {}, { text = true }))
+	local res = async.await(3, vim.system, cmd, vim.tbl_extend("keep", opts or {}, { text = true })) --[[@as vim.SystemCompleted]]
 	-- `vim.system` answers in a fast event, where API calls are forbidden: go back to the main loop.
 	async.await(1, vim.schedule)
 	return res
 end
 
----@class Beast.Finder.Request
----@field close fun(self: Beast.Finder.Request, on_close?: fun()) stop the request and everything it started; nothing once it has answered
+---@class Beast.Finder.Request: vim.async.Closable a running request: `close()` stops it and everything it started, and does nothing once it has answered
 
 ---@param message string
 ---@return { error: Beast.Finder.Gh.Error }
@@ -110,28 +109,30 @@ function M.start(name, fn, cb, fail)
 	local task = async.run(function()
 		local ok, result = pcall(fn)
 		-- a close request surfaces as an error of `fn`: it is neither an answer nor a failure
-		if async.is_closing() then
-			return
+		if not async.is_closing() then
+			if not ok then
+				log.error("request failed", { src = name, err = result })
+				result = (fail or error_result)(("Something went wrong asking %s. Details are in :Beast log finder"):format(name))
+			end
+			finished = true
+			local cb_ok, cb_err = pcall(cb, result)
+			if not cb_ok then
+				-- a bug in the callback must stay as visible as it was in `vim.schedule`
+				vim.schedule(function()
+					error(cb_err, 0)
+				end)
+			end
 		end
-		if not ok then
-			log.error("request failed", { src = name, err = result })
-			result = (fail or error_result)(("Something went wrong asking %s. Details are in :Beast log finder"):format(name))
-		end
-		finished = true
-		local cb_ok, cb_err = pcall(cb, result)
-		if not cb_ok then
-			-- a bug in the callback must stay as visible as it was in `vim.schedule`
-			vim.schedule(function()
-				error(cb_err, 0)
-			end)
-		end
+		---@diagnostic disable-next-line: return-type-mismatch -- LuaLS cannot infer the variadic result of `async.run`
+		return finished -- the task's own result: whether the request answered
 	end)
 	return {
 		close = function(_, on_close)
-			if finished then
-				return on_close and on_close()
+			if not finished then
+				task:close(on_close)
+			elseif on_close then
+				on_close()
 			end
-			task:close(on_close)
 		end,
 	}
 end

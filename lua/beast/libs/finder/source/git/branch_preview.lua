@@ -56,11 +56,11 @@ local function fetch(item, cb)
 	return forge.start("git", function()
 		local base = async.await(function(done)
 			return log.base(item.cwd, item, item.default, done)
-		end)
+		end) --[[@as string?]]
 		local ref = "refs/heads/" .. item.name
 		local result = async.await(function(done)
 			return log.commits(item.cwd, done, base and (base .. ".." .. ref) or ref)
-		end)
+		end) --[[@as Beast.Finder.Git.CommitsResult]]
 		return { rows = rows(item, base, result), failed = result.error ~= nil }
 	end, function(answer)
 		if not answer.failed then

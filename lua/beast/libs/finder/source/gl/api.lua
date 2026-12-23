@@ -570,10 +570,11 @@ function M.detail(item, cb)
 		function()
 			-- the notes are read at the same time; closing the request closes both
 			local notes = async.run(function()
+				---@diagnostic disable-next-line: return-type-mismatch -- LuaLS cannot infer the variadic result of `async.run`
 				return request(item.host, base .. "/notes", { order_by = "created_at", sort = "asc", per_page = M.PER_PAGE })
 			end)
 			local got = request(item.host, base)
-			local conversation = async.await(notes)
+			local conversation = async.await(notes) --[[@as Beast.Finder.Gl.Response]]
 			local failed = got.error or conversation.error
 			if failed then
 				return { error = failed.message }

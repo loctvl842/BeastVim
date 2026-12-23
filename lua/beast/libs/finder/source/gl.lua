@@ -29,14 +29,14 @@ function M.create(kind)
 		return forge.start("GitLab", function()
 			local result = async.await(function(cb)
 				return api.search(kind, parsed.project or repo.slug, parsed.params, repo.host, cb)
-			end)
+			end) --[[@as Beast.Finder.Gh.Result]]
 			if not (result.items and #result.items == 0 and #parsed.users > 0) then
 				return result
 			end
 			for _, user in ipairs(parsed.users) do
 				local exists = async.await(function(cb)
 					return api.user_exists(repo.host, user.name, cb)
-				end)
+				end) --[[@as boolean]]
 				if not exists then
 					return { error = { kind = "other", message = ('user "%s" was not found'):format(user.name) } }
 				end
