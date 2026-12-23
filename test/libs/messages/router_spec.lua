@@ -105,6 +105,10 @@ t.describe("messages router", function()
 			t.eq(true, n.exec_lua("return require('beast.libs.messages').is_routing()"))
 		end)
 
+		t.it("sets the message timeout in messagesopt", function()
+			t.eq(true, n.exec_lua("return vim.o.messagesopt:find('timeout:4000', 1, true) ~= nil"))
+		end)
+
 		t.it("turns a failed search into a toast without a hit-enter prompt", function()
 			n.api.nvim_buf_set_lines(0, 0, -1, false, { "abc", "abd" })
 			n.feed("/zzz<CR>")

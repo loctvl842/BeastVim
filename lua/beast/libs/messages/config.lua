@@ -9,8 +9,7 @@
 
 ---@class Beast.Messages.Config
 local defaults = {
-	-- Options passed to vim._core.ui2.enable(), in the 0.13 shape (`init.lua`
-	-- translates them for 0.12).
+	-- Options passed to vim._core.ui2.enable().
 	ui2 = {
 		msg = {
 			-- `default` is the ephemeral message window (made for cmdheight = 0)
