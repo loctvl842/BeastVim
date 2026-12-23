@@ -157,4 +157,39 @@ t.describe("messages router", function()
 			)
 		end)
 	end)
+
+	t.describe("ui2 enable failure", function()
+		t.before_each(function()
+			h.clear()
+			n.exec_lua(function()
+				_G.entries = {}
+				_G.Log = {
+					get = function()
+						return {
+							warn = function(msg, ctx)
+								_G.entries[#_G.entries + 1] = { msg = msg, ctx = ctx }
+							end,
+						}
+					end,
+				}
+				_G.Toast = function() end
+				require("vim._core.ui2").enable = function()
+					error("boom")
+				end
+			end)
+		end)
+
+		t.it("logs the whole error and falls back to the default message UI", function()
+			local result = n.exec_lua(function()
+				local messages = require("beast.libs.messages")
+				local ok = pcall(messages.setup)
+				return { ok = ok, routing = messages.is_routing(), entries = _G.entries }
+			end)
+			t.eq(true, result.ok)
+			t.eq(false, result.routing)
+			t.eq(1, #result.entries)
+			t.eq("ui2 enable failed", result.entries[1].msg)
+			t.matches("boom", result.entries[1].ctx.err)
+		end)
+	end)
 end)
