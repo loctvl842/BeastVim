@@ -19,8 +19,11 @@ local DEBOUNCE_MS = 100
 ---@type string?
 local git_root = nil
 
--- Keys in `state.watchers` that cannot collide with an absolute directory path.
-local GIT_DIR_KEY = "<git-dir>"
+-- Unsubscribes from the shared git dir watcher (`Util.gitdir.watch`); nil when not subscribed.
+---@type (fun())?
+local git_unsub = nil
+
+-- Key in `state.watchers` that cannot collide with an absolute directory path.
 local TREE_KEY = "<tree>"
 
 local function on_git_done()
@@ -119,7 +122,7 @@ end
 
 --- Start the watchers that keep git markers live. No-op when already started or when the tree is
 --- not inside a git repository.
----   * `.git`: `git add`, `commit`, `checkout` only touch `.git`, so no directory watcher sees them.
+---   * the git dir: `git add`, `commit`, `checkout` only touch it, so no directory watcher sees them.
 ---   * the whole tree root, recursively (macOS and Windows; elsewhere libuv watches the root only):
 ---     an edit inside a collapsed folder changes that folder's marker, and no per-directory
 ---     watcher exists for it.
@@ -130,31 +133,24 @@ function M.start_git()
 	-- stylua: ignore
 	if not root then return end
 
-	local git_dir = root .. "/.git"
-	local started = false
-	if vim.fn.isdirectory(git_dir) == 1 then
-		started = start(GIT_DIR_KEY, git_dir, {}, function(err, filename)
-			if err then
-				return event_failed(git_dir, err)
-			end
-			-- The lock files (`index.lock`, `HEAD.lock`, ...) come and go inside every git command.
-			if filename == "index" or filename == "HEAD" then
-				vim.schedule(function()
+	-- `git add`, `commit`, `switch` rewrite `index` and `HEAD` of the real git dir: `<root>/.git`
+	-- for a normal checkout, elsewhere for a linked worktree or a submodule (`.git` is a file).
+	local repo = Util.gitdir.find(root)
+	git_unsub = repo
+			and Util.gitdir.watch(repo.git_dir, function(name)
+				if name == "index" or name == "HEAD" then
 					git.schedule_refresh(on_git_done)
-				end)
-			end
-		end)
-	else
-		-- A worktree or submodule: `.git` is a file. Not watched (focus and save still refresh).
-		log.debug("git dir not watched", { path = git_dir })
-	end
+				end
+			end)
+		or nil
+	local started = git_unsub ~= nil
 
 	local tree_root = state.tree.root.path
 	started = start(TREE_KEY, tree_root, { recursive = true }, function(err, filename)
 		if err then
 			return event_failed(tree_root, err)
 		end
-		-- `.git` is the other handle's job (and its objects churn on every commit).
+		-- `.git` is the git dir watcher's job (and its objects churn on every commit).
 		-- Anything inside an ignored directory (build output, node_modules) cannot change a marker.
 		if not filename or filename == ".git" or vim.startswith(filename, ".git/") then
 			return
@@ -194,6 +190,11 @@ function M.stop_all()
 	end
 
 	dirty_dirs = {}
+
+	if git_unsub then
+		git_unsub()
+		git_unsub = nil
+	end
 
 	if git_root then
 		log.info("git watcher stopped", { path = git_root })

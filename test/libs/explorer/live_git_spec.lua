@@ -226,6 +226,81 @@ t.describe("explorer live git", function()
 		end)
 	end)
 
+	---Child side: point the fixture at a second checkout of the committed project, where `.git` is a
+	---file: a linked worktree (`kind = "worktree"`) or a submodule (`kind = "submodule"`).
+	local function relink(kind)
+		n.exec_lua(function(k)
+			local fx = _G.fx
+			local dir = fx.base .. "/" .. k
+			if k == "worktree" then
+				fx.git("worktree", "add", "-q", dir, "-b", "linked")
+			else
+				local origin = fx.base .. "/origin"
+				vim.fn.mkdir(origin, "p")
+				vim.fn.writefile({ "x" }, origin .. "/c.lua")
+				vim.fn.system({ "git", "-C", origin, "init", "-q" })
+				vim.fn.system({ "git", "-C", origin, "add", "." })
+				vim.fn.system({ "git", "-C", origin, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "i" })
+				fx.git("-c", "protocol.file.allow=always", "submodule", "add", "-q", origin, k)
+				dir = fx.root .. "/" .. k
+			end
+			assert(vim.fn.filereadable(dir .. "/.git") == 1, "expected .git to be a file")
+			fx.root = dir
+			fx.git = function(...)
+				local out = vim.fn.system({ "git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ... })
+				assert(vim.v.shell_error == 0, out)
+				return out
+			end
+		end, kind)
+	end
+
+	for _, kind in ipairs({ "worktree", "submodule" }) do
+		t.describe("git directory watcher in a " .. kind, function()
+			---Open the explorer on the linked checkout with c.lua modified, and wait for the first refresh.
+			local function open_linked()
+				setup({ git = true })
+				commit_all()
+				relink(kind)
+				n.exec_lua(function()
+					vim.fn.writefile({ "changed" }, _G.fx.root .. "/c.lua")
+				end)
+				open()
+				t.eq(true, wait_refresh(0))
+				return refreshes()
+			end
+
+			t.it("updates the markers on git add and git commit, with no focus event", function()
+				local seen = open_linked()
+				local unstaged = status_of("c.lua").phase
+				git("add", "c.lua")
+				t.eq(true, wait_refresh(seen))
+				t.eq(false, status_of("c.lua").phase == unstaged)
+				seen = refreshes()
+				git("commit", "-qm", "wip")
+				t.eq(true, wait_refresh(seen))
+				t.eq(nil, status_of("c.lua"))
+			end)
+
+			t.it("refreshes on a branch switch", function()
+				local seen = open_linked()
+				git("checkout", "-qb", "feature")
+				t.eq(true, wait_refresh(seen))
+			end)
+
+			t.it("stops watching when the explorer closes", function()
+				open_linked()
+				n.exec_lua(function()
+					_G.fx.explorer.close()
+				end)
+				t.eq(1, n.exec_lua("return #_G.fx.logged('git watcher stopped')"))
+				local seen = refreshes()
+				git("add", "c.lua")
+				vim.uv.sleep(700)
+				t.eq(seen, refreshes())
+			end)
+		end)
+	end
+
 	-- libuv's recursive watch exists on macOS and Windows only; elsewhere the root is watched alone.
 	local recursive = vim.tbl_contains({ "Darwin", "Windows_NT" }, vim.uv.os_uname().sysname)
 

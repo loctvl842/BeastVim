@@ -9,7 +9,9 @@
 -- `init.lua` on BufFilePost and on `detach`. Base/head/path_data are
 -- re-fetched on demand by the diff scheduler.
 
-local uv = vim.uv or vim.loop
+local uv = vim.uv
+
+local log = Log.get("git")
 
 local M = {}
 
@@ -24,6 +26,14 @@ local cache = {}
 ---@param buf integer
 function M.invalidate(buf)
 	cache[buf] = nil
+end
+
+---@param buf integer
+---@param code integer exit code of `git rev-parse`
+---@param path string real path of the buffer's file
+local function not_a_repo(buf, code, path)
+	cache[buf] = false
+	log.debug("not a repo", { buf = buf, code = code, path = path })
 end
 
 ---@param buf integer
@@ -52,19 +62,20 @@ function M.resolve(buf, cb)
 	vim.system({ "git", "-C", dir, "rev-parse", "--show-toplevel", "--absolute-git-dir" }, { text = true }, function(result)
 		vim.schedule(function()
 			if result.code ~= 0 then
-				cache[buf] = false
+				not_a_repo(buf, result.code, real)
 				return cb(nil)
 			end
 			local lines = vim.split(vim.trim(result.stdout or ""), "\n", { plain = true })
 			if #lines < 2 then
-				cache[buf] = false
+				not_a_repo(buf, result.code, real)
 				return cb(nil)
 			end
 			local toplevel, gitdir = lines[1], lines[2]
 			if real:sub(1, #toplevel + 1) ~= toplevel .. "/" then
-				cache[buf] = false
+				not_a_repo(buf, result.code, real)
 				return cb(nil)
 			end
+			log.debug("repo resolved", { buf = buf, path = toplevel })
 			local ctx = {
 				toplevel = toplevel,
 				gitdir = gitdir,
@@ -85,6 +96,7 @@ function M.get_base(ctx, cb)
 	vim.system({ "git", "-C", ctx.toplevel, "show", ":" .. ctx.relpath }, { text = true }, function(result)
 		vim.schedule(function()
 			if result.code ~= 0 then
+				log.debug("git show failed", { code = result.code, path = ctx.toplevel .. "/" .. ctx.relpath, err = result.stderr, ref = "index" })
 				return cb("")
 			end
 			cb(result.stdout or "")
@@ -100,6 +112,7 @@ function M.get_head(ctx, cb)
 	vim.system({ "git", "-C", ctx.toplevel, "show", "HEAD:" .. ctx.relpath }, { text = true }, function(result)
 		vim.schedule(function()
 			if result.code ~= 0 then
+				log.debug("git show failed", { code = result.code, path = ctx.toplevel .. "/" .. ctx.relpath, err = result.stderr, ref = "HEAD" })
 				return cb("")
 			end
 			cb(result.stdout or "")
@@ -135,11 +148,13 @@ function M.get_path_data(ctx, cb)
 	vim.system(args, { text = true }, function(result)
 		vim.schedule(function()
 			if result.code ~= 0 then
+				log.debug("no index entry", { code = result.code, path = ctx.toplevel .. "/" .. ctx.relpath, err = result.stderr })
 				return cb(nil)
 			end
 			local out = (result.stdout or ""):gsub("[\n%z]+$", "")
 			local mode_bits, eol, rel_path = string.match(out, "^(%d+)%s+(%S+)%s+(.*)$")
 			if not mode_bits then
+				log.debug("no index entry", { code = result.code, path = ctx.toplevel .. "/" .. ctx.relpath })
 				return cb(nil)
 			end
 			cb({ rel_path = rel_path, mode_bits = mode_bits, eol = eol })

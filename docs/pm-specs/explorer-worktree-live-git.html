@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: explorer-worktree-live-git</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --code:#f3f0e8; --bad:#a3261c; --good:#1f7a3d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --code:#26231f; --bad:#ef7b70; --good:#6fcf8e; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:32px 0; }
+  h1 { margin:0 0 6px; } h2 { margin:0 0 12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:8px 0; overflow-x:auto; font:13px/1.45 ui-monospace, Menlo, monospace; }
+  .lbl { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+  .bad { color:var(--bad); } .good { color:var(--good); }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:640px) { .grid { grid-template-columns:1fr; } }
+  details { margin:10px 0; } summary { cursor:pointer; font-weight:600; }
+  table { border-collapse:collapse; width:100%; } td,th { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  .rec { border-color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+<header data-spec="summary">
+  <h1>Live git markers in worktrees and submodules</h1>
+  <p>In a normal checkout the explorer's git markers follow <code>git add</code>, <code>commit</code> and branch switches within about a second. In a linked worktree or a submodule they stay frozen until you refocus the window or save. This makes them live there too. (Issue #21.)</p>
+</header>
+
+<section data-spec="problem">
+  <h2>The problem today</h2>
+  <div class="grid">
+    <div class="card"><div class="lbl">Normal checkout</div>
+<pre>git add a.txt
+-> a.txt marker turns staged
+   in ~1 second</pre><p class="good">Live.</p></div>
+    <div class="card"><div class="lbl">Worktree or submodule</div>
+<pre>git add a.txt
+-> a.txt marker unchanged
+   until you refocus or save</pre><p class="bad">Stale, and nothing says so.</p></div>
+  </div>
+  <p><b>Why now:</b> this repo uses one worktree per feature, each tested as its own Neovim. The stale case is where most time is spent.</p>
+</section>
+
+<section data-spec="target-behavior">
+  <h2>Target behavior</h2>
+  <div class="grid">
+    <div class="card" data-spec="state-1"><div class="lbl">1 - Worktree open, a.txt edited</div>
+<pre>▾ BeastVim-demo
+  ▸ lua
+    a.txt   M
+    b.txt</pre></div>
+    <div class="card" data-spec="state-2"><div class="lbl">2 - git add a.txt (~1s, no focus, no save)</div>
+<pre>▾ BeastVim-demo
+  ▸ lua
+    a.txt   M (staged)
+    b.txt</pre></div>
+    <div class="card" data-spec="state-3"><div class="lbl">3 - git commit -m "wip"</div>
+<pre>▾ BeastVim-demo
+  ▸ lua
+    a.txt
+    b.txt</pre></div>
+    <div class="card" data-spec="state-4"><div class="lbl">4 - git switch -c other</div>
+<pre>▾ BeastVim-demo   other
+  ▸ lua
+    a.txt
+    b.txt</pre></div>
+  </div>
+  <p>The same states apply when the explorer is rooted in a submodule.</p>
+</section>
+
+<section data-spec="scenarios">
+  <h2>Scenarios</h2>
+  <details open data-spec="scenario-1"><summary>1 - Stage and commit in a worktree (happy path)</summary>
+<pre>1. Open Neovim in a worktree, edit a.txt, open the explorer  -> a.txt shows M
+2. :terminal, git add a.txt      -> ~1s later a.txt shows staged. No click, no save
+3. git commit -m "wip"           -> a.txt back to normal</pre></details>
+  <details open data-spec="scenario-2"><summary>2 - Change made from outside Neovim</summary>
+<pre>1. Neovim in the background, only the explorer open, in a worktree
+2. An agent or other terminal runs git add -> marker updates in ~1s without focusing Neovim</pre></details>
+  <details data-spec="scenario-3"><summary>3 - Submodule</summary>
+<pre>1. Explorer rooted in a submodule
+2. git add inside the submodule -> markers update live, same as scenario 1</pre></details>
+  <details data-spec="scenario-4"><summary>4 - Two worktrees open side by side</summary>
+<pre>A and B each in their own Neovim.
+In A: git add a.txt -> A's marker updates, B's do not change.</pre></details>
+  <details data-spec="scenario-5"><summary>5 - Normal checkout (no regression)</summary>
+<pre>git add / commit / switch update live exactly as today. Nothing looks different.</pre></details>
+  <details data-spec="scenario-6"><summary>6 - Folder that is not a git repo</summary>
+<pre>No markers, no error, no message, same as today.</pre></details>
+</section>
+
+<section data-spec="behavior-rules">
+  <h2>Behavior rules</h2>
+  <ul>
+    <li>A worktree and a submodule count as full git folders for markers and the branch badge. No visible difference from a normal checkout.</li>
+    <li>A change in one worktree only refreshes that worktree's markers.</li>
+    <li>Opening the explorer deep inside a worktree or submodule still finds the right project root (root lookup and live updating must both work).</li>
+    <li>The statusline branch name keeps working as today. No visible change.</li>
+    <li>No new settings, no new messages.</li>
+  </ul>
+</section>
+
+<section data-spec="success-criteria">
+  <h2>Success criteria</h2>
+  <ul>
+    <li>&#9744; In a linked worktree, add / commit / branch switch update markers within ~1s, no focus change, no save.</li>
+    <li>&#9744; The same in a submodule.</li>
+    <li>&#9744; A normal checkout behaves exactly as before.</li>
+    <li>&#9744; A non-git folder shows no markers and no error.</li>
+    <li>&#9744; Staging in one worktree does not refresh another worktree's explorer.</li>
+    <li>&#9744; No extra delay or flicker compared with a normal checkout.</li>
+  </ul>
+</section>
+
+<section data-spec="decisions">
+  <h2>Decision for you</h2>
+  <p>The issue notes that the explorer, the git lib and the statusline each find the git folder on their own. One shared finder would remove the duplication that caused this bug, with no visible change.</p>
+  <table>
+    <tr><th>Option</th><th>Trade-off</th></tr>
+    <tr class="rec"><td><b>A. Shared finder in this fix (recommended)</b></td><td>Larger PR touching three libs, but fixes the cause once and stops the copies drifting apart again.</td></tr>
+    <tr><td>B. Explorer only, consolidate later</td><td>Smaller and safer PR, but leaves three copies and the same bug waiting in the others.</td></tr>
+  </table>
+</section>
+
+<section data-spec="out-of-scope">
+  <h2>Out of scope</h2>
+  <ul>
+    <li>Any new marker, color or badge. Only liveness changes.</li>
+    <li>Visible changes to the statusline or git lib. The shared finder is internal, see the decision above.</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>

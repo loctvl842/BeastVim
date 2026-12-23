@@ -22,14 +22,17 @@
 -- completion if anything is pending.
 
 local api = vim.api
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 
 local config = require("beast.libs.git.config")
 local conflict = require("beast.libs.git.conflict")
 local diff = require("beast.libs.git.diff")
 local hunks_mod = require("beast.libs.git.hunks")
+local notice = require("beast.libs.git.notice")
 local repo = require("beast.libs.git.repo")
 local signs = require("beast.libs.git.signs")
+
+local log = Log.get("git")
 
 ---@class Beast.Git
 local M = {}
@@ -294,7 +297,11 @@ end
 ---@param buf integer?
 function M.attach(buf)
 	buf = buf or api.nvim_get_current_buf()
-	if state[buf] or attaching[buf] or not buffer_eligible(buf) then
+	if state[buf] or attaching[buf] then
+		return
+	end
+	if not buffer_eligible(buf) then
+		log.debug("attach skipped", { buf = buf, why = "ineligible" })
 		return
 	end
 	attaching[buf] = true
@@ -334,9 +341,11 @@ function M.attach(buf)
 				end,
 			})
 			if not ok then
+				log.error("buffer subscribe failed", { buf = buf })
 				M.detach(buf)
 				return
 			end
+			log.debug("attached", { buf = buf, path = ctx.relpath })
 			schedule_diff(buf, false, false)
 		end)
 	end)
@@ -356,6 +365,7 @@ function M.detach(buf)
 	signs.clear(buf)
 	conflict.clear(buf)
 	require("beast.libs.git.current_line_blame").detach(buf)
+	log.debug("detached", { buf = buf })
 end
 
 -- =========================================================================
@@ -508,11 +518,11 @@ function M.blame_line(opts)
 	local buf = api.nvim_get_current_buf()
 	local st = state[buf]
 	if not st then
-		vim.notify("beast.libs.git: buffer not attached", vim.log.levels.WARN)
+		notice.warn("Buffer not attached")
 		return
 	end
 	if not st.path_data then
-		vim.notify("beast.libs.git: untracked or unresolved file", vim.log.levels.INFO)
+		notice.info("Untracked or unresolved file")
 		return
 	end
 	local winid = api.nvim_get_current_win()
@@ -525,7 +535,7 @@ function M.blame_line(opts)
 		ignore_whitespace = opts.ignore_whitespace,
 	}, function(blame, _)
 		if not blame or not blame[lnum] then
-			vim.notify("beast.libs.git: no blame for line " .. lnum, vim.log.levels.WARN)
+			notice.warn("No blame for line " .. lnum)
 			return
 		end
 		local info = blame[lnum]
@@ -535,6 +545,7 @@ function M.blame_line(opts)
 			(c.author_mail or "") .. "  " .. (c.author_time and os.date("%Y-%m-%d %H:%M", c.author_time) or ""),
 			c.summary or "",
 		}
+		-- Toast joins lines into one row, so this three-line result keeps the notify stack.
 		vim.notify(table.concat(lines, "\n"), vim.log.levels.INFO, { title = "Git blame (line " .. lnum .. ")" })
 	end)
 end
@@ -547,10 +558,10 @@ function M.toggle_current_line_blame()
 	if enabled then
 		cl.setup()
 		M._namespaces.blame = cl._namespace
-		vim.notify("Current-line blame: on", vim.log.levels.INFO)
+		notice.info("Current-line blame: on")
 	else
 		cl.teardown()
-		vim.notify("Current-line blame: off", vim.log.levels.INFO)
+		notice.info("Current-line blame: off")
 	end
 end
 
@@ -598,12 +609,17 @@ local function ensure_autocmds()
 	api.nvim_create_autocmd("FocusGained", {
 		group = group,
 		callback = function()
+			local n = 0
 			for buf, _ in pairs(state) do
 				if api.nvim_buf_is_valid(buf) then
 					-- External terminal might have committed (HEAD) or
 					-- staged (index) since we last looked.
 					schedule_diff(buf, true, true)
+					n = n + 1
 				end
+			end
+			if n > 0 then
+				log.debug("refetch on focus", { n = n })
 			end
 		end,
 	})

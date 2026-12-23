@@ -15,6 +15,7 @@
 local api = vim.api
 local View = require("beast.libs.view")
 local diff = require("beast.libs.view.diff")
+local notice = require("beast.libs.git.notice")
 
 local M = {}
 
@@ -354,7 +355,7 @@ local function wire_close(buf, source_buf, source_win, hunk_lines, hunk_min, hun
 	local group = api.nvim_create_augroup("BeastGitPreview", { clear = true })
 	api.nvim_create_autocmd("BufLeave", {
 		group = group,
-		buffer = source_buf,
+		buf = source_buf,
 		callback = function()
 			vim.schedule(function()
 				if current and current.win and api.nvim_get_current_win() == current.win then
@@ -366,7 +367,7 @@ local function wire_close(buf, source_buf, source_win, hunk_lines, hunk_min, hun
 	})
 	api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
 		group = group,
-		buffer = source_buf,
+		buf = source_buf,
 		callback = function()
 			if not api.nvim_win_is_valid(source_win) then
 				M.close()
@@ -545,7 +546,7 @@ local function plan_preview(opts, st, source_buf, s, e)
 
 	if target == "unstaged" then
 		if #matched_unstaged == 0 then
-			vim.notify("No unstaged hunk in selection", vim.log.levels.INFO, { title = "beast.git" })
+			notice.info("No unstaged hunk in selection")
 			return nil
 		end
 		return {
@@ -560,7 +561,7 @@ local function plan_preview(opts, st, source_buf, s, e)
 
 	if target == "staged" then
 		if #matched_staged == 0 then
-			vim.notify("No staged hunk in selection", vim.log.levels.INFO, { title = "beast.git" })
+			notice.info("No staged hunk in selection")
 			return nil
 		end
 		return {
@@ -578,7 +579,7 @@ local function plan_preview(opts, st, source_buf, s, e)
 	-- staged and then edited again previews index↔buffer (what is still
 	-- unstaged), not the already-staged change.
 	if #matched_unstaged == 0 and #matched_staged == 0 then
-		vim.notify("No hunk in selection", vim.log.levels.INFO, { title = "beast.git" })
+		notice.info("No hunk in selection")
 		return nil
 	end
 	if #matched_unstaged > 0 then

@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-13 | Files scanned: 389 | Token estimate: ~3380 -->
+<!-- Generated: 2026-12-22 | Files scanned: 395 | Token estimate: ~3380 -->
 
 # Architecture
 
@@ -48,6 +48,7 @@ lua/beast/
 │   ├── init.lua          ← Util.wo, Util.mod, Util.hrtime, find_normal_win, ...
 │   ├── colors.lua        ← Util.colors.{set_hl, blend, lighten, inspect}
 │   ├── debounce.lua      ← Util.debounce / Beast.Util.Debouncer
+│   ├── gitdir.lua        ← Util.gitdir.find(dir) → {root, git_dir} (follows the `gitdir:` file of worktrees and submodules); Util.gitdir.watch(git_dir, fn(name)) → unsubscribe (one shared fs_event per git dir, `*.lock` filtered)
 │   ├── lsp.lua           ← copy of nvim-lspconfig util (root_pattern, path helpers)
 │   └── root.lua          ← project root detection (lang, lsp, markers, file, cwd), cache cleared by setup(); setup() also gives every file buffer its root as `:bcd`
 ├── libs/
