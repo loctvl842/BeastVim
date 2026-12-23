@@ -364,7 +364,7 @@ t.describe("finder gl api", function()
 				true,
 				n.exec_lua(function()
 					local handle = _G.api.search("mr", "o/n", { state = "opened" }, "gitlab.com", function() end)
-					return (pcall(handle.kill))
+					return (pcall(handle.close, handle))
 				end)
 			)
 			gl.release()
