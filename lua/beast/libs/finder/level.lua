@@ -37,13 +37,7 @@ function M.new(source_name, opts)
 	local readable = source_name:gsub("_", " ")
 	return setmetatable({
 		source = source,
-		query = Query(source, {
-			cwd = opts.cwd,
-			preloaded_items = opts.preloaded_items,
-			limit = opts.limit,
-			files = opts.files,
-			ctx = opts.ctx,
-		}),
+		query = Query(source, { cwd = opts.cwd, preloaded_items = opts.preloaded_items, limit = opts.limit, files = opts.files, ctx = opts.ctx }),
 		engine = source.live and pipeline_registry.stream or pipeline_registry.match,
 		title = opts.title or (source.title and source.title() or (readable:sub(1, 1):upper() .. readable:sub(2))),
 		crumb = opts.crumb,

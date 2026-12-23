@@ -179,10 +179,7 @@ local function commit_files(source)
 		if not commit or commit.message then
 			return nil
 		end
-		return {
-			ctx = { commit = commit },
-			title = require("beast.libs.finder.source." .. source).title({ ctx = { commit = commit } }),
-		}
+		return { ctx = { commit = commit }, title = require("beast.libs.finder.source." .. source).title({ ctx = { commit = commit } }) }
 	end
 end
 
@@ -256,10 +253,7 @@ local function branch_files(ctx)
 				return resume(("Nothing changed on this branch against %s"):format(branch.default))
 			end
 			local owner = vim.tbl_extend("force", branch, { base = base })
-			resume({
-				ctx = { branch = owner },
-				title = require("beast.libs.finder.source.git_branch_files").title({ ctx = { branch = owner } }),
-			})
+			resume({ ctx = { branch = owner }, title = require("beast.libs.finder.source.git_branch_files").title({ ctx = { branch = owner } }) })
 		end)
 	end
 end
@@ -278,98 +272,25 @@ local function branch_commits(ctx)
 	if not branch or branch.message then
 		return nil
 	end
-	return {
-		ctx = { branch = branch },
-		title = require("beast.libs.finder.source.git_commits").title({ ctx = { branch = branch } }),
-	}
+	return { ctx = { branch = branch }, title = require("beast.libs.finder.source.git_commits").title({ ctx = { branch = branch } }) }
 end
 
 local edges = {
 	{ from = "files", to = "live_grep", crumb = "Files", hint = grep_files, open = scope_files("Files") },
 	{ from = "buffers", to = "live_grep", crumb = "Buffers", hint = grep_files, open = scope_files("Buffers") },
 	{ from = "gh_pr", to = "gh_pr_files", crumb = "Pull Requests", hint = files_in_pr, open = pr_files },
-	{
-		from = "gh_pr",
-		to = "gh_commits",
-		key = "<C-t>",
-		crumb = "Pull Requests",
-		hint = commits_in_pr,
-		open = pr_commits,
-	},
+	{ from = "gh_pr", to = "gh_commits", key = "<C-t>", crumb = "Pull Requests", hint = commits_in_pr, open = pr_commits },
 	{ from = "gl_mr", to = "gh_pr_files", crumb = "Merge Requests", hint = files_in_pr, open = pr_files },
-	{
-		from = "gl_mr",
-		to = "gh_commits",
-		key = "<C-t>",
-		crumb = "Merge Requests",
-		hint = commits_in_pr,
-		open = pr_commits,
-	},
-	{
-		from = "gh_commits",
-		to = "gh_commit_files",
-		crumb = "Commits",
-		hint = files_in_commit,
-		open = commit_files("gh_commit_files"),
-	},
-	{
-		from = "gh_commits",
-		to = "live_grep",
-		key = "<C-f>",
-		crumb = "Commits",
-		hint = grep_commit_files,
-		open = scope_commit_files,
-	},
-	{
-		from = "git_branches",
-		to = "git_branch_files",
-		crumb = "Git Branches",
-		hint = files_in_branch,
-		open = branch_files,
-	},
-	{
-		from = "git_branches",
-		to = "git_commits",
-		key = "<C-t>",
-		crumb = "Git Branches",
-		hint = commits_in_branch,
-		open = branch_commits,
-	},
-	{
-		from = "git_branch_files",
-		to = "live_grep",
-		crumb = "Files Changed",
-		hint = grep_local_copies,
-		open = scope_local_copies,
-	},
-	{
-		from = "git_commits",
-		to = "git_commit_files",
-		crumb = "Commits",
-		hint = files_in_commit,
-		open = commit_files("git_commit_files"),
-	},
-	{
-		from = "git_commit_files",
-		to = "live_grep",
-		crumb = "Files Changed",
-		hint = grep_local_copies,
-		open = scope_local_copies,
-	},
-	{
-		from = "gh_commit_files",
-		to = "live_grep",
-		crumb = "Files Changed",
-		hint = grep_local_copies,
-		open = scope_local_copies,
-	},
-	{
-		from = "gh_pr_files",
-		to = "live_grep",
-		crumb = "Files Changed",
-		hint = grep_local_copies,
-		open = scope_local_copies,
-	},
+	{ from = "gl_mr", to = "gh_commits", key = "<C-t>", crumb = "Merge Requests", hint = commits_in_pr, open = pr_commits },
+	{ from = "gh_commits", to = "gh_commit_files", crumb = "Commits", hint = files_in_commit, open = commit_files("gh_commit_files") },
+	{ from = "gh_commits", to = "live_grep", key = "<C-f>", crumb = "Commits", hint = grep_commit_files, open = scope_commit_files },
+	{ from = "git_branches", to = "git_branch_files", crumb = "Git Branches", hint = files_in_branch, open = branch_files },
+	{ from = "git_branches", to = "git_commits", key = "<C-t>", crumb = "Git Branches", hint = commits_in_branch, open = branch_commits },
+	{ from = "git_branch_files", to = "live_grep", crumb = "Files Changed", hint = grep_local_copies, open = scope_local_copies },
+	{ from = "git_commits", to = "git_commit_files", crumb = "Commits", hint = files_in_commit, open = commit_files("git_commit_files") },
+	{ from = "git_commit_files", to = "live_grep", crumb = "Files Changed", hint = grep_local_copies, open = scope_local_copies },
+	{ from = "gh_commit_files", to = "live_grep", crumb = "Files Changed", hint = grep_local_copies, open = scope_local_copies },
+	{ from = "gh_pr_files", to = "live_grep", crumb = "Files Changed", hint = grep_local_copies, open = scope_local_copies },
 	{ from = "gh_issue", to = "gh_issue_grep", crumb = "Issues", hint = grep_issues, open = scope_issues },
 	{ from = "gl_issue", to = "gh_issue_grep", crumb = "Issues", hint = grep_issues, open = scope_issues },
 	{ from = "help_tags", to = "live_grep", crumb = "Help", hint = grep_help, open = scope_files("Help Files") },

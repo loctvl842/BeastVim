@@ -32,13 +32,7 @@ local function calc_cards()
 	return {
 		input = { row = top, col = left, w = content_w, h = 1, border = blank },
 		-- input panel is 3 rows tall (pad + 1 line + pad); the list panel sits right below
-		list = {
-			row = top + 3,
-			col = left,
-			w = content_w,
-			h = math.max(1, total_h - 3),
-			border = { "", "", "", " ", "", "", "", " " },
-		},
+		list = { row = top + 3, col = left, w = content_w, h = math.max(1, total_h - 3), border = { "", "", "", " ", "", "", "", " " } },
 	}
 end
 
