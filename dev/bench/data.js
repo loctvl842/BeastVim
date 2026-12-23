@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798003912387,
+  "lastUpdate": 1798005518516,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4741,6 +4741,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 43.893271000000006,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b0aa4823a700db40e905938bea73db985ec86c17",
+          "message": "Merge pull request #25 from loctvl842/feat/git-live-signs\n\nfeat(git): signs follow git add, commit and switch live",
+          "timestamp": "2026-12-23T12:58:13+07:00",
+          "tree_id": "53c281570545410a4833450f143f0c8916264956",
+          "url": "https://github.com/loctvl842/BeastVim/commit/b0aa4823a700db40e905938bea73db985ec86c17"
+        },
+        "date": 1798005518105,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 58.30633505000001,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 45.979645,
             "unit": "ms"
           }
         ]
