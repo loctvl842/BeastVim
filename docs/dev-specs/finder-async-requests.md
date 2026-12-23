@@ -211,16 +211,52 @@ Goal: prove the visible behavior of the PM spec, and fix what the tests find.
 # Success Criteria
 
 From the PM spec:
-- [ ] Behavior unchanged for the GitHub, GitLab and git pickers, their previews and their chains.
-- [ ] Typing over a running search shows only the answer of the last search.
-- [ ] Closing a picker or going back while a request runs leaves no answer arriving later.
-- [ ] A cancelled request leaves no `gh`, `glab` or `git` process running.
-- [ ] An unexpected failure shows a plain message in the picker, preview or toast, and `:Beast log finder level=E` has an entry with the whole error.
-- [ ] The finder tests pass, including the chain and preview specs, on repeated full runs.
-- [ ] No bench regression: matcher full scan under 80 ms and subset under 50 ms.
+- [x] Behavior unchanged for the GitHub, GitLab and git pickers, their previews and their chains.
+- [x] Typing over a running search shows only the answer of the last search.
+- [x] Closing a picker or going back while a request runs leaves no answer arriving later.
+- [x] A cancelled request leaves no `gh`, `glab` or `git` process running.
+- [x] An unexpected failure shows a plain message in the picker, preview or toast, and `:Beast log finder level=E` has an entry with the whole error.
+- [x] The finder tests pass, including the chain and preview specs, on repeated full runs.
+- [x] No bench regression: matcher full scan under 80 ms and subset under 50 ms.
 
 Technical gates:
-- [ ] No `kill`, `killed`, `handle_of` or `pcall(proc.kill, ...)` left in `lua/beast/libs/finder/` (grep), and no `vim.system(...)` with an `on_exit` callback outside the tests (grep).
-- [ ] `stylua --check lua test` and the type check are clean.
-- [ ] No em dash in any file touched.
-- [ ] The tracker row is `done` in the same PR.
+- [x] No `kill`, `killed`, `handle_of` or `pcall(proc.kill, ...)` left in `lua/beast/libs/finder/` (grep), and no `vim.system(...)` with an `on_exit` callback outside the tests (grep).
+- [x] `stylua --check lua test` and the type check are clean.
+- [x] No em dash in any file touched.
+- [x] The tracker row is `done` in the same PR.
+
+---
+
+## Completed
+
+2026-12-23. All phases done. Differences from the spec above:
+
+- Phases 4 and 5 shipped as one step: the pager and every GitLab function share `request`, so none of them could change alone without breaking the others (the first of those commits was checked to pass the whole finder suite by itself).
+- `source/git/branch_preview.lua` also moved to a task (its composite `fetch` with a `stopped` flag); it was missed in the research of Phase 6. The `@me` lookup became a local in-task function and the public `gl/api.lua` `M.me` (unused anywhere) was removed.
+- `forge.start` got three things the probes in the research pointed to: the answer is delayed one loop turn when the request finished without ever waiting (so a callback cannot run before the caller holds the handle), the logged error carries the traceback (`xpcall`), and the default failure is a message row plus a hint row (the one-line sentence was clipped by the list width in a real terminal).
+- `source/colorscheme_swatches.lua` keeps its callback `vim.system`: it is not a GitHub, GitLab or git request.
+- Early commits used `stylua` from inside a sub-directory, which re-wrapped lines in files the rework did not need to change; a review found it and the style commit restores them (the final diff has no whitespace-only hunks).
+- The test fake of `vim.system` now implements `is_closing()` and `close(self, on_close)`, because `vim.async` closes an awaited handle once its callback fired and waits for `on_close`.
+
+Commits:
+
+- `a5b442f` docs(finder): add the PM and dev spec of the vim.async request rework
+- `d811065` feat(finder): add forge.exec and forge.start to run a request as a vim.async task
+- `e11ca8d` test(finder): cover the request helper and let the scripted process be closed by a task
+- `a3de5c3` refactor(finder): a request handle is closed with close() instead of kill()
+- `f4c5b6b` test(finder): the fake requests answer to close()
+- `6313368` refactor(finder): run the GitHub search, commit and detail requests as tasks
+- `5801490` test(finder): closing a GitHub request stops its process and its reset hint
+- `7da61e4` refactor(finder): read the pages of a list in one request and run the GitLab requests as tasks
+- `88d1cfb` refactor(finder): the GitLab search and its user check read in order inside one request
+- `6a1011f` test(finder): closing a request between pages or during the @me lookup starts nothing more
+- `a57c8a9` refactor(finder): run the local git requests and the branch preview as tasks
+- `315d1d0` test(finder): a closed git request stops git and never answers
+- `5c4418e` test(finder): let the scripted gh raise like a program that cannot start
+- `c5d365f` test(finder): cancelling and unexpected failures of requests, end to end
+- `68e8aa8` refactor(finder): type the request tasks for the checker and fix a stale comment
+- `b6d76f4` docs(finder): update the codemap and the tracker for the vim.async request rework
+- `8bdab55` style(finder): restore the line layout that the request rework had no reason to change
+- `bbbb5a7` fix(finder): answer after the handle is returned, log the traceback, and split the failure message from its hint
+
+Verification on the last code commit: `make test-parallel` (all of `test/`) 2318 tests in 113 spec files pass; the finder directory 1241 tests in 55 files; `scripts/bench-finder-matcher.lua` PASS (full scan 18.0 ms against 80, subset 16.9 ms against 50); `stylua --check lua test` and the lua-language-server check are clean. Manual, in tmux with `NVIM_APPNAME=BeastVim-finder-async-requests` and a fake `gh` that sleeps 6 s: typing over a running search leaves one `gh` process (two searches started) and the list shows the last answer once; closing the picker while it loads takes the process count from 1 to 0 and nothing shows up later; removing `gh` after the login check makes the next search show "GitHub could not run this search:", "Something went wrong asking GitHub.", "Details are in :Beast log finder", typing again recovers, and `:Beast log finder level=E` has the entry with its traceback. Two review passes (`code-reviewer`) found no blocking issues.
