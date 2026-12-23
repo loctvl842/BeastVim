@@ -30,7 +30,7 @@ One row per lib under `lua/beast/libs/`. Driven by the temporary `/nvim-013-upgr
 | key | todo | |  |
 | lsp | todo | |  |
 | mason | todo | |  |
-| messages | todo | | Already applied before the review (nvim-0.13/README apply-now): ui2 option shape. |
+| messages | done | messages-nvim-013 | Already applied before the review (nvim-0.13/README apply-now): ui2 option shape. Deferred: P3 (route the `progress` kind to Toast: needs a renderer shared with toast and a screen test of the payload, revisit after the toast review). Dropped: `pager:<CR>` (never configured, `g<` works); idempotent `timeout` append (`vim.opt` append already skips a present value, recorded); replacing the FileType `msg` winhighlight append (valid on 0.13); `MoreMsg` for the `[+x]` spill (ui2 only, the Toast spill is plain text); `Iter` use in the router, `v:echospace` and hit-enter deprecations (no use); the cmdline overlay change (ui2 internal). Leads for other rows: `treesitter/health.lua` and `lsp/health.lua` still check `nvim-0.12`; `msg_show` handlers now get `id` and `trigger` (the wrapper forwards them). |
 | notify | todo | |  |
 | packer | todo | |  |
 | review | todo | |  |
