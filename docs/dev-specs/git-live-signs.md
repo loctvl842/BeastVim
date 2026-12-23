@@ -122,10 +122,26 @@ Design points settled:
 
 # Success Criteria
 
-- [ ] Signs update about a second after `git add`, `git commit` and `git switch` run in a terminal split, with no save and no focus change, in a normal checkout, a worktree and a submodule (PM 1 to 4).
-- [ ] Staging from Neovim does not visibly repaint twice (PM 5).
-- [ ] `git add -A` on many files gives one refresh per buffer after the burst, and Neovim stays responsive (PM 6).
-- [ ] Closing the last file of a repo leaves no subscription (PM 8, test counts live subscriptions).
-- [ ] `BufWritePost` and `FocusGained` refresh unchanged.
-- [ ] Benches unchanged; at most one DEBUG line per burst and one per subscribe or unsubscribe.
-- [ ] Tracker row set to `done` in the same PR; no CHANGELOG edits.
+- [x] Signs update about a second after `git add`, `git commit` and `git switch` run in a terminal split, with no save and no focus change, in a normal checkout, a worktree and a submodule (PM 1 to 4).
+- [x] Staging from Neovim does not visibly repaint twice (PM 5).
+- [x] `git add -A` on many files gives one refresh per buffer after the burst, and Neovim stays responsive (PM 6).
+- [x] Closing the last file of a repo leaves no subscription (PM 8, test counts live subscriptions).
+- [x] `BufWritePost` and `FocusGained` refresh unchanged.
+- [x] Benches unchanged; at most one DEBUG line per burst and one per subscribe or unsubscribe.
+- [x] Tracker row set to `done` in the same PR; no CHANGELOG edits.
+
+---
+
+# Completed
+
+2026-12-23. Phases 1 to 3 done: the per git dir watcher registry (`git/watch.lua`), wiring into attach and detach, codemap and tracker row (git row now `done`). The code review found a key mismatch in `remove` (a git dir reached through a symlink and then deleted would leak its subscription); fixed by remembering the key per buffer, with a regression test.
+
+- `aed26f4` feat(git): add a per git dir watcher registry
+- `951b56b` test(git): cover the git dir watcher registry
+- `1afd89a` feat(git): refresh signs when git changes the index or HEAD
+- `7df14d5` test(git): cover live signs
+- `8b8fe88` docs(git): list the watcher in the codemap and close the tracker row
+- `1325fcc` fix(git): remove a git dir watch under the key it was added with
+- `e4a7120` test(git): cover HEAD, reload, submodule and a vanished git dir, wait instead of sleeping
+
+Verification: 81 git tests pass (67 before this change, 14 new in `live_signs_spec.lua` run 3 times in a row without a flake). The new tests fail without the wiring (scenarios 1, 2, 4, 8) and the vanished git dir test fails with the old `remove`. Diff and blame benches unchanged (the watcher is not on their path). E2E in tmux (`NVIM_APPNAME=BeastVim-git-live-signs`, log at debug): `git add f.txt` in a `:terminal` split inside Neovim moved both changed lines to the staged tier (`staged = {5, 20}, unstaged = {}`) with no save and no focus change; `git commit` in the same terminal emptied both; the log shows one `refresh on git change` per burst. Not exercised by hand: the submodule and `git switch` cases (covered by tests).
