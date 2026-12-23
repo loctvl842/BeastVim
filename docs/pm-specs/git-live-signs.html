@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: git signs follow git live</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1c1b19;--muted:#6b675f;--line:#dcd8cf;--card:#fff;--accent:#b4540a}
+@media (prefers-color-scheme:dark){:root{--bg:#161513;--fg:#ece8df;--muted:#a29d92;--line:#3a3732;--card:#1f1d1a;--accent:#e08a3c}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:24px 16px 80px}section{margin:28px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:12px 0}
+pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;font-size:13px;line-height:1.35}
+.muted{color:var(--muted)}code{font-size:13px}
+</style></head><body><main>
+<header data-spec="summary"><h1>Git signs follow git live</h1>
+<p>Gutter signs (changed lines, and a desaturated colour for staged lines) re-read git only on save, on focus, or when you stage from Neovim itself. Run <code>git add</code>, <code>git commit</code> or a branch switch in a terminal inside Neovim and they stay wrong. This makes them follow those commands live, like the explorer markers and the statusline branch already do. Split out of the git 0.13 review (P4); the shared git-dir finder and watcher already exist (PR #22), this only makes the signs use them.</p></header>
+
+<section data-spec="problem"><h2>Problem</h2>
+<p>You edit a file, open a terminal split (or lazygit in a float) inside Neovim, and run <code>git add -p</code> or <code>git commit</code>. Neovim never loses focus, so the gutter is not told: staged tier stale, a committed change still looks staged, after a branch switch the signs compare against the old branch. They fix themselves only on save or after leaving and returning to the window. Same in a linked worktree or submodule, where this repo's workflow lives.</p>
+<p><b>Why not only autoread?</b> 0.13 <code>autoread</code> reloads an open buffer when its file changes, and the signs follow that (scenario 3 needs no new code). But <code>git add</code>, <code>restore --staged</code> and <code>commit</code> change what git stores, not the file, so nothing reloads. Checked on 0.13.0 with an open buffer: <code>git add</code> and <code>git commit</code> produced no event; a branch switch that changed the file produced one reload. Only <code>index</code> and <code>HEAD</code> reveal the first group. Only open files matter.</p>
+<p class="muted">Why now: explorer markers and statusline branch already update live, so after every <code>git add</code> the three displays disagree.</p></section>
+
+<section data-spec="target-behavior"><h2>Target behavior</h2>
+<div class="card"><pre>BEFORE  (terminal: git add -p, first hunk)       AFTER (about a second later, no save, no focus change)
+  5 ┊ line five changed   (stale, normal colour)     5 ┊ line five changed   (staged colour)
+ 20 ┊ line twenty changed                            20 ┊ line twenty changed (unchanged, unstaged)
+
+git commit -m "five"      -> line 5 has no sign; line 20 still unstaged
+git switch other-branch   -> file reloads; signs compare against other-branch</pre></div></section>
+
+<section data-spec="scenarios"><h2>Scenarios</h2>
+<div class="card" data-spec="scenario-1"><b>1 - Stage in a terminal inside Neovim.</b> Open a file with two edited lines, <code>:terminal</code>, <code>git add -p</code> the first hunk. About a second later the first sign takes the staged colour, the second stays normal. No save, no focus change.</div>
+<div class="card" data-spec="scenario-2"><b>2 - Commit in a terminal.</b> <code>git commit -m "five"</code>: the staged sign disappears; the other line's unstaged sign stays.</div>
+<div class="card" data-spec="scenario-3"><b>3 - Switch branch in a terminal.</b> <code>git switch other-branch</code>: the file reloads (Neovim's own autoread) and the signs describe the difference from the new branch.</div>
+<div class="card" data-spec="scenario-4"><b>4 - Linked worktree and submodule.</b> The same live update as in a normal checkout (today these stay stale).</div>
+<div class="card" data-spec="scenario-5"><b>5 - Stage from Neovim itself.</b> Stage a hunk with the usual key: the sign changes once, no flicker or second repaint.</div>
+<div class="card" data-spec="scenario-6"><b>6 - Many commands in a row.</b> <code>git add -A</code> on many changed files or a rebase: signs in every open file of that repo settle afterwards; Neovim stays responsive.</div>
+<div class="card" data-spec="scenario-7"><b>7 - Edge: a command that does not touch the index.</b> <code>git commit --amend</code> with only a new message: nothing changes, correctly. If git does not rewrite the index at all, signs refresh at the next save or focus change, as today.</div>
+<div class="card" data-spec="scenario-8"><b>8 - Edge: closing files.</b> Close every file of a repo: no leftover work for that repo.</div></section>
+
+<section data-spec="behavior-rules"><h2>Behavior rules</h2><ul>
+<li>Signs of every open file in the repo refresh when <code>git add</code>, <code>restore --staged</code>, <code>commit</code>, <code>switch/checkout</code>, <code>stash</code>, <code>reset</code> or a rebase changes the staging area or checked-out commit, wherever it runs (terminal split, lazygit float, another application).</li>
+<li>Works in a normal checkout, a linked worktree and a submodule.</li>
+<li>A burst of git writes causes one refresh per file after it settles.</li>
+<li>Staging or resetting from Neovim refreshes once, as today; the live refresh adds no second repaint.</li>
+<li>Ignored files (huge files, special buffers, outside a repo) are unaffected.</li>
+<li>The refresh on save and on focus stays as the fallback.</li>
+<li>A repo with no open file costs nothing in the background.</li></ul></section>
+
+<section data-spec="success-criteria"><h2>Success criteria</h2><ul>
+<li>[ ] Scenarios 1 to 4 update about a second after the git command, no save or focus change, in a checkout, a worktree and a submodule.</li>
+<li>[ ] Scenario 5: no visible double repaint.</li><li>[ ] Scenario 6: Neovim stays responsive during <code>git add -A</code>.</li>
+<li>[ ] Scenario 8: closing the last file of a repo leaves nothing watching it.</li>
+<li>[ ] Save and focus refresh unchanged.</li><li>[ ] Diff and blame benches unchanged; at most one short DEBUG log line per refresh.</li></ul></section>
+
+<section data-spec="out-of-scope"><h2>Out of scope</h2><ul>
+<li>Explorer markers and statusline branch: already live and worktree-aware (PR #22).</li>
+<li>Watching branch refs: a commit leaving the index byte-identical is picked up at the next save or focus change.</li>
+<li>Reloading the file on external change: Neovim's own <code>autoread</code>.</li>
+<li>Any new setting: the live refresh is always on.</li></ul></section>
+</main></body></html>
