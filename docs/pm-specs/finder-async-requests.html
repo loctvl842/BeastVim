@@ -1,0 +1,153 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PM spec: finder-async-requests</title><style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --ok:#2f7d32; --hi:#b3261e; --med:#b4540a; --low:#6b675f; --code:#f1eee6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --ok:#6fcf74; --hi:#f2796f; --med:#e08a3c; --low:#a29d92; --code:#2a2723; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { margin:0 0 6px; font-size:1.7rem; }
+  h2 { margin:36px 0 12px; font-size:1.2rem; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  h3 { margin:0 0 6px; font-size:1.05rem; }
+  section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:14px 0; }
+  .badges { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 10px; }
+  .b { font-size:.75rem; padding:2px 8px; border-radius:99px; border:1px solid var(--line); color:var(--muted); }
+  .b.high { color:var(--hi); border-color:var(--hi); }
+  .b.med { color:var(--med); border-color:var(--med); }
+  .b.low { color:var(--low); }
+  .b.adopt { color:var(--ok); border-color:var(--ok); font-weight:600; }
+  .row { display:grid; grid-template-columns:110px 1fr; gap:4px 12px; padding:5px 0; border-top:1px dashed var(--line); }
+  .row:first-of-type { border-top:0; }
+  .row > b { color:var(--muted); font-weight:600; font-size:.85rem; }
+  .ref { color:var(--muted); font-size:.82rem; margin-top:2px; }
+  table { width:100%; border-collapse:collapse; font-size:.92rem; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  code, pre { background:var(--code); border-radius:4px; font:.88em ui-monospace, Menlo, monospace; }
+  code { padding:1px 4px; }
+  pre { padding:8px 10px; overflow-x:auto; }
+  .choice { border:1px solid var(--accent); border-radius:10px; padding:12px 16px; background:var(--card); }
+  .choice li { margin:4px 0; }
+  details { margin:10px 0; }
+  summary { cursor:pointer; color:var(--muted); }
+  a { color:var(--accent); }
+  @media (max-width:600px) { .row { grid-template-columns:1fr; } }
+
+pre.panel{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;font:.85em/1.45 ui-monospace,Menlo,monospace;white-space:pre}
+section.sec{margin:26px 0;padding:0}
+ul.check{list-style:none;padding-left:0} ul.check li{margin:4px 0}
+.chg{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:6px 16px 12px;background:var(--card);margin:20px 0}
+</style></head><body><main><header data-spec="header"><h1>finder-async-requests</h1><p class="ref">The finder&#x27;s GitHub, GitLab and git requests are started and cancelled the Neovim 0.13 way, so a cancelled request never answers late, and an unexpected failure shows up instead of leaving the picker waiting</p></header><h2 data-spec="summary">Summary</h2>
+<p>Every time the finder asks GitHub, GitLab or git for something (a search, the files of a pull request, a commit, the preview of an issue) it starts a small background request, and stops it when you no longer need the answer. This spec moves all of those to the cancellation mechanism that Neovim 0.13 ships with. For you it looks the same, with one visible difference: if a request fails in an unexpected way, the finder now says so and stops waiting.</p>
+<h2 data-spec="problem">Problem</h2>
+<p>The finder stops a request by hand: every layer that starts one also remembers a &quot;cancelled&quot; flag and has to check it before using an answer. This has worked, and nothing is visibly broken today, but it has two costs.</p>
+<ul>
+<li><b>A late answer is easy to let through.</b> A cancelled request can still call back with an answer, and every caller has to remember to ignore it. A new request type, or a missed check, shows a stale result in the wrong picker.</li>
+<li><b>An unexpected failure is invisible.</b> If something inside a request goes wrong in a way nobody planned for (a program answers with something odd, a bug), the picker keeps its &quot;loading&quot; spinner and never says why. Nothing is written to the log either.</li>
+</ul>
+<h3 data-spec="why-now">Why now</h3>
+<p>Neovim 0.13 includes a built-in way to run background work that can be cancelled as a whole: closing a task stops its program and everything it started. It makes both problems go away in one place instead of in every caller, and it is the mechanism the rest of Neovim is moving to. The first finder PR for 0.13 is merged; this is the one piece that was split out because it changes how every request is made.</p>
+<h2 data-spec="changes">Changes</h2>
+<p>The changes ship in this order, one phase each. All of them keep what you see unchanged, except Change 6.</p>
+<div class="chg" data-spec="change-1"><h3>Change 1 - One shared way to run a request</h3>
+<p><b>Today:</b> each request starts its own program and returns a handle with a &quot;stop&quot; button.</p>
+<p><b>After:</b> there is one shared way to run a request in the background and to stop it. It brings two rules every request then gets for free: the answer is handed over only if the request was not cancelled, and a failure inside it is caught, written to the log and handed over as an error. Behavior unchanged.</p>
+</div>
+<div class="chg" data-spec="change-2"><h3>Change 2 - GitHub requests</h3>
+<p><b>Today:</b> searching pull requests and issues, the files and commits of a pull request, one commit, the preview of an item, and the &quot;rate limit resets in N seconds&quot; hint are separate requests with their own stop handling.</p>
+<p><b>After:</b> they run on the shared mechanism. The rate limit hint is asked inside the same request as the search, so cancelling the search also cancels the hint. Behavior unchanged.</p>
+</div>
+<div class="chg" data-spec="change-3"><h3>Change 3 - Lists that arrive page by page</h3>
+<p><b>Today:</b> files and commits of a pull request or merge request are read three pages at a time, one request starting the next.</p>
+<p><b>After:</b> the same pages are read one after another in a plain loop. Cancelling stops the page being read and no further page is started. Behavior unchanged (same pages, same &quot;more than shown&quot; note).</p>
+</div>
+<div class="chg" data-spec="change-4"><h3>Change 4 - GitLab requests</h3>
+<p><b>Today:</b> a GitLab search can be several steps (find who <code>@me</code> is, search, then check that a named user exists when the answer is empty), and the preview of an item asks for two things at once.</p>
+<p><b>After:</b> the steps read in order inside one request, the two preview requests run at the same time, and cancelling anything cancels all of them. Behavior unchanged.</p>
+</div>
+<div class="chg" data-spec="change-5"><h3>Change 5 - Local git requests</h3>
+<p><b>Today:</b> the commit list, a commit and a branch diff run <code>git</code> with their own stop handling.</p>
+<p><b>After:</b> they run on the shared mechanism. Behavior unchanged.</p>
+</div>
+<div class="chg" data-spec="change-6"><h3>Change 6 - Everything that cancels, and unexpected failures</h3>
+<p><b>Today:</b> closing the picker, going back in a chain, moving over another row, or typing another search stops the running request with a &quot;stop&quot; call, and callers ignore a late answer. If a request fails in an unexpected way, nothing tells you.</p>
+<p><b>After:</b> all of these cancel through the shared mechanism, and a late answer cannot arrive at all. An unexpected failure is shown in the same place a normal failure is shown, with a plain message, and the details are in the log.</p>
+<pre class="panel">STATE 1 - an unexpected failure while searching pull requests:
+
+┌ Pull Requests - o/n ──────────────────────┐
+│ &gt; bug                                     │
+├───────────────────────────────────────────┤
+│ GitHub could not run this search:         │
+│ Something went wrong asking GitHub.       │
+│ Details are in :Beast log finder          │
+└───────────────────────────────────────────┘
+
+─────────────────────────────────────────
+STATE 2 - the same failure in the preview of an item:
+
+  Something went wrong asking GitHub.
+  Details are in :Beast log finder
+
+─────────────────────────────────────────
+STATE 3 - the same failure after pressing the key to open the files of a pull request:
+
+  ┌─ Finder ──────────────────────────────────────┐
+  │ Something went wrong asking GitHub.           │
+  └───────────────────────────────────────────────┘</pre>
+<p>The exact wording is for you to confirm on review.</p>
+<h3 data-spec="scenarios">Scenarios</h3>
+<h4 data-spec="scenario-1">1 - Typing over a running search</h4>
+<pre class="panel">Step 1: Open the pull request picker and type &quot;bug&quot;.
+  A search starts, the list shows &quot;loading&quot;.
+
+Step 2: Before it answers, change the text to &quot;bugfix&quot;.
+  The first search is stopped. Only the answer for &quot;bugfix&quot; is ever shown.</pre>
+<h4 data-spec="scenario-2">2 - Closing the picker while it loads</h4>
+<pre class="panel">Step 1: Open the pull request picker, then press Esc while it is still loading.
+  The picker closes. Nothing is left running, and no answer shows up later in
+  another picker or in a toast.</pre>
+<h4 data-spec="scenario-3">3 - An unexpected failure (new)</h4>
+<pre class="panel">Step 1: A request fails in a way the finder does not know (for example the
+        program answers with something unreadable).
+  The picker shows the plain message instead of a spinner that never ends.
+
+Step 2: Run `:Beast log finder level=E`.
+  The log line says which request failed and why.
+
+Step 3: Type another search.
+  It works as normal: one failed request does not break the picker.</pre>
+<h4 data-spec="scenario-4">4 - Going back in a chain while it waits</h4>
+<pre class="panel">Step 1: From the pull request picker open the commits of a pull request.
+  The spinner shows while the commits load.
+
+Step 2: Press the key that goes back before they arrive.
+  You are back in the pull requests with your row selected. The commits never
+  open afterwards.</pre>
+</div>
+<h2 data-spec="behavior-rules">Behavior Rules</h2>
+<ul>
+<li>A request that was cancelled never delivers an answer, not even a late one.</li>
+<li>Cancelling a request also cancels everything it started (a second page, a second request, a hint).</li>
+<li>Cancelling stops the program that was running (<code>gh</code>, <code>glab</code> or <code>git</code>).</li>
+<li>A failure the finder expects (not logged in, rate limit, not found) looks exactly as it does today.</li>
+<li>An unexpected failure is shown as a plain message in the place a normal failure is shown, and is written to the log with the whole error. It never leaves a spinner running.</li>
+<li>One failed request does not stop the next one from working.</li>
+<li>Nothing about how fast results appear changes.</li>
+</ul>
+<h2 data-spec="success-criteria">Success Criteria</h2>
+<ul class="check">
+<li>&#9744; Behavior unchanged for the GitHub, GitLab and git pickers, their previews and their chains.</li>
+<li>&#9744; Typing over a running search shows only the answer of the last search.</li>
+<li>&#9744; Closing a picker or going back while a request runs leaves no answer arriving later.</li>
+<li>&#9744; A cancelled request leaves no <code>gh</code>, <code>glab</code> or <code>git</code> process running.</li>
+<li>&#9744; An unexpected failure shows a plain message in the picker, preview or toast, and <code>:Beast log finder level=E</code> has an entry with the whole error.</li>
+<li>&#9744; The finder tests pass, including the chain and preview specs, on repeated full runs.</li>
+<li>&#9744; No bench regression: matcher full scan under 80 ms and subset under 50 ms.</li>
+</ul>
+<h2 data-spec="out-of-scope">Out of Scope</h2>
+<ul>
+<li>The blocking login check when a GitHub or GitLab picker opens (it stays as it is, with its Ctrl-C and 5 second limit from the first PR).</li>
+<li>Language-server requests: cancelling a stale one when you keep typing is not part of this change.</li>
+<li>Searching files and live grep: they run <code>fd</code> and <code>rg</code> through a different path and are not touched.</li>
+<li>Any change in what GitHub, GitLab or git are asked for, or in how answers are shown.</li>
+</ul></main></body></html>
