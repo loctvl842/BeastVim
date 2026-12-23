@@ -265,8 +265,8 @@ function M.normalize_file(raw)
 	}
 end
 
---- Read a list endpoint of a pull request page by page (see `pager`). `cb` runs on the main loop, also
---- after `close()`; callers that cancel must ignore it.
+--- Read a list endpoint of a pull request page by page (see `pager`). `cb` runs on the main loop, and
+--- never after `close()`.
 ---@generic T
 ---@param item Beast.Finder.Gh.Item the pull request
 ---@param endpoint string "files" or "commits"
@@ -274,8 +274,8 @@ end
 ---@param cb fun(result: Beast.Finder.Pager.Result)
 ---@return Beast.Finder.Gh.Handle
 local function pages(item, endpoint, normalize, cb)
-	return pager.collect(function(page, done)
-		return vim.system({
+	return pager.collect("GitHub", function(page)
+		local res = forge.exec({
 			"gh",
 			"api",
 			"-X",
@@ -287,18 +287,15 @@ local function pages(item, endpoint, normalize, cb)
 			"per_page=" .. pager.PER_PAGE,
 			"-f",
 			"page=" .. page,
-		}, { text = true }, function(res)
-			vim.schedule(function()
-				if res.code ~= 0 then
-					return done({ error = classify(res) })
-				end
-				local list = vim.npcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
-				if type(list) ~= "table" then
-					return done({ error = { kind = "other", message = "unexpected response from GitHub" } })
-				end
-				done({ list = list })
-			end)
-		end)
+		})
+		if res.code ~= 0 then
+			return { error = classify(res) }
+		end
+		local list = vim.npcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
+		if type(list) ~= "table" then
+			return { error = { kind = "other", message = "unexpected response from GitHub" } }
+		end
+		return { list = list }
 	end, normalize, cb)
 end
 
