@@ -88,16 +88,13 @@ end
 
 ---@class Beast.Finder.Request: vim.async.Closable a running request: `close()` stops it and everything it started, and does nothing once it has answered
 
----@param message string
----@return { error: Beast.Finder.Gh.Error }
-local function error_result(message)
-	return { error = { kind = "other", message = message } }
-end
+local FAILED = "Something went wrong asking %s."
+local LOOK_AT_LOG = "Details are in :Beast log finder"
 
 --- Run `fn` (straight-line code that calls `forge.exec`) as a task and hand its result to `cb` on the main
 --- loop. A closed request never calls `cb`. An error raised inside `fn` is logged with its whole text and
---- handed over as `fail(message)` (an error result, by default), because an error in a detached task is
---- otherwise silent. Closing a request that has already answered does nothing, so a callback may close it.
+--- handed over as `fail(message)` (an error result with the message and a hint row, by default), because an
+--- error in a detached task is otherwise silent. Closing a request that has already answered does nothing, so a callback may close it.
 ---@generic R
 ---@param name string "GitHub", "GitLab" or "git": who was being asked, for the message and the log
 ---@param fn fun(): R
@@ -106,13 +103,26 @@ end
 ---@return Beast.Finder.Request
 function M.start(name, fn, cb, fail)
 	local finished = false
+	local started = false -- `async.run` has returned the task: from here on the caller holds the handle
 	local task = async.run(function()
-		local ok, result = pcall(fn)
+		local ok, result = xpcall(fn, function(err)
+			return debug.traceback(tostring(err), 2)
+		end)
+		-- A request that ended without suspending would answer before the caller got its handle (and a callback
+		-- that clears the handle would be overwritten by the assignment): answer on the next loop turn instead.
+		if not started then
+			async.await(1, vim.schedule)
+		end
 		-- a close request surfaces as an error of `fn`: it is neither an answer nor a failure
 		if not async.is_closing() then
 			if not ok then
 				log.error("request failed", { src = name, err = result })
-				result = (fail or error_result)(("Something went wrong asking %s. Details are in :Beast log finder"):format(name))
+				local message = FAILED:format(name)
+				if fail then
+					result = fail(message .. " " .. LOOK_AT_LOG)
+				else
+					result = { error = { kind = "other", message = message, hint = LOOK_AT_LOG } }
+				end
 			end
 			finished = true
 			local cb_ok, cb_err = pcall(cb, result)
@@ -126,6 +136,7 @@ function M.start(name, fn, cb, fail)
 		---@diagnostic disable-next-line: return-type-mismatch -- LuaLS cannot infer the variadic result of `async.run`
 		return finished -- the task's own result: whether the request answered
 	end)
+	started = true
 	return {
 		close = function(_, on_close)
 			if not finished then

@@ -299,7 +299,7 @@ local function pages(item, endpoint, normalize, cb)
 	end, normalize, cb)
 end
 
---- The files a pull request changes. `cb` runs on the main loop, also after `close()`; callers that cancel must ignore it.
+--- The files a pull request changes. `cb` runs on the main loop, and never after `close()`.
 ---@param item Beast.Finder.Gh.Item the pull request
 ---@param cb fun(result: Beast.Finder.Gh.FilesResult)
 ---@return Beast.Finder.Gh.Handle
@@ -454,12 +454,7 @@ function M.normalize_detail(kind, raw)
 		-- a bare "commented" review with no text adds nothing next to its inline comments
 		local verdict = r.state ~= "COMMENTED" and r.state or nil
 		if (r.body or "") ~= "" or verdict then
-			conversation[#conversation + 1] = {
-				author = r.author and r.author.login,
-				body = r.body or "",
-				created = r.submittedAt or "",
-				state = verdict,
-			}
+			conversation[#conversation + 1] = { author = r.author and r.author.login, body = r.body or "", created = r.submittedAt or "", state = verdict }
 		end
 	end
 	table.sort(conversation, function(a, b)

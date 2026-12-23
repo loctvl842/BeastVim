@@ -190,14 +190,10 @@ end
 ---@param cb fun(result: Beast.Finder.Git.BranchesResult)
 ---@return Beast.Finder.Gh.Handle
 function M.branches(cwd, cb)
-	local format = table.concat({
-		"%(HEAD)",
-		"%(refname:lstrip=2)",
-		"%(objectname)",
-		"%(authorname)",
-		"%(authordate:iso-strict)",
-		"%(contents)",
-	}, FIELD) .. RECORD
+	local format = table.concat(
+		{ "%(HEAD)", "%(refname:lstrip=2)", "%(objectname)", "%(authorname)", "%(authordate:iso-strict)", "%(contents)" },
+		FIELD
+	) .. RECORD
 	local args = { "for-each-ref", "--sort=-committerdate", "--format=" .. format, "refs/heads" }
 	return git(cwd, args, function(res)
 		if res.code ~= 0 then

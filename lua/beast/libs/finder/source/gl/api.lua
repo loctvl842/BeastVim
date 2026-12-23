@@ -104,10 +104,7 @@ local function classify_failure(res, status, headers, body, host)
 	end
 	if status == 429 or lower:find("rate limit", 1, true) then
 		local secs = reset_in(headers)
-		return {
-			kind = "rate_limit",
-			message = "GitLab rate limit reached" .. (secs and (", resets in %ds"):format(secs) or ""),
-		}
+		return { kind = "rate_limit", message = "GitLab rate limit reached" .. (secs and (", resets in %ds"):format(secs) or "") }
 	end
 	if lower:find("no such host", 1, true) or lower:find("connection refused", 1, true) or lower:find("i/o timeout", 1, true) then
 		return { kind = "network", message = "cannot reach " .. host }
@@ -442,7 +439,7 @@ local function project_path(item, tail)
 	return ("projects/%s/%s"):format(M.project_id(item.repo), tail)
 end
 
---- The files a merge request changes. `cb` runs on the main loop, also after `close()`; callers that cancel must ignore it.
+--- The files a merge request changes. `cb` runs on the main loop, and never after `close()`.
 ---@param item Beast.Finder.Gh.Item the merge request
 ---@param cb fun(result: Beast.Finder.Gh.FilesResult)
 ---@return Beast.Finder.Gh.Handle

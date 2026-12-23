@@ -9,7 +9,8 @@ local n = h.n
 -- waits, is covered by chain_commit_grep_spec.lua and chain_spec.lua).
 
 local SEARCH = "gh api -X GET search/issues"
-local MESSAGE = "Something went wrong asking GitHub. Details are in :Beast log finder"
+local MESSAGE = "Something went wrong asking GitHub."
+local HINT = "Details are in :Beast log finder"
 
 ---Wait until the list shows `needle`.
 ---@param needle string
@@ -89,7 +90,7 @@ t.describe("finder async requests", function()
 			gh.raise({ SEARCH })
 			F.open("gh_pr")
 			wait_row("Something went wrong")
-			t.eq({ true, true }, { F.has_row("GitHub could not run this search:"), F.has_row(MESSAGE) })
+			t.eq({ true, true, true }, { F.has_row("GitHub could not run this search:"), F.has_row(MESSAGE), F.has_row(HINT) })
 			local entry = n.exec_lua(function()
 				local e = _G.entries[1]
 				return { e.level, e.msg, e.ctx.src, e.ctx.err:find("ENOENT", 1, true) ~= nil }
@@ -111,7 +112,7 @@ t.describe("finder async requests", function()
 					return FH.preview_text():find("Something went wrong", 1, true) ~= nil
 				end, 2000)
 			end)
-			t.eq(true, F.preview_text():find(MESSAGE, 1, true) ~= nil)
+			t.eq(true, F.preview_text():find(MESSAGE .. " " .. HINT, 1, true) ~= nil)
 		end)
 
 		t.it("shows the plain message instead of the files of a pull request", function()

@@ -111,7 +111,7 @@ t.describe("finder forge request", function()
 
 	t.it("logs an error raised inside the request and hands over an error result", function()
 		t.eq(
-			{ "Something went wrong asking GitHub. Details are in :Beast log finder", "request failed", "github-test" },
+			{ "Something went wrong asking GitHub.", "Details are in :Beast log finder", "request failed", "github-test" },
 			n.exec_lua(function()
 				_G.run(function()
 					error("kaboom", 0)
@@ -120,7 +120,13 @@ t.describe("finder forge request", function()
 					return #_G.got > 0
 				end)
 				local entry = _G.entries[1]
-				return { _G.got[1].error.message, entry.msg, entry.ctx.src == "GitHub" and entry.ctx.err == "kaboom" and "github-test" or "wrong" }
+				return {
+					_G.got[1].error.message,
+					_G.got[1].error.hint,
+					entry.msg,
+					entry.ctx.src == "GitHub" and entry.ctx.err:find("kaboom", 1, true) and entry.ctx.err:find("stack traceback", 1, true) and "github-test"
+						or "wrong",
+				}
 			end)
 		)
 	end)
@@ -142,6 +148,24 @@ t.describe("finder forge request", function()
 		)
 	end)
 
+	t.it("answers only after the caller holds the handle when the request never had to wait", function()
+		t.eq(
+			true,
+			n.exec_lua(function()
+				local request, held
+				request = _G.forge.start("GitHub", function()
+					return 1
+				end, function()
+					held = request ~= nil
+				end)
+				vim.wait(500, function()
+					return held ~= nil
+				end)
+				return held
+			end)
+		)
+	end)
+
 	t.it("does not report a close as a failure", function()
 		gh.hold({ CMD })
 		t.eq(
@@ -150,7 +174,9 @@ t.describe("finder forge request", function()
 				local request = _G.run()
 				vim.wait(50)
 				request:close()
-				vim.wait(100)
+				vim.wait(100, function()
+					return _G.GH.killed > 0
+				end)
 				return #_G.entries
 			end)
 		)
