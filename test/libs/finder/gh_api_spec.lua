@@ -282,13 +282,35 @@ t.describe("finder gh api", function()
 			t.eq(2, #got.items)
 		end)
 
-		t.it("lets the handle kill reach the process", function()
+		t.it("stops the process when the handle is closed, and no answer comes", function()
+			gh.set({ ["gh api -X GET search/issues"] = gh.ok(body) })
+			gh.hold({ "gh api -X GET search/issues" })
+			n.exec_lua(function()
+				_G.answers = 0
+				_G.handle = _G.api.search("x", "github.com", function()
+					_G.answers = _G.answers + 1
+				end)
+				vim.wait(50)
+				_G.handle:close()
+			end)
+			gh.release()
+			t.eq(1, gh.killed())
+			t.eq(
+				0,
+				n.exec_lua(function()
+					vim.wait(100)
+					return _G.answers
+				end)
+			)
+		end)
+
+		t.it("does nothing when the handle is closed after the answer", function()
 			gh.set({ ["gh api -X GET search/issues"] = gh.ok(body) })
 			search("x")
 			n.exec_lua(function()
-				_G.handle.kill()
+				_G.handle:close()
 			end)
-			t.eq(1, gh.killed())
+			t.eq(0, gh.killed())
 		end)
 
 		t.it("says when a rate limit resets", function()
@@ -299,6 +321,31 @@ t.describe("finder gh api", function()
 			local err = search("x").error
 			t.eq("rate_limit", err.kind)
 			t.matches("resets in %d+s$", err.message)
+		end)
+
+		t.it("closes the reset hint request with the search", function()
+			gh.set({
+				["gh api -X GET search/issues"] = SYSTEM(1, "", "gh: API rate limit exceeded (HTTP 403)"),
+				["gh api rate_limit"] = gh.ok(tostring(os.time() + 42) .. "\n"),
+			})
+			gh.hold({ "gh api rate_limit" })
+			n.exec_lua(function()
+				_G.answers = 0
+				_G.handle = _G.api.search("x", "github.com", function()
+					_G.answers = _G.answers + 1
+				end)
+				vim.wait(100)
+				_G.handle:close()
+			end)
+			gh.release()
+			t.eq(1, gh.killed())
+			t.eq(
+				0,
+				n.exec_lua(function()
+					vim.wait(100)
+					return _G.answers
+				end)
+			)
 		end)
 
 		t.it("still reports a rate limit without the reset hint", function()
@@ -430,12 +477,19 @@ t.describe("finder gh api", function()
 			t.eq("GraphQL: Could not resolve to a PullRequest", detail(item).error)
 		end)
 
-		t.it("treats garbage output as an error and lets kill reach the process", function()
+		t.it("treats garbage output as an error", function()
 			gh.set({ ["gh pr view 30"] = gh.ok("not json") })
 			t.eq("unexpected response from GitHub", detail(item).error)
-			n.exec_lua(function()
-				_G.handle.kill()
-			end)
+		end)
+
+		t.it("stops the process when the handle is closed", function()
+			gh.set({ ["gh pr view 30"] = gh.json(pr_raw) })
+			gh.hold({ "gh pr view 30" })
+			n.exec_lua(function(i)
+				_G.handle = _G.api.detail(i, function() end)
+				vim.wait(50)
+				_G.handle:close()
+			end, item)
 			t.eq(1, gh.killed())
 		end)
 	end)

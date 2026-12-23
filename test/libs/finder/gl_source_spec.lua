@@ -351,6 +351,30 @@ t.describe("finder gl source", function()
 			t.eq("No results for this search", run("state:opened author:dao").items[1].text)
 		end)
 
+		t.it("starts nothing more when the search is cancelled during the user check", function()
+			gl.hold({ USERS })
+			n.exec_lua(function(users)
+				_G.finished = false
+				_G.mr.get({ pattern = "state:opened author:nobody-here" }, function(item)
+					_G.finished = item == nil
+				end)
+				-- the list answered (empty), so the user check is the request that runs now
+				vim.wait(500, function()
+					return _G.GH.count(users) > 0
+				end)
+				_G.mr.cancel()
+			end, USERS)
+			gl.release()
+			t.eq(
+				false,
+				n.exec_lua(function()
+					vim.wait(150)
+					return _G.finished
+				end)
+			)
+			t.eq({ 1, 1 }, { gl.count(USERS), gl.killed() })
+		end)
+
 		t.it("checks users only when the answer is empty", function()
 			gl.set({ [MR_LIST] = gl.http({ gl.mr(1, "t") }) })
 			run("author:dao")

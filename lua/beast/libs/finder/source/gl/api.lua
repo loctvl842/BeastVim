@@ -1,6 +1,8 @@
 --- Everything that talks to the `glab` CLI for the GitLab finder sources.
 --- Responses are normalized into the same item, file, commit and detail shapes the GitHub sources use
 --- (see `gh/api.lua`), so no other module sees raw GitLab JSON.
+local async = vim.async
+local forge = require("beast.libs.finder.source.forge")
 local pager = require("beast.libs.finder.source.pager")
 
 local log = Log.get("finder")
@@ -141,37 +143,19 @@ local function parse_response(res, host)
 	return { headers = headers, body = decoded }
 end
 
---- One GET through `glab api`. `cb` runs on the main loop, also after the process was killed.
+--- One GET through `glab api`. Runs inside a task and returns the answer.
 ---@param host string
 ---@param path string below `/api/v4/`
 ---@param fields? table<string, string|integer> query parameters
----@param cb fun(res: Beast.Finder.Gl.Response)
----@return vim.SystemObj
-local function request(host, path, fields, cb)
+---@return Beast.Finder.Gl.Response
+local function request(host, path, fields)
 	local cmd = { "glab", "api", "-X", "GET", "--hostname", host, "--include", path }
 	local keys = vim.tbl_keys(fields or {})
 	table.sort(keys)
 	for _, key in ipairs(keys) do
 		vim.list_extend(cmd, { "-f", key .. "=" .. tostring(fields[key]) })
 	end
-	return vim.system(cmd, { text = true, timeout = TIMEOUT_MS }, function(res)
-		vim.schedule(function()
-			cb(parse_response(res, host))
-		end)
-	end)
-end
-
---- Several requests at once; `kill` stops all of them.
----@param procs vim.SystemObj[]
----@return Beast.Finder.Gh.Handle
-local function handle_of(procs)
-	return {
-		kill = function()
-			for _, proc in ipairs(procs) do
-				pcall(proc.kill, proc, 15)
-			end
-		end,
-	}
+	return parse_response(forge.exec(cmd, { timeout = TIMEOUT_MS }), host)
 end
 
 -- ---------------------------------------------------------------------------
@@ -268,25 +252,19 @@ end
 ---@type table<string, string> logged-in username by host, kept for the session
 local me_cache = {}
 
---- The username `@me` stands for on `host`.
+--- The username `@me` stands for on `host`. Runs inside a task.
 ---@param host string
----@param cb fun(name?: string, err?: Beast.Finder.Gh.Error)
----@return Beast.Finder.Gh.Handle
-function M.me(host, cb)
-	if me_cache[host] then
-		cb(me_cache[host])
-		return { kill = function() end }
+---@return string? name
+---@return Beast.Finder.Gh.Error? err
+local function me(host)
+	if not me_cache[host] then
+		local res = request(host, "user")
+		if res.error then
+			return nil, res.error
+		end
+		me_cache[host] = res.body.username
 	end
-	return handle_of({
-		request(host, "user", nil, function(res)
-			if res.error then
-				return cb(nil, res.error)
-			end
-			local name = res.body.username
-			me_cache[host] = name
-			cb(name)
-		end),
-	})
+	return me_cache[host]
 end
 
 --- Forget the usernames looked up so far (for tests).
@@ -305,18 +283,25 @@ local function wants_me(params)
 	return false
 end
 
---- Run one search. `cb` is called on the main loop, also after `kill()` (with an error result);
---- callers that cancel must ignore it.
+--- Run one search. `cb` runs on the main loop, and never after `close()`.
 ---@param kind Beast.Finder.Gl.Kind
----@param project string path of the project to search
+---@param project string "owner/name" or a nested group path
 ---@param params table<string, string> from `gl/query.parse`
 ---@param host string
 ---@param cb fun(result: Beast.Finder.Gh.Result)
 ---@return Beast.Finder.Gh.Handle
 function M.search(kind, project, params, host, cb)
-	local procs, killed = {}, false
-
-	local function list(fields)
+	return forge.start("GitLab", function()
+		local fields = vim.deepcopy(params)
+		if wants_me(params) then
+			local name, err = me(host)
+			if err then
+				return { error = err }
+			end
+			for key, value in pairs(params) do
+				fields[key] = value == "@me" and name or value
+			end
+		end
 		fields = vim.tbl_extend("keep", fields, {
 			per_page = M.PER_PAGE,
 			with_labels_details = "true",
@@ -324,65 +309,42 @@ function M.search(kind, project, params, host, cb)
 			sort = "desc",
 		})
 		local path = ("projects/%s/%s"):format(M.project_id(project), kind == "mr" and "merge_requests" or "issues")
-		procs[#procs + 1] = request(host, path, fields, function(res)
-			if res.error then
-				return cb({ error = res.error })
-			end
-			local items = {}
-			for i, raw in ipairs(res.body) do
-				items[i] = M.normalize(kind, raw, host)
-			end
-			local total = tonumber(res.headers["x-total"])
-			-- GitLab leaves the total out of very large sets; a next page still says there is more
-			if not total then
-				total = (res.headers["x-next-page"] or "") ~= "" and #items + 1 or #items
-			end
-			cb({ items = items, total = total })
-		end)
-	end
-
-	if not wants_me(params) then
-		list(vim.deepcopy(params))
-	else
-		local pending = M.me(host, function(name, err)
-			if killed then
-				return
-			end
-			if err then
-				return cb({ error = err })
-			end
-			local fields = {}
-			for key, value in pairs(params) do
-				fields[key] = value == "@me" and name or value
-			end
-			list(fields)
-		end)
-		procs[#procs + 1] = { kill = pending.kill }
-	end
-
-	return {
-		kill = function()
-			killed = true
-			for _, proc in ipairs(procs) do
-				pcall(proc.kill, proc, 15)
-			end
-		end,
-	}
+		local res = request(host, path, fields)
+		if res.error then
+			return { error = res.error }
+		end
+		local items = {}
+		for i, raw in ipairs(res.body) do
+			items[i] = M.normalize(kind, raw, host)
+		end
+		local total = tonumber(res.headers["x-total"])
+		-- GitLab leaves the total out of very large sets; a next page still says there is more
+		if not total then
+			total = (res.headers["x-next-page"] or "") ~= "" and #items + 1 or #items
+		end
+		return { items = items, total = total }
+	end, cb)
 end
 
 --- Does `name` exist as a user on `host`? Explains an empty search (GitLab answers an unknown
---- username with an empty list, not an error).
+--- username with an empty list, not an error). When the check itself fails the user is given the benefit
+--- of the doubt.
 ---@param host string
 ---@param name string
 ---@param cb fun(exists: boolean)
 ---@return Beast.Finder.Gh.Handle
 function M.user_exists(host, name, cb)
-	return handle_of({
-		request(host, "users", { username = name }, function(res)
-			-- when the check itself fails the user is given the benefit of the doubt
-			cb(res.error ~= nil or #res.body > 0)
-		end),
-	})
+	return forge.start(
+		"GitLab",
+		function()
+			local res = request(host, "users", { username = name })
+			return res.error ~= nil or #res.body > 0
+		end,
+		cb,
+		function()
+			return true
+		end
+	)
 end
 
 ---@param item Beast.Finder.Gh.Item
@@ -461,13 +423,12 @@ end
 ---@param cb fun(result: Beast.Finder.Pager.Result)
 ---@return Beast.Finder.Gh.Handle
 local function pages(host, path, normalize, cb)
-	return pager.collect(function(page, done)
-		return request(host, path, { per_page = pager.PER_PAGE, page = page }, function(res)
-			if res.error then
-				return done({ error = res.error })
-			end
-			done({ list = res.body })
-		end)
+	return pager.collect("GitLab", function(page)
+		local res = request(host, path, { per_page = pager.PER_PAGE, page = page })
+		if res.error then
+			return { error = res.error }
+		end
+		return { list = res.body }
 	end, normalize, cb)
 end
 
@@ -478,7 +439,7 @@ local function project_path(item, tail)
 	return ("projects/%s/%s"):format(M.project_id(item.repo), tail)
 end
 
---- The files a merge request changes. `cb` runs on the main loop, also after `kill()`; callers that cancel must ignore it.
+--- The files a merge request changes. `cb` runs on the main loop, and never after `close()`.
 ---@param item Beast.Finder.Gh.Item the merge request
 ---@param cb fun(result: Beast.Finder.Gh.FilesResult)
 ---@return Beast.Finder.Gh.Handle
@@ -594,39 +555,34 @@ function M.normalize_detail(kind, raw, notes)
 end
 
 --- Fetch what the preview pane needs beyond the list: the item and its conversation, two requests at once.
---- `cb` runs on the main loop, also after `kill()`; callers that cancel must ignore it.
+--- `cb` runs on the main loop, and never after `close()`.
 ---@param item Beast.Finder.Gh.Item
 ---@param cb fun(result: { detail?: Beast.Finder.Gh.Detail, error?: string })
 ---@return Beast.Finder.Gh.Handle
 function M.detail(item, cb)
 	local kind = item.kind == "pr" and "mr" or "issue"
 	local base = ("projects/%s/%s/%d"):format(M.project_id(item.repo), kind == "mr" and "merge_requests" or "issues", item.number)
-	local got = {} ---@type table<string, Beast.Finder.Gl.Response>
-	local done = false
-
-	local function finish()
-		if done or not got.item or not got.notes then
-			return
+	return forge.start(
+		"GitLab",
+		function()
+			-- the notes are read at the same time; closing the request closes both
+			local notes = async.run(function()
+				---@diagnostic disable-next-line: return-type-mismatch -- LuaLS cannot infer the variadic result of `async.run`
+				return request(item.host, base .. "/notes", { order_by = "created_at", sort = "asc", per_page = M.PER_PAGE })
+			end)
+			local got = request(item.host, base)
+			local conversation = async.await(notes) --[[@as Beast.Finder.Gl.Response]]
+			local failed = got.error or conversation.error
+			if failed then
+				return { error = failed.message }
+			end
+			return { detail = M.normalize_detail(kind, got.body, conversation.body) }
+		end,
+		cb,
+		function(message)
+			return { error = message }
 		end
-		done = true
-		local failed = got.item.error or got.notes.error
-		if failed then
-			return cb({ error = failed.message })
-		end
-		cb({ detail = M.normalize_detail(kind, got.item.body, got.notes.body) })
-	end
-
-	local procs = {
-		request(item.host, base, nil, function(res)
-			got.item = res
-			finish()
-		end),
-		request(item.host, base .. "/notes", { order_by = "created_at", sort = "asc", per_page = M.PER_PAGE }, function(res)
-			got.notes = res
-			finish()
-		end),
-	}
-	return handle_of(procs)
+	)
 end
 
 return M

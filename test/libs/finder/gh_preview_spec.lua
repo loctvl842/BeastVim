@@ -384,7 +384,7 @@ t.describe("finder gh preview", function()
 					local call = { item = it, cb = cb, killed = false }
 					_G.calls[#_G.calls + 1] = call
 					return {
-						kill = function()
+						close = function()
 							call.killed = true
 						end,
 					}

@@ -88,6 +88,28 @@ t.describe("finder gh files api", function()
 			t.eq(4, gh.count("gh api"))
 		end)
 
+		t.it("starts no second page when closed while the first is read", function()
+			gh.set({ [page(1)] = gh.json(gh.files(100, "a", 1)), [page(2)] = gh.json(gh.files(5, "a", 101)) })
+			gh.hold({ page(1) })
+			n.exec_lua(function(pr)
+				_G.answers = 0
+				_G.handle = require("beast.libs.finder.source.gh.api").files(pr, function()
+					_G.answers = _G.answers + 1
+				end)
+				vim.wait(50)
+				_G.handle:close()
+			end, PR)
+			gh.release()
+			t.eq(
+				0,
+				n.exec_lua(function()
+					vim.wait(100)
+					return _G.answers
+				end)
+			)
+			t.eq({ 1, 1 }, { gh.count("gh api"), gh.killed() })
+		end)
+
 		t.it("does not truncate exactly 300 files", function()
 			gh.set({
 				[page(1)] = gh.json(gh.files(100, "a", 1)),

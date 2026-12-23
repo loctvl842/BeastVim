@@ -1,0 +1,229 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dev spec: finder-async-requests</title><style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --ok:#2f7d32; --hi:#b3261e; --med:#b4540a; --low:#6b675f; --code:#f1eee6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --ok:#6fcf74; --hi:#f2796f; --med:#e08a3c; --low:#a29d92; --code:#2a2723; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { margin:0 0 6px; font-size:1.7rem; }
+  h2 { margin:36px 0 12px; font-size:1.2rem; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  h3 { margin:0 0 6px; font-size:1.05rem; }
+  section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:14px 0; }
+  .badges { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 10px; }
+  .b { font-size:.75rem; padding:2px 8px; border-radius:99px; border:1px solid var(--line); color:var(--muted); }
+  .b.high { color:var(--hi); border-color:var(--hi); }
+  .b.med { color:var(--med); border-color:var(--med); }
+  .b.low { color:var(--low); }
+  .b.adopt { color:var(--ok); border-color:var(--ok); font-weight:600; }
+  .row { display:grid; grid-template-columns:110px 1fr; gap:4px 12px; padding:5px 0; border-top:1px dashed var(--line); }
+  .row:first-of-type { border-top:0; }
+  .row > b { color:var(--muted); font-weight:600; font-size:.85rem; }
+  .ref { color:var(--muted); font-size:.82rem; margin-top:2px; }
+  table { width:100%; border-collapse:collapse; font-size:.92rem; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  code, pre { background:var(--code); border-radius:4px; font:.88em ui-monospace, Menlo, monospace; }
+  code { padding:1px 4px; }
+  pre { padding:8px 10px; overflow-x:auto; }
+  .choice { border:1px solid var(--accent); border-radius:10px; padding:12px 16px; background:var(--card); }
+  .choice li { margin:4px 0; }
+  details { margin:10px 0; }
+  summary { cursor:pointer; color:var(--muted); }
+  a { color:var(--accent); }
+  @media (max-width:600px) { .row { grid-template-columns:1fr; } }
+
+pre.panel{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;font:.85em/1.45 ui-monospace,Menlo,monospace;white-space:pre}
+section.sec{margin:26px 0;padding:0}
+ul.check{list-style:none;padding-left:0} ul.check li{margin:4px 0}
+.chg{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:6px 16px 12px;background:var(--card);margin:20px 0}
+</style></head><body><main><header data-spec="header"><h1>finder-async-requests</h1><p class="ref">Move the finder&#x27;s GitHub, GitLab and git requests from { kill } handles and nested callbacks to vim.async tasks, with one shared helper that hops back to the main loop, never answers after a close, and reports unexpected failures</p></header><p>&gt; PM Spec: [docs/pm-specs/finder-async-requests.md](../pm-specs/finder-async-requests.md)</p>
+<h2 data-spec="summary">Summary</h2>
+<p>One spec, one worktree and one PR with one phase per PM change. Every request the finder makes to <code>gh</code>, <code>glab</code> and <code>git</code> becomes a <code>vim.async</code> task started through one helper in <code>source/forge.lua</code>; the request&#x27;s handle changes from <code>{ kill }</code> to <code>{ close }</code>, the hand-written <code>killed</code> flags, <code>handle_of</code>, the <code>pcall(proc.kill, ...)</code> lines and the nested callbacks go away, and a failure that nobody expected is logged and handed to the caller as an error instead of disappearing. The test fakes are migrated first so the existing 1219 finder tests guard the rewrite. This is the split-out scope <code>finder-async-requests</code> of the 0.13 review (the proposals file is <code>nvim-0.13/proposals/finder.md</code>, P7; PR #24, the rest of the review, is merged).</p>
+<p>Work in a worktree: <code>git worktree add ~/.config/BeastVim-finder-async-requests -b feat/finder-async-requests origin/main</code> (check <code>git branch -r</code> first), test it with <code>NVIM_APPNAME=BeastVim-finder-async-requests nvim</code>.</p>
+<h2 data-spec="context">Context</h2>
+<h3 data-spec="problem">Problem</h3>
+<p>Today a request is <code>vim.system(cmd, opts, on_exit)</code> plus <code>vim.schedule</code> inside the callback, returning <code>{ kill = function() pcall(proc.kill, proc, 15) end }</code>. The documented rule is &quot;the callback runs on the main loop, also after <code>kill()</code>; callers that cancel must ignore it&quot;, so each layer keeps its own flag: <code>killed</code> in <code>source/pager.lua:27</code>, <code>source/gl.lua:28</code>, <code>source/gl/api.lua:316</code>; <code>handle_of</code> in <code>source/gl/api.lua:154</code>; the <code>generation</code> counter in <code>source/live.lua:29</code>. Multi-step flows are nested callbacks: <code>gl.search</code> (<code>@me</code>, then the list, then <code>user_exists</code>, in <code>source/gl/api.lua:316-361</code> and <code>source/gl.lua:12-60</code>), the pager (<code>source/pager.lua:23-57</code>), the GitHub rate limit hint (<code>source/gh/api.lua:194-245</code>), the GitLab preview (two requests joined with a <code>done</code> flag, <code>source/gl/api.lua:601-640</code>). Callers that stop a request: <code>session.lua:210, 298</code> (<code>pending_handle</code>), <code>source/live.lua:37</code>, <code>source/gh/preview.lua:277, 307</code>, <code>source/gh/commit_preview.lua:162, 173</code>. A failure inside a callback is raised inside <code>vim.schedule</code>, and nothing is logged.</p>
+<h3 data-spec="solution">Solution</h3>
+<p>A request is a task. <code>forge.start(name, fn, cb, fail)</code> runs <code>fn</code> (straight-line code using <code>forge.exec</code>) in a <code>vim.async</code> task, hands the result to <code>cb</code> on the main loop and returns a handle with <code>close()</code>. Closing stops the running program and every child request; a closed request never calls <code>cb</code>. <code>forge.start</code> also turns an error raised inside <code>fn</code> into a result built by <code>fail</code>, and logs it.</p>
+<h2 data-spec="research">Research</h2>
+<h3 data-spec="repo-search">Repo Search</h3>
+<ul>
+<li>Searched for: every <code>vim.system</code>, <code>kill</code>, <code>handle</code>, <code>pending_handle</code>, <code>st.proc</code>, <code>state.proc</code>, <code>killed</code>, <code>generation</code> and <code>forge.api(</code> use under <code>lua/beast/libs/finder/</code>; the callers of each api function; the test fakes of <code>vim.system</code> and every <code>kill</code> mention under <code>test/libs/finder/</code>.</li>
+<li>Found:</li>
+</ul>
+<p>  - Providers (return a handle): <code>source/gh/api.lua</code> <code>search</code>, <code>files</code>, <code>commits</code>, <code>commit</code>, <code>detail</code> (plus the local <code>add_reset_hint</code> and <code>pages</code>); <code>source/gl/api.lua</code> <code>request</code> (local), <code>me</code>, <code>search</code>, <code>user_exists</code>, <code>files</code>, <code>commits</code>, <code>commit</code>, <code>detail</code> (plus <code>pages</code>, <code>handle_of</code>); <code>source/pager.lua</code> <code>collect</code>; <code>source/git/log.lua</code> <code>git</code> (local), <code>commits</code>, <code>show</code>, <code>diff</code>, <code>branches</code>, <code>base</code>.</p>
+<p>  - Consumers that keep a handle and stop it: <code>session.lua:33, 210, 298</code> (<code>pending_handle</code>, set in <code>chain.lua:239</code>), <code>source/live.lua:30-40</code> (<code>stop()</code>), <code>source/gh/preview.lua:276-278, 306-308, 328</code>, <code>source/gh/commit_preview.lua:162-164, 173-175, 181</code>, <code>source/gl.lua:28-60</code> (composite). The sources <code>gh_pr_files</code>, <code>gh_commits</code>, <code>gh_commit_files</code>, <code>git_commits</code>, <code>git_commit_files</code> call the api and ignore the returned handle (the match pipeline guards their answers), so they need no change.</p>
+<p>  - Callbacks can run synchronously: <code>gl.me</code> on a cache hit (<code>source/gl/api.lua:276-279</code>), <code>commit_preview.detail</code> on a cache hit (returns nil), <code>git.log.base</code> with nothing to compare. Keep this.</p>
+<p>  - Tests: scripted <code>vim.system</code> in <code>test/libs/finder/helpers/child/gh.lua:112-158</code> (<code>hold</code>, <code>release</code>, <code>interrupt</code>, <code>killed</code>, objects with <code>wait</code> and <code>kill</code>), spec wrappers in <code>helpers/gh.lua</code> and <code>helpers/gl.lua</code>; the 38 mentions of <code>kill</code> are in <code>gh_api_spec.lua:285-291, 433-439</code>, <code>gl_api_spec.lua:359-367</code>, <code>gh_source_spec.lua:19-30, 320-358</code>, <code>gh_preview_spec.lua:381-389, 483-489, 555-637</code>, <code>log_spec.lua:82</code>, and the helpers. Specs run the code in a child nvim, record toasts in <code>_G.Toast</code>, and <code>Log</code> is a no-op stub.</p>
+<ul>
+<li>Reuse opportunity: Yes. Reuse <code>Log.get(&quot;finder&quot;)</code>, the toast and error-row shapes already in the sources, <code>forge.lua</code> as the home of the helper, and the scripted <code>vim.system</code> fakes.</li>
+</ul>
+<h3 data-spec="built-in-existing-lib-check">Built-in / Existing Lib Check</h3>
+<ul>
+<li>Checked (<code>:help lua-async</code>, <code>vim.async.run/await/pawait/checkpoint/is_closing</code>, <code>Task:close()</code>, <code>SystemObj:close()</code>, <code>vim.async.wrap</code>) and probed on 0.13.0 in a child nvim and in a real terminal (tmux):</li>
+</ul>
+<p>  - <code>await(3, vim.system, cmd, opts)</code> returns the <code>SystemCompleted</code>; closing the task stops the process (about 1 ms) and the code after the await never runs.</p>
+<p>  - After <code>await(vim.system)</code> the task resumes in a <b>fast event</b>: API calls fail (<code>nvim_get_current_buf</code> raised). <code>await(1, vim.schedule)</code> returns to the main loop and API calls work. <code>async.sleep</code> already resumes on the main loop.</p>
+<p>  - An error raised inside a detached task is <b>silent</b>: nothing is printed or stored (checked in headless and in <code>:messages</code> of a real terminal). The helper must catch it.</p>
+<p>  - Closing is cooperative: a plain <code>pcall</code> around code that awaits catches the close request as an error; <code>vim.async.is_closing()</code> is true afterwards, so the helper checks it before reporting or answering.</p>
+<p>  - Closing a task from inside its own running code ends that code at the <code>close()</code> call (the lines after it did not run). <code>session:cancel_pending()</code> runs inside the chain callback and closes <code>pending_handle</code>, so the handle must be inert once the request has finished (see Phase 1).</p>
+<p>  - A nonexistent program raises <code>ENOENT</code> out of <code>vim.system</code> inside the task (caught by the helper, reported as an error).</p>
+<p>  - Closing a parent task closes its child tasks and their processes (two <code>sleep 3</code> children, parent closed in 1 ms, neither tail ran).</p>
+<p>  - <code>vim.async</code> is documented as part of 0.13 (<code>news.txt</code>, &quot;lua-async&quot;); it is the built-in the user asked for.</p>
+<ul>
+<li>Decision: <b>Use</b> <code>vim.async</code> (run, await, checkpoint, is_closing, schedule hop), <b>Reuse</b> <code>forge.lua</code>, <code>Log</code>, the existing error shapes and the scripted fakes, <b>Build</b> only the two small helpers (<code>forge.exec</code>, <code>forge.start</code>) that no module provides.</li>
+</ul>
+<h2 data-spec="architecture-changes">Architecture Changes</h2>
+<ul>
+<li><code>lua/beast/libs/finder/source/forge.lua</code>: add <code>exec(cmd, opts)</code> and <code>start(name, fn, cb, fail)</code> (Phase 1); <code>wait_auth</code> stays.</li>
+<li><code>lua/beast/libs/finder/source/gh/api.lua</code>: <code>search</code>, <code>commit</code>, <code>detail</code> on tasks (Phase 3); <code>files</code>, <code>commits</code> through the pager (Phase 4); <code>Beast.Finder.Gh.Handle</code> becomes <code>{ close }</code>.</li>
+<li><code>lua/beast/libs/finder/source/pager.lua</code>: a loop inside one request (Phase 4).</li>
+<li><code>lua/beast/libs/finder/source/gl/api.lua</code>, <code>source/gl.lua</code>: <code>request</code> as a function that returns the response, <code>me</code>, <code>search</code>, <code>user_exists</code>, <code>pages</code>, <code>detail</code>, <code>commit</code> on tasks, <code>handle_of</code> removed (Phases 4 and 5).</li>
+<li><code>lua/beast/libs/finder/source/git/log.lua</code>: <code>git</code> on tasks (Phase 6).</li>
+<li><code>lua/beast/libs/finder/session.lua</code>, <code>chain.lua</code>, <code>source/live.lua</code>, <code>source/gh/preview.lua</code>, <code>source/gh/commit_preview.lua</code>: <code>handle.kill()</code> becomes <code>handle:close()</code> (Phase 2).</li>
+<li><code>test/libs/finder/helpers/child/gh.lua</code>, <code>helpers/gh.lua</code>, <code>helpers/gl.lua</code> and the specs that mention <code>kill</code>: fakes answer <code>await</code>, objects have <code>close</code> (Phases 1 and 2); new <code>forge_request_spec.lua</code> (Phase 1) and failure specs (Phase 7).</li>
+<li><code>docs/CODEMAP/libraries.md</code>, <code>nvim-0.13/TRACKER.md</code>: docs (Phase 8).</li>
+</ul>
+<h3 data-spec="implementation-phases">Implementation Phases</h3>
+<p>Each phase is its own commit series, and this block runs after each one:</p>
+<pre class="panel">make test-parallel TEST_FILE=test/libs/finder      # about a minute
+nvim --clean --headless -l scripts/bench-finder-matcher.lua   # PASS: full scan &lt; 80 ms, subset &lt; 50 ms
+stylua --check lua test</pre>
+<h3 data-spec="phase-1-one-helper-and-fakes-that-a-task-can-close">Phase 1: One helper, and fakes that a task can close - PM Change 1</h3>
+<p>Goal: add the shared way to run and cancel a request without changing any caller.</p>
+<p>1. <b><code>forge.exec(cmd, opts)</code></b> (File: <code>source/forge.lua</code>)</p>
+<p>   - Action: inside a task, <code>local res = async.await(3, vim.system, cmd, vim.tbl_extend(&quot;keep&quot;, opts or {}, { text = true }))</code>, then <code>async.await(1, vim.schedule)</code> and return <code>res</code>. Comment why the hop exists (after <code>await(vim.system)</code> a task resumes in a fast event where API calls fail). Read <code>vim.system</code> at call time, so the test fakes that replace it keep working.</p>
+<p>   - Why: every request needs the same two lines; the hop is easy to forget.</p>
+<p>   - Depends on: None</p>
+<p>   - Risk: Low</p>
+<p>2. <b><code>forge.start(name, fn, cb, fail)</code></b> (File: <code>source/forge.lua</code>)</p>
+<p>   - Action: returns a handle <code>{ close = function(_, on_close) ... end }</code>. Inside <code>async.run</code>: <code>local ok, result = pcall(fn)</code>; <code>if async.is_closing() then return end</code> (a closed request neither answers nor reports); <code>if not ok then log.error(&quot;request failed&quot;, { src = name, err = result }); result = fail(message) end</code> with <code>message = &quot;Something went wrong asking &lt;name&gt;. Details are in :Beast log finder&quot;</code> and a default <code>fail = function(m) return { error = { kind = &quot;other&quot;, message = m } } end</code>; set <code>finished = true</code>; call <code>cb(result)</code> through <code>pcall</code>, and when it raises, <code>vim.schedule(function() error(err, 0) end)</code> so a bug in a callback is as visible as before. The handle&#x27;s <code>close</code> is a no-op once <code>finished</code>, otherwise <code>task:close(on_close)</code>.</p>
+<p>   - Why: errors in a detached task are silent; a handle that is inert after the answer makes <code>session:cancel_pending()</code> (called inside the chain callback, closing its own request) safe.</p>
+<p>   - Depends on: Step 1</p>
+<p>   - Risk: Medium (the cancellation rules above were probed, not read: cover each with a test)</p>
+<p>3. <b>Fakes</b> (Files: <code>test/libs/finder/helpers/child/gh.lua</code>, <code>helpers/gh.lua</code>)</p>
+<p>   - Action: the objects returned by the scripted <code>vim.system</code> also get <code>close</code> (counts like <code>kill</code> today, so <code>killed()</code> keeps its meaning); keep <code>kill</code> until Phase 2. <code>wait</code> and the <code>interrupt</code> list stay.</p>
+<p>   - Depends on: None</p>
+<p>   - Risk: Low</p>
+<p>4. <b>Spec</b> (File: <code>test/libs/finder/forge_request_spec.lua</code>, new)</p>
+<p>   - Action: with the scripted fake: the result of <code>fn</code> reaches <code>cb</code> on the main loop (<code>vim.in_fast_event()</code> false, an API call works); <code>close()</code> while the process is held stops it (<code>killed() == 1</code>) and <code>cb</code> never runs; <code>close()</code> after <code>release()</code> does nothing; <code>close()</code> from inside <code>cb</code> does not cut <code>cb</code> short; an error in <code>fn</code> calls <code>cb</code> with the <code>fail</code> result and a recording <code>Log</code> gets <code>request failed</code>; an error in <code>cb</code> is raised on the main loop.</p>
+<p>   - Depends on: Steps 1-3</p>
+<p>   - Risk: Low</p>
+<h3 data-spec="phase-2-the-contract-is-close-not-kill">Phase 2: The contract is close, not kill - PM Change 6 (callers)</h3>
+<p>Goal: rename the handle contract everywhere, still on the old implementations, so later phases only swap internals. Behavior unchanged.</p>
+<p>1. <b>Providers return <code>close</code></b> (Files: <code>source/gh/api.lua</code>, <code>source/gl/api.lua</code>, <code>source/pager.lua</code>, <code>source/git/log.lua</code>)</p>
+<p>   - Action: every <code>{ kill = function() ... end }</code> becomes <code>{ close = function() ... end }</code> (same body); <code>Beast.Finder.Gh.Handle</code> becomes <code>---@field close fun(self?, on_close?)</code> (a <code>vim.async.Closable</code>); <code>handle_of</code> returns <code>close</code>.</p>
+<p>   - Depends on: Phase 1</p>
+<p>   - Risk: Low</p>
+<p>2. <b>Callers call <code>close</code></b> (Files: <code>session.lua:210, 298</code>, <code>source/live.lua:37</code>, <code>source/gh/preview.lua:277, 307</code>, <code>source/gh/commit_preview.lua:163, 174</code>, <code>source/gl.lua:55-58</code>)</p>
+<p>   - Action: <code>x.kill()</code> becomes <code>x:close()</code>; the one composite in <code>source/gl.lua</code> keeps its own <code>killed</code> flag until Phase 5.</p>
+<p>   - Depends on: Step 1</p>
+<p>   - Risk: Low</p>
+<p>3. <b>Tests</b> (Files: <code>gh_source_spec.lua:19-30</code>, <code>gh_preview_spec.lua:381-389</code>, <code>log_spec.lua:82</code>, <code>gh_api_spec.lua:285-291, 433-439</code>, <code>gl_api_spec.lua:359-367</code>, helpers)</p>
+<p>   - Action: the fake sources return <code>{ close = ... }</code>; <code>handle.kill()</code> becomes <code>handle:close()</code>; drop <code>kill</code> from the scripted process objects. Names such as <code>kills the previous process</code> stay as titles.</p>
+<p>   - Depends on: Steps 1-2</p>
+<p>   - Risk: Low</p>
+<h3 data-spec="phase-3-github-single-requests">Phase 3: GitHub single requests - PM Change 2</h3>
+<p>Goal: <code>search</code> (with the rate limit hint), <code>commit</code> and <code>detail</code> of <code>source/gh/api.lua</code> as tasks.</p>
+<p>1. <b><code>search</code></b> (File: <code>source/gh/api.lua:215-245</code>)</p>
+<p>   - Action: <code>return forge.start(&quot;GitHub&quot;, function() local res = forge.exec({ &quot;gh&quot;, &quot;api&quot;, ... }); local result = M.parse(res, host); if rate limit then add_reset_hint(...) end; return result end, cb)</code>. <code>add_reset_hint</code> becomes a function that calls <code>forge.exec</code> and returns the message suffix (no callback), so cancelling the search cancels the hint.</p>
+<p>   - Why: removes <code>vim.schedule_wrap</code>, the nested <code>done</code>, <code>pcall(proc.kill)</code>.</p>
+<p>   - Depends on: Phase 2</p>
+<p>   - Risk: Medium (rate limit path: cover with the existing rate limit spec)</p>
+<p>2. <b><code>commit</code>, <code>detail</code></b> (File: <code>source/gh/api.lua:384-520</code>)</p>
+<p>   - Action: same pattern; <code>detail</code> passes <code>fail = function(m) return { error = m } end</code> (its error is a string).</p>
+<p>   - Depends on: Step 1</p>
+<p>   - Risk: Low</p>
+<p>3. <b>Tests</b> (File: <code>test/libs/finder/gh_api_spec.lua</code>)</p>
+<p>   - Action: existing specs keep passing; &quot;lets the handle kill reach the process&quot; now asserts <code>close</code> stops the process with a held answer; add a case: the rate limit hint request is closed with the search.</p>
+<p>   - Depends on: Steps 1-2</p>
+<p>   - Risk: Low</p>
+<h3 data-spec="phase-4-page-by-page-lists">Phase 4: Page by page lists - PM Change 3</h3>
+<p>Goal: the pager as a loop in one request, for GitHub and GitLab.</p>
+<p>1. <b><code>pager.collect(run, normalize, cb)</code></b> (File: <code>source/pager.lua</code>)</p>
+<p>   - Action: <code>run(page)</code> is now a function called inside a task that returns <code>{ list }</code> or <code>{ error }</code> (no <code>done</code>, no process). <code>collect</code> returns <code>forge.start(name, function() local out = {} for page = 1, M.PAGES + 1 do ... end end, cb)</code> with the same rules (keep <code>PAGES</code> pages, the extra page only tells <code>truncated</code>, stop when a page has fewer than <code>PER_PAGE</code>). <code>killed</code> and <code>proc</code> go away.</p>
+<p>   - Depends on: Phase 3</p>
+<p>   - Risk: Medium (preserve the exact page and <code>truncated</code> rules: the existing pager specs under <code>gh_files_api_spec.lua</code> and <code>gl_api_spec.lua</code> are the guard)</p>
+<p>2. <b>Callers of the pager</b> (Files: <code>source/gh/api.lua:283-330</code> <code>pages</code>, <code>source/gl/api.lua:461-472</code> <code>pages</code>)</p>
+<p>   - Action: <code>run</code> becomes <code>function(page) local res = forge.exec(...); ... return { list = list } end</code>. <code>pages</code> passes the provider name.</p>
+<p>   - Depends on: Step 1</p>
+<p>   - Risk: Low</p>
+<p>3. <b>Tests</b> (Files: <code>gh_files_api_spec.lua</code>, <code>gh_commits_api_spec.lua</code>, <code>gl_api_spec.lua</code>)</p>
+<p>   - Action: add: closing between page 1 and page 2 starts no second request; no change to the normal page cases.</p>
+<p>   - Depends on: Steps 1-2</p>
+<p>   - Risk: Low</p>
+<h3 data-spec="phase-5-gitlab-requests">Phase 5: GitLab requests - PM Change 4</h3>
+<p>Goal: <code>request</code>, <code>me</code>, <code>search</code>, <code>user_exists</code>, <code>detail</code>, <code>commit</code> and the composite in <code>source/gl.lua</code>.</p>
+<p>1. <b><code>request(host, path, fields)</code></b> (File: <code>source/gl/api.lua:137-150</code>)</p>
+<p>   - Action: a function that runs inside a task and returns <code>parse_response(forge.exec(cmd, { timeout = TIMEOUT_MS }), host)</code>; <code>handle_of</code> is deleted.</p>
+<p>   - Depends on: Phase 4</p>
+<p>   - Risk: Low</p>
+<p>2. <b><code>me</code>, <code>user_exists</code>, <code>search</code>, <code>detail</code>, <code>commit</code></b> (File: <code>source/gl/api.lua:262-361, 601-640</code>)</p>
+<p>   - Action: <code>me</code> keeps its cache and answers synchronously on a hit (so it stays callback style for the cache hit and is awaited by <code>search</code> through a small local <code>get_me(host)</code> that returns <code>name, err</code>). <code>search</code> reads in order: <code>@me</code> if needed, then the list. <code>detail</code> starts the item and notes requests as two child tasks (<code>async.run</code> inside the request) and awaits both, so closing the parent closes both. <code>user_exists</code> and <code>files/commits/commit</code> go through <code>forge.start(&quot;GitLab&quot;, ...)</code>.</p>
+<p>   - Depends on: Step 1</p>
+<p>   - Risk: Medium (the <code>@me</code> cache and the &quot;both requests at once&quot; must not become sequential or lose the <code>got.item.error or got.notes.error</code> rule)</p>
+<p>3. <b>The composite</b> (File: <code>source/gl.lua:12-62</code>)</p>
+<p>   - Action: the &quot;empty answer for a named user, then check the user&quot; flow becomes one <code>forge.start(&quot;GitLab&quot;, function() ... end, done)</code>: <code>api.search</code> is awaited (the api function returns a task: <code>async.await(task)</code>), then <code>user_exists</code>. The <code>killed</code>/<code>current</code> bookkeeping is deleted. <code>{ close = function() end }</code> for a query with a mistake stays (the answer is immediate).</p>
+<p>   - Depends on: Step 2</p>
+<p>   - Risk: Medium</p>
+<p>4. <b>Tests</b> (Files: <code>gl_api_spec.lua</code>, <code>gl_source_spec.lua</code>, <code>gl_chains_spec.lua</code>, <code>gl_selfhosted_spec.lua</code>)</p>
+<p>   - Action: existing specs must pass unchanged in meaning; <code>gl_api_spec.lua:359</code> &quot;search: kill&quot; asserts <code>close</code> stops the <code>@me</code> request and the list; add: closing during the user check starts nothing.</p>
+<p>   - Depends on: Steps 1-3</p>
+<p>   - Risk: Low</p>
+<h3 data-spec="phase-6-local-git-requests">Phase 6: Local git requests - PM Change 5</h3>
+<p>Goal: <code>source/git/log.lua</code>.</p>
+<p>1. <b><code>git(cwd, args, cb)</code></b> (File: <code>source/git/log.lua:23-39</code>)</p>
+<p>   - Action: <code>return forge.start(&quot;git&quot;, function() return forge.exec(vim.list_extend({ &quot;git&quot;, &quot;-C&quot;, cwd }, args)) end, cb)</code> and each public function post-processes the result as today (<code>cb(res)</code> stays the shape: <code>res</code> is the <code>SystemCompleted</code>, so the error <code>fail</code> default does not fit: pass <code>fail</code> that returns <code>{ code = -1, stderr = message }</code> and let <code>failure(res)</code> build the error as it does for any non-zero code).</p>
+<p>   - Depends on: Phase 5</p>
+<p>   - Risk: Low</p>
+<p>2. <b>Tests</b> (Files: <code>git_commits_spec.lua</code>, <code>git_branches_spec.lua</code>, <code>chain_*_spec.lua</code> that use git)</p>
+<p>   - Action: existing specs pass; add one: a closed <code>git log</code> never calls back.</p>
+<p>   - Depends on: Step 1</p>
+<p>   - Risk: Low</p>
+<h3 data-spec="phase-7-cancelling-and-unexpected-failures-end-to-end">Phase 7: Cancelling and unexpected failures end to end - PM Change 6</h3>
+<p>Goal: prove the visible behavior of the PM spec, and fix what the tests find.</p>
+<p>1. <b>Tests</b> (Files: <code>test/libs/finder/async_requests_spec.lua</code>, new, using the scripted fakes)</p>
+<p>   - Action: scenarios 1 to 4 of the PM spec: typing over a running search shows only the last answer and the first process is closed; closing the picker while loading leaves no process and no toast; an unexpected failure (a scripted <code>vim.system</code> that raises, and a <code>normalize</code> that raises) shows the plain message as a message row in the live picker, in the preview pane and as a toast for a chain, and the next search works; going back in a chain while the request waits never opens the level and closes the request.</p>
+<p>   - Why: these are the user-visible rules; Phases 3 to 6 only prove each provider.</p>
+<p>   - Depends on: Phases 1-6</p>
+<p>   - Risk: Medium (may reveal a caller that depends on the old synchronous order)</p>
+<p>2. <b>Fix</b> (Files: whichever caller a test shows)</p>
+<p>   - Action: minimal, per finding, noted in the PR.</p>
+<p>   - Depends on: Step 1</p>
+<p>   - Risk: Medium</p>
+<h3 data-spec="phase-8-docs-last">Phase 8: Docs (last)</h3>
+<p>1. <b>Codemap</b> (File: <code>docs/CODEMAP/libraries.md</code>, finder section)</p>
+<p>   - Action: <code>forge.lua</code> entry gets <code>exec</code>, <code>start</code>; the api entries say &quot;returns a closable handle (a task)&quot;; the &quot;kill&quot; wording goes.</p>
+<p>   - Depends on: Phases 1-7</p>
+<p>   - Risk: Low</p>
+<p>2. <b>Tracker</b> (File: <code>nvim-0.13/TRACKER.md</code>)</p>
+<p>   - Action: set the finder row to <code>done</code>, Scopes <code>finder-nvim-013 (#24)</code>, <code>finder-async-requests (#PR)</code>; keep the Notes of dropped and deferred proposals, remove &quot;P7 is the split-out scope&quot;.</p>
+<p>   - Depends on: Phase 7</p>
+<p>   - Risk: Low</p>
+<p>3. <b>After merge</b> (not part of the PR): delete <code>nvim-0.13/proposals/finder.md</code> (and its html and <code>.review/</code>); the lib is <code>done</code>.</p>
+<h2 data-spec="testing-strategy">Testing Strategy</h2>
+<ul>
+<li>Headless tests: the block above after every phase, then the whole <code>make test-parallel</code> once at the end. New: <code>forge_request_spec.lua</code> (Phase 1), <code>async_requests_spec.lua</code> (Phase 7). Changed: the specs that mention <code>kill</code> (Phase 2) and the provider specs (Phases 3 to 6). Repeat the full finder run three times at the end.</li>
+<li>Bench: <code>nvim --clean --headless -l scripts/bench-finder-matcher.lua</code> at the end (the matcher is untouched; this guards the matcher and sources). A micro-check of the per-request overhead is not needed: requests are tens of milliseconds and one task adds microseconds.</li>
+<li>Lint and types: <code>stylua --check lua test</code> and the lua-language-server check from <code>DEVELOPMENT.md</code> (the <code>Closable</code> annotation must satisfy the checker).</li>
+<li>Manual, per the PM spec (tmux, <code>NVIM_APPNAME=BeastVim-finder-async-requests</code>, a fake <code>gh</code> that sleeps and one that fails): scenario 1 (type over a running search, check with <code>pgrep gh</code> that the first is gone), 2 (Esc while loading), 3 (a <code>gh</code> that prints garbage: the plain message, then <code>:Beast log finder level=E</code>), 4 (go back in a chain while it waits). Look at the picker and toast pixel by pixel as the standing instructions ask.</li>
+</ul>
+<h2 data-spec="success-criteria">Success Criteria</h2>
+<p>From the PM spec:</p>
+<ul class="check">
+<li>&#9744; Behavior unchanged for the GitHub, GitLab and git pickers, their previews and their chains.</li>
+<li>&#9744; Typing over a running search shows only the answer of the last search.</li>
+<li>&#9744; Closing a picker or going back while a request runs leaves no answer arriving later.</li>
+<li>&#9744; A cancelled request leaves no <code>gh</code>, <code>glab</code> or <code>git</code> process running.</li>
+<li>&#9744; An unexpected failure shows a plain message in the picker, preview or toast, and <code>:Beast log finder level=E</code> has an entry with the whole error.</li>
+<li>&#9744; The finder tests pass, including the chain and preview specs, on repeated full runs.</li>
+<li>&#9744; No bench regression: matcher full scan under 80 ms and subset under 50 ms.</li>
+</ul>
+<p>Technical gates:</p>
+<ul class="check">
+<li>&#9744; No <code>kill</code>, <code>killed</code>, <code>handle_of</code> or <code>pcall(proc.kill, ...)</code> left in <code>lua/beast/libs/finder/</code> (grep), and no <code>vim.system(...)</code> with an <code>on_exit</code> callback outside the tests (grep).</li>
+<li>&#9744; <code>stylua --check lua test</code> and the type check are clean.</li>
+<li>&#9744; No em dash in any file touched.</li>
+<li>&#9744; The tracker row is <code>done</code> in the same PR.</li>
+</ul></main></body></html>

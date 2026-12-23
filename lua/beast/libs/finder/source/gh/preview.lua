@@ -274,7 +274,7 @@ local function clear(view)
 	st.key = nil
 	st.req = nil
 	if st.proc then
-		st.proc.kill()
+		st.proc:close()
 		st.proc = nil
 	end
 	-- stylua: ignore
@@ -304,7 +304,7 @@ function M.show(view, item)
 	if st.key == item.url and view.loaded_file == "gh:" .. item.url then return end
 	st.key = item.url
 	if st.proc then
-		st.proc.kill()
+		st.proc:close()
 		st.proc = nil
 	end
 

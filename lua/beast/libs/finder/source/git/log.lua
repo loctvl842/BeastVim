@@ -1,6 +1,8 @@
 --- The commits of the local repository, read with `git`: the list (`git log`) and one commit with the files
 --- it changed (`git show`). Commits and files come out in the shapes the GitHub commit sources use, so the
 --- preview, the titles and the grep step are shared.
+local forge = require("beast.libs.finder.source.forge")
+
 ---@class Beast.Finder.Git.Log
 local M = {}
 
@@ -19,22 +21,23 @@ local function failure(res)
 	return { kind = "other", message = text ~= "" and text or ("git failed (exit %d)"):format(res.code) }
 end
 
---- Run `git` in `cwd`; `cb` runs on the main loop, also after `kill()`.
+--- Run `git` in `cwd`; `cb` runs on the main loop, and never after `close()`. An error raised while it runs
+--- reaches `cb` as a failed run (`code` -1), which `failure` turns into the message to show.
 ---@param cwd string
 ---@param args string[]
 ---@param cb fun(res: vim.SystemCompleted)
 ---@return Beast.Finder.Gh.Handle
 local function git(cwd, args, cb)
-	local proc = vim.system(vim.list_extend({ "git", "-C", cwd }, args), { text = true }, function(res)
-		vim.schedule(function()
-			cb(res)
-		end)
-	end)
-	return {
-		kill = function()
-			pcall(proc.kill, proc, 15)
+	return forge.start(
+		"git",
+		function()
+			return forge.exec(vim.list_extend({ "git", "-C", cwd }, args))
 		end,
-	}
+		cb,
+		function(message)
+			return { code = -1, stderr = message }
+		end
+	)
 end
 
 ---@param stdout string

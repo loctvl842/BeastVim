@@ -26,7 +26,7 @@ t.describe("finder gh source", function()
 					local s = { q = q, host = host, cb = cb, killed = false }
 					_G.searches[#_G.searches + 1] = s
 					return {
-						kill = function()
+						close = function()
 							s.killed = true
 						end,
 					}

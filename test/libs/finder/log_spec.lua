@@ -79,7 +79,7 @@ t.describe("finder log", function()
 						return ""
 					end,
 					search = function()
-						return { kill = function() end }
+						return { close = function() end }
 					end,
 				})
 			end

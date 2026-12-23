@@ -1,7 +1,9 @@
 --- What the preview pane shows for a local branch: the commits it has over the default branch (or its
 --- latest commits when there is nothing to compare). One `git merge-base` and one `git log` per branch,
 --- kept for the session by the tip they were read at.
+local async = vim.async
 local diff = require("beast.libs.finder.ui.diff")
+local forge = require("beast.libs.finder.source.forge")
 local log = require("beast.libs.finder.source.git.log")
 
 ---@class Beast.Finder.Git.BranchPreview
@@ -46,41 +48,32 @@ local function rows(item, base, result)
 	return out
 end
 
---- Read the commits of `item`; the handle stops whichever git call is running.
+--- Read the commits of `item`; closing the handle stops whichever git call is running.
 ---@param item Beast.Finder.Item a branch item
 ---@param cb fun(rows: Beast.View.DiffRow[])
 ---@return Beast.Finder.Gh.Handle
 local function fetch(item, cb)
-	local stopped = false
-	local commits ---@type Beast.Finder.Gh.Handle?
-	local base_proc = log.base(item.cwd, item, item.default, function(base)
-		-- stylua: ignore
-		if stopped then return end
+	return forge.start("git", function()
+		local base = async.await(function(done)
+			return log.base(item.cwd, item, item.default, done)
+		end) --[[@as string?]]
 		local ref = "refs/heads/" .. item.name
-		commits = log.commits(item.cwd, function(result)
-			-- stylua: ignore
-			if stopped then return end
-			local out = rows(item, base, result)
-			if not result.error then
-				if cached >= MAX_CACHED then
-					cache, cached = {}, 0
-				end
-				cache[key(item)] = out
-				cached = cached + 1
+		local result = async.await(function(done)
+			return log.commits(item.cwd, done, base and (base .. ".." .. ref) or ref)
+		end) --[[@as Beast.Finder.Git.CommitsResult]]
+		return { rows = rows(item, base, result), failed = result.error ~= nil }
+	end, function(answer)
+		if not answer.failed then
+			if cached >= MAX_CACHED then
+				cache, cached = {}, 0
 			end
-			cb(out)
-		end, base and (base .. ".." .. ref) or ref)
+			cache[key(item)] = answer.rows
+			cached = cached + 1
+		end
+		cb(answer.rows)
+	end, function(message)
+		return { rows = { diff.plain(message) }, failed = true }
 	end)
-	return {
-		kill = function()
-			stopped = true
-			for _, proc in ipairs({ base_proc or false, commits or false }) do
-				if proc then
-					proc.kill()
-				end
-			end
-		end,
-	}
 end
 
 ---@class Beast.Finder.Git.BranchPreviewState
@@ -98,7 +91,7 @@ function M.show(view, item)
 	local state = states[view] or {}
 	states[view] = state
 	if state.proc then
-		state.proc.kill()
+		state.proc:close()
 		state.proc = nil
 	end
 	if not item or item.message then

@@ -1,6 +1,8 @@
 --- The GitLab sources (`gl_mr`, `gl_issue`): the prompt text holds filter flags and free words, turned into
 --- the parameters of one `glab api` list request. The picker itself is the shared live source (`live.lua`).
+local async = vim.async
 local api = require("beast.libs.finder.source.gl.api")
+local forge = require("beast.libs.finder.source.forge")
 local query = require("beast.libs.finder.source.gl.query")
 
 ---@class Beast.Finder.Source.Gl
@@ -21,42 +23,26 @@ function M.create(kind)
 		local parsed = query.parse(text, kind)
 		if parsed.error then
 			done({ error = { kind = "other", message = parsed.error, hint = parsed.hint, bare = true } })
-			return { kill = function() end }
+			return { close = function() end }
 		end
 
-		local current ---@type Beast.Finder.Gh.Handle
-		local killed = false
-
-		local function check_users(i)
-			local user = parsed.users[i]
-			if not user then
-				return done({ items = {} })
+		return forge.start("GitLab", function()
+			local result = async.await(function(cb)
+				return api.search(kind, parsed.project or repo.slug, parsed.params, repo.host, cb)
+			end) --[[@as Beast.Finder.Gh.Result]]
+			if not (result.items and #result.items == 0 and #parsed.users > 0) then
+				return result
 			end
-			current = api.user_exists(repo.host, user.name, function(exists)
-				-- stylua: ignore
-				if killed then return end
-				if exists then
-					return check_users(i + 1)
+			for _, user in ipairs(parsed.users) do
+				local exists = async.await(function(cb)
+					return api.user_exists(repo.host, user.name, cb)
+				end) --[[@as boolean]]
+				if not exists then
+					return { error = { kind = "other", message = ('user "%s" was not found'):format(user.name) } }
 				end
-				done({ error = { kind = "other", message = ('user "%s" was not found'):format(user.name) } })
-			end)
-		end
-
-		current = api.search(kind, parsed.project or repo.slug, parsed.params, repo.host, function(result)
-			-- stylua: ignore
-			if killed then return end
-			if result.items and #result.items == 0 and #parsed.users > 0 then
-				return check_users(1)
 			end
-			done(result)
-		end)
-
-		return {
-			kill = function()
-				killed = true
-				current.kill()
-			end,
-		}
+			return { items = {} }
+		end, done)
 	end
 
 	return require("beast.libs.finder.source.live").create({

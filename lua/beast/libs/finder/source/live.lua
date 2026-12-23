@@ -9,7 +9,7 @@
 ---@field debounce_ms integer wait for typing to pause
 ---@field check fun(cwd: string): Beast.Git.Remote?, string? the project, or nil plus the reason to show (no reason: the user cancelled)
 ---@field scope fun(text: string, repo: Beast.Git.Remote): string what the title bar names after the title
----@field search fun(text: string, repo: Beast.Git.Remote, done: fun(result: Beast.Finder.Gh.Result)): Beast.Finder.Gh.Handle one search; `done` is not called for a killed one
+---@field search fun(text: string, repo: Beast.Git.Remote, done: fun(result: Beast.Finder.Gh.Result)): Beast.Finder.Gh.Handle one search; `done` is not called for a closed one
 
 ---@class Beast.Finder.Source.Live
 local M = {}
@@ -36,7 +36,7 @@ function M.create(spec)
 	local function stop()
 		generation = generation + 1
 		if handle then
-			handle.kill()
+			handle:close()
 			handle = nil
 		end
 	end
