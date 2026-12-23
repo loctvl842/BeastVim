@@ -9,6 +9,8 @@
 local config = require("beast.libs.messages.config")
 local router = require("beast.libs.messages.router")
 
+local log = Log.get("messages")
+
 local M = {}
 
 ---@type Beast.Lib.Meta
@@ -77,7 +79,9 @@ function M.setup(opts)
 
 	-- ui2 is private and experimental: if its options change again, keep the
 	-- default message UI instead of failing startup.
-	if not pcall(enable_ui2) then
+	local ok, err = pcall(enable_ui2)
+	if not ok then
+		log.warn("ui2 enable failed", { err = err })
 		return
 	end
 
