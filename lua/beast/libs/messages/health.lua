@@ -6,10 +6,10 @@ function M.check()
 
 	health.start("beast.libs.messages")
 
-	if vim.fn.has("nvim-0.12") == 1 then
-		health.ok("Neovim >= 0.12")
+	if vim.fn.has("nvim-0.13") == 1 then
+		health.ok("Neovim >= 0.13")
 	else
-		health.warn("Neovim 0.12+ required for ui2: messages use the legacy hit-enter UI")
+		health.warn("Neovim 0.13+ required for ui2: messages use the legacy hit-enter UI")
 		return
 	end
 
@@ -24,6 +24,13 @@ function M.check()
 		health.ok("Message router installed")
 	else
 		health.warn("Message router not installed (setup() not called, or no UI attached)")
+	end
+
+	local timeout = vim.o.messagesopt:match("timeout:(%d+)")
+	if timeout then
+		health.ok("Message timeout " .. timeout .. " ms (messagesopt)")
+	else
+		health.warn("No timeout item in 'messagesopt': messages stay until replaced")
 	end
 
 	if _G.Toast then
