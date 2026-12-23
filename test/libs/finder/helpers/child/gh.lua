@@ -124,9 +124,11 @@ function M.install(opts)
 			end
 		end
 		res = res or M.fail("unscripted: " .. line)
+		local exited = false -- the fake process has answered or was stopped
 		if on_exit then
 			local function answer()
 				vim.schedule(function()
+					exited = true
 					on_exit(res)
 				end)
 			end
@@ -151,6 +153,19 @@ function M.install(opts)
 			end,
 			kill = function()
 				M.killed = M.killed + 1
+			end,
+			-- like `SystemObj`: a task closes what it awaited once the callback fired (nothing to stop then)
+			is_closing = function()
+				return exited
+			end,
+			close = function(_, on_close)
+				if not exited then
+					M.killed = M.killed + 1
+				end
+				exited = true
+				if on_close then
+					on_close()
+				end
 			end,
 		}
 	end
