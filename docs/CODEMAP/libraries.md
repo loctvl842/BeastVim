@@ -152,8 +152,8 @@ finder/
 │   ├── colorscheme_swatches_worker.lua ← headless child: applies each theme, prints 10 role colors (bg, fg, red…purple, grey)
 │   ├── help_tags.lua  ← sync (rtp-only tag parsing)
 │   ├── live.lua       ← factory create(spec): the live picker of a code host (stale-response guard, message rows incl. wrapped hints, count, title, check); spec = name/title/initial_query/debounce_ms/check/scope/search
-│   ├── forge.lua      ← what differs per host, keyed by `item.provider` (nil = GitHub): api(item), name, ref ("#30"/"!412"), review ("PR"/"MR"), project ("Repo"/"Project"), wait_auth(cmd, name) (the blocking login check: 5 s limit, nil + no reason when Ctrl-C cancels it); the shared gh_* sources and the preview go through it
-│   ├── pager.lua      ← collect(run, normalize, cb): page loop (3 pages of 100 + one probe page for "truncated") shared by the gh and gl apis
+│   ├── forge.lua      ← what differs per host, keyed by `item.provider` (nil = GitHub): api(item), name, ref ("#30"/"!412"), review ("PR"/"MR"), project ("Repo"/"Project"), exec(cmd, opts) (inside a task: run a command and wait for it, back on the main loop) and start(name, fn, cb, fail) (run `fn` as a `vim.async` task; returns a handle whose `close()` stops the process and everything it started, and does nothing once it answered; a closed request never calls `cb`; an error in `fn` is logged and handed over as `fail(message)`), wait_auth(cmd, name) (the blocking login check: 5 s limit, nil + no reason when Ctrl-C cancels it); the shared gh_* sources and the preview go through it
+│   ├── pager.lua      ← collect(name, run, normalize, cb): the page loop of one request (3 pages of 100 + one probe page for "truncated") shared by the gh and gl apis; `run(page)` reads a page inside the task
 │   ├── gh.lua         ← create(kind): GitHub spec for live.lua, prompt text = GitHub search query (`gh api search/issues`)
 │   ├── gh_pr.lua, gh_issue.lua ← one-line instances (<leader>ghp / <leader>ghi)
 │   ├── gl.lua         ← create(kind): GitLab spec for live.lua; prompt = `flag:value` pairs + free words (gl/query), an empty answer for a named user is checked with api.user_exists
