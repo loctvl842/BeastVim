@@ -4,6 +4,9 @@
 ---@class Beast.Finder.Forge
 local M = {}
 
+local async = vim.async
+local log = Log.get("finder")
+
 local MODULE = { github = "beast.libs.finder.source.gh.api", gitlab = "beast.libs.finder.source.gl.api" }
 local NAME = { github = "GitHub", gitlab = "GitLab" }
 
@@ -70,6 +73,67 @@ function M.wait_auth(cmd, name)
 		return nil, name .. " did not answer in time"
 	end
 	return res
+end
+
+--- Run a command inside a task and wait for it without blocking the editor. Closing the task stops it.
+---@param cmd string[]
+---@param opts? vim.SystemOpts
+---@return vim.SystemCompleted
+function M.exec(cmd, opts)
+	local res = async.await(3, vim.system, cmd, vim.tbl_extend("keep", opts or {}, { text = true }))
+	-- `vim.system` answers in a fast event, where API calls are forbidden: go back to the main loop.
+	async.await(1, vim.schedule)
+	return res
+end
+
+---@class Beast.Finder.Request
+---@field close fun(self: Beast.Finder.Request, on_close?: fun()) stop the request and everything it started; nothing once it has answered
+
+---@param message string
+---@return { error: Beast.Finder.Gh.Error }
+local function error_result(message)
+	return { error = { kind = "other", message = message } }
+end
+
+--- Run `fn` (straight-line code that calls `forge.exec`) as a task and hand its result to `cb` on the main
+--- loop. A closed request never calls `cb`. An error raised inside `fn` is logged with its whole text and
+--- handed over as `fail(message)` (an error result, by default), because an error in a detached task is
+--- otherwise silent. Closing a request that has already answered does nothing, so a callback may close it.
+---@generic R
+---@param name string "GitHub", "GitLab" or "git": who was being asked, for the message and the log
+---@param fn fun(): R
+---@param cb fun(result: R)
+---@param fail? fun(message: string): R
+---@return Beast.Finder.Request
+function M.start(name, fn, cb, fail)
+	local finished = false
+	local task = async.run(function()
+		local ok, result = pcall(fn)
+		-- a close request surfaces as an error of `fn`: it is neither an answer nor a failure
+		if async.is_closing() then
+			return
+		end
+		if not ok then
+			log.error("request failed", { src = name, err = result })
+			result = (fail or error_result)(("Something went wrong asking %s. Details are in :Beast log finder"):format(name))
+		end
+		finished = true
+		local cb_ok, cb_err = pcall(cb, result)
+		if not cb_ok then
+			-- a bug in the callback must stay as visible as it was in `vim.schedule`
+			vim.schedule(function()
+				error(cb_err, 0)
+			end)
+		end
+	end)
+	return {
+		close = function(_, on_close)
+			if finished then
+				return on_close and on_close()
+			end
+			task:close(on_close)
+		end,
+	}
 end
 
 return M
