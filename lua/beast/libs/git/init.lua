@@ -31,6 +31,7 @@ local hunks_mod = require("beast.libs.git.hunks")
 local notice = require("beast.libs.git.notice")
 local repo = require("beast.libs.git.repo")
 local signs = require("beast.libs.git.signs")
+local watch = require("beast.libs.git.watch")
 
 local log = Log.get("git")
 
@@ -214,6 +215,12 @@ end
 -- Attach / detach
 -- =========================================================================
 
+--- `git add`, `commit` or `switch` changed the index or HEAD behind the buffer's back (see `git/watch.lua`).
+---@param buf integer
+local function refresh_from_git(buf)
+	schedule_diff(buf, true, true)
+end
+
 ---@param buf integer
 ---@param session table The state table we were attached against
 local function on_lines_change(buf, session)
@@ -346,6 +353,7 @@ function M.attach(buf)
 				return
 			end
 			log.debug("attached", { buf = buf, path = ctx.relpath })
+			watch.add(ctx.gitdir, buf, refresh_from_git)
 			schedule_diff(buf, false, false)
 		end)
 	end)
@@ -360,6 +368,7 @@ function M.detach(buf)
 		return
 	end
 	st.debounced_diff:close()
+	watch.remove(st.ctx.gitdir, buf)
 	state[buf] = nil
 	repo.invalidate(buf)
 	signs.clear(buf)
