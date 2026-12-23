@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797939908141,
+  "lastUpdate": 1798002945951,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4673,6 +4673,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 41.117939,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bbcd5d5254a816a16d5c82f5e546764a85a23674",
+          "message": "Merge pull request #23 from loctvl842/feat/git-nvim-013\n\nfeat(git): neovim 0.13 upgrade - Toast notices, diagnostic log, buf autocmd key",
+          "timestamp": "2026-12-23T12:15:02+07:00",
+          "tree_id": "b462b327d679f55ad82773a8d9d3ee8b7b38af21",
+          "url": "https://github.com/loctvl842/BeastVim/commit/bbcd5d5254a816a16d5c82f5e546764a85a23674"
+        },
+        "date": 1798002945258,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 36.96623555000001,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 36.03544900000001,
             "unit": "ms"
           }
         ]
