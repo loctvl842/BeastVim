@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: git lib Neovim 0.13 upgrade</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1c1b19;--muted:#6b675f;--line:#dcd8cf;--card:#fff;--accent:#b4540a}
+@media (prefers-color-scheme:dark){:root{--bg:#161513;--fg:#ece8df;--muted:#a29d92;--line:#3a3732;--card:#1f1d1a;--accent:#e08a3c}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:24px 16px 80px}
+section{margin:28px 0}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:12px 0}
+pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;font-size:13px;line-height:1.35}
+.badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--accent);color:var(--accent);margin-right:6px}
+.muted{color:var(--muted)} code{font-size:13px}
+</style></head><body><main>
+<header data-spec="summary"><h1>git lib: Neovim 0.13 upgrade</h1>
+<p>The git lib already works on 0.13. This makes 0.13 its floor, removes three leftovers from older versions, and moves its messages to the same Toast notices as the rest of the config, with failures also in the log. Only a handful of notices look different; everything else is unchanged. P4 (shared git watcher across git, explorer, statusline) is a separate spec.</p>
+<p class="muted">Source: <code>nvim-0.13/proposals/git.md</code> P1, P2, P3 (adopted).</p></header>
+
+<section data-spec="problem"><h2>Problem</h2>
+<ul><li><b>Leftovers for older Neovim:</b> version checks for an old diff function and system library name, and an old key name on three event handlers (deprecated in 0.13, still works for now).</li>
+<li><b>Messages look different from the rest of the config:</b> floating notices with a different prefix per place (<code>[beast.git]</code>, <code>beast.libs.git:</code>, ...).</li>
+<li><b>Failures leave no trace:</b> the message vanishes; nothing to look up in the log.</li></ul></section>
+
+<section data-spec="changes"><h2>Changes, in shipping order</h2>
+<div class="card" data-spec="change-1"><span class="badge">P2</span><b>Change 1 - Remove older-Neovim leftovers</b>
+<p>Today the lib picks between old and new diff and system-library names at load time. After: it uses the 0.13 ones directly; the health check still reports the diff backend as one fixed line. <b>Behavior unchanged</b>, same diff engine (no bench regression).</p></div>
+<div class="card" data-spec="change-2"><span class="badge">P1</span><b>Change 2 - New event-handler key</b>
+<p>Three handlers (preview closes on leaving the buffer, preview closes on cursor move, blame window closes with its file) switch to the 0.13 key. <b>Behavior unchanged.</b></p></div>
+<div class="card" data-spec="change-3"><span class="badge">P3</span><b>Change 3 - Toast notices and a log for failures</b>
+<p>Every notice (27 places: 14 direct plus a helper used in 13 stage, unstage and reset paths) becomes a Toast titled <b>Git</b>, same wording without prefixes, same level. Failures are also written to the log with the reason. Repeated notices merge with an <code>x2</code> badge.</p>
+<pre>BEFORE (floating notice, prefix differs per source)
+  +---------------------------------+
+  | [beast.git] no hunk under cursor|
+  +---------------------------------+
+
+AFTER (Toast, one title)
+  +- Git ---------------------------+
+  | No hunk under cursor            |
+  +---------------------------------+</pre>
+<p><b>Outcome:</b> Toast joins a message into one row, so the three-line blame result keeps the floating notice titled "Git blame (line N)". Every other notice is a Toast.</p></div>
+<div class="card" data-spec="change-4"><span class="badge">P3</span><b>Change 4 - A diagnostic log for the lib</b>
+<p>Today the git lib writes nothing to the log, and some failures are swallowed silently. After: short entries so a wrong sign or failed action can be diagnosed without reproducing it. <b>Nothing changes on screen.</b></p>
+<pre>INFO   hunk staged / unstaged / reset      (once per action: buffer, file, hunk count)
+INFO   blame view opened
+DEBUG  repo resolved / not a repo          (buffer, repo root or exit code)
+DEBUG  attached / detached / attach skipped
+DEBUG  refetch on focus                    (how many buffers)
+DEBUG  git show failed / no index entry    (exit code, file, git's message; normal for new files)
+DEBUG  blame exited non-zero               (exit code, git's message)
+ERROR  diff failed                         (the whole error; no signs then)
+ERROR  buffer subscribe failed             (the buffer is detached)</pre>
+<p>Plus every failure that shows a Toast (Change 3). Nothing logged per keystroke, cursor move or redraw, nor inside a loop.</p></div>
+<div class="card" data-spec="change-5"><b>Change 5 - Tracker row</b> (last phase): git row set to <code>in progress</code> with this PR and the planned shared-watcher scope; deferred and dropped proposals noted. No user-visible effect.</div></section>
+
+<section data-spec="scenarios"><h2>Scenarios (only Change 3 is visible on screen)</h2>
+<div class="card" data-spec="scenario-1"><b>1 - Nothing under the cursor</b>
+<pre>Press stage-hunk on a line with no change
+  Before: floating "[beast.git] no hunk under cursor"
+  After:  Toast "Git" / "No hunk under cursor" (info)
+Press again within seconds
+  After:  same Toast shows x2 instead of a second one</pre></div>
+<div class="card" data-spec="scenario-2"><b>2 - Stage fails</b>
+<pre>git refuses the patch (e.g. index locked)
+  Before: "[beast.git] stage failed: ..." then gone
+  After:  Toast "Git" / "Stage failed: ..." (error) + the reason in the log</pre></div>
+<div class="card" data-spec="scenario-3"><b>3 - Blame a line</b>
+<pre>Unchanged: floating notice "Git blame (line 42)"
+  a1b2c3d  Ada Lovelace
+  ada@example.com  2026-12-01 10:30
+  fix: handle empty buffers</pre></div>
+<div class="card" data-spec="scenario-4"><b>4 - Blame on an untracked file</b>
+<pre>Before: "beast.libs.git: untracked or unresolved file"
+After:  Toast "Git" / "Untracked or unresolved file" (info)</pre></div>
+<div class="card" data-spec="scenario-5"><b>5 - Blame window cannot show a commit</b>
+<pre>Before: "git show failed: <stderr>"
+After:  Toast "Git" / "git show failed: <stderr>" (warn) + stderr in the log</pre></div>
+<div class="card" data-spec="scenario-6"><b>6 - Toggle current-line blame</b>
+<pre>Toast "Git" / "Current-line blame: on", then "...: off" on the next press</pre></div>
+<div class="card" data-spec="scenario-7"><b>7 - Preview with no hunk in the selection</b>
+<pre>Before: titled "beast.git": "No unstaged hunk in selection" (or staged / "No hunk in selection")
+After:  Toast "Git" with the same wording</pre></div>
+<div class="card" data-spec="scenario-8"><b>8 - Something looks wrong and you read the log</b>
+<pre>Signs are missing; set the git log level to debug, reopen the file, read the log:
+  "repo resolved" with the root, or "not a repo" with git's exit code;
+  "git show failed" / "no index entry" explains an untracked file;
+  "diff failed" with the whole error if the diff itself broke
+Stage a hunk: one INFO entry "hunk staged" with the file and hunk count</pre></div>
+<div class="card" data-spec="scenario-9"><b>9 - Edge: nothing else moves</b>
+<pre>Edit lines, stage a hunk, open the preview, open the blame window:
+signs, staged tier, preview, blame text and window behavior are exactly as before;
+preview and blame window still close when you move away or close their file</pre></div></section>
+
+<section data-spec="behavior-rules"><h2>Behavior rules</h2><ul>
+<li>Notice level preserved (info, warn, error). Wording preserved, first letter capitalized; only prefixes go.</li>
+<li>Every failure that shows a notice writes one log entry: short fixed message, reason as detail. Success and "nothing to do" notices are Toasts only; the log gets the INFO and DEBUG entries of Change 4, never per keystroke, cursor move or redraw.</li><li>Log entries use the project key names (<code>err</code>, <code>code</code>, <code>path</code>, <code>buf</code>, <code>n</code>) and never contain secrets.</li>
+<li>Neovim older than 0.13 is not supported for this lib afterwards.</li></ul></section>
+
+<section data-spec="success-criteria"><h2>Success criteria</h2><ul>
+<li>[ ] All 55 git tests pass on 0.13.</li><li>[ ] Signs, staged signs, preview and blame look and behave as before.</li>
+<li>[ ] No bench regression: diff 20k lines at or under 17.46 ms, blame at or under 9.3 ms.</li>
+<li>[ ] Three handlers use the 0.13 key; preview and blame window still close when expected.</li>
+<li>[ ] Notices in scenarios 1 to 7 appear as Toasts titled Git with the right level; repeats merge.</li>
+<li>[ ] Each failure scenario leaves a log entry with the reason, and scenario 8 can be answered from the log.</li><li>[ ] Nothing logged per keystroke, cursor move or redraw; benches unchanged with logging on and off.</li><li>[ ] Tracker row updated in the same PR.</li></ul></section>
+
+<section data-spec="out-of-scope"><h2>Out of scope</h2><ul>
+<li><b>P4</b> shared git resolver and watcher (git, explorer, statusline; fixes issue #21). Own spec and PR after this one: three libs and an event contract.</li>
+<li>Rejected: string form of buffer writes, killing stale blame processes, pinned blame window, interrupted wait.</li>
+<li><code>autoread</code> needs no change here; the <code>review</code> lib is checked in its own review.</li>
+<li>README and development guide still list an older Neovim floor (not this lib). Repo-local <code>user.name</code> for blame "You": separate.</li></ul></section>
+</main></body></html>

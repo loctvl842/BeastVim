@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: git lib Neovim 0.13</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1c1b19;--muted:#6b675f;--line:#dcd8cf;--card:#fff;--accent:#b4540a}
+@media (prefers-color-scheme:dark){:root{--bg:#161513;--fg:#ece8df;--muted:#a29d92;--line:#3a3732;--card:#1f1d1a;--accent:#e08a3c}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:24px 16px 80px}section{margin:28px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+code{font-size:13px;word-break:break-word}.badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--accent);color:var(--accent);margin-right:6px}
+.muted{color:var(--muted)}li{margin:3px 0}
+</style></head><body><main>
+<header data-spec="summary"><h1>git lib: Neovim 0.13 dev spec</h1>
+<p>Five phases, one worktree, one PR. Phase 1 drops shims that cannot fail on 0.13, phase 2 renames the autocmd <code>buffer</code> key to <code>buf</code>, phase 3 moves 27 notice sites to one <code>notice</code> module (Toast titled "Git", failures also logged), phase 4 adds a diagnostic log (PM Change 4), phase 5 updates codemap and tracker. P4 (shared watcher) is a split-out.</p>
+<p class="muted">PM spec: <code>docs/pm-specs/git-nvim-013.md</code></p></header>
+
+<section data-spec="context"><h2>Context</h2>
+<p>The lib branches on <code>vim.text</code>/<code>vim.uv</code> existing, registers three autocmds with the deprecated <code>buffer</code> key, and reports 27 messages through <code>vim.notify</code> (overridden by the notify lib, <code>notify/init.lua:27</code>) with per-site prefixes; failures are never logged. After: direct calls, <code>buf</code>, and one module owning title, wording and logging.</p></section>
+
+<section data-spec="research"><h2>Research</h2><div class="card">
+<ul><li><b>Searched</b>: <code>vim.notify</code>, <code>Toast(</code>, <code>Log.get</code>, <code>buffer =</code>, <code>vim.uv or vim.loop</code>, <code>vim.diff</code>, <code>backend</code> in git, tests, benches, view, explorer.</li>
+<li><code>diff.backend</code> is read by <code>health.lua:37</code> and <code>scripts/bench-git.lua:68,108</code>: keep as a constant. Same shim in <code>view/diff.lua:16-18</code> (other lib, noted for its review).</li>
+<li>Toast takes <code>"\n"</code> in messages (<code>explorer/ops.lua:134,137</code>), <code>opts.title</code>, level numbers; identical toasts merge with <code>xN</code> (<code>toast/record.lua:67</code>).</li>
+<li><code>Log.get</code> on the main thread at module top; <code>Log</code> is stubbed in tests, <code>Toast</code> is not (explorer fixture records both).</li>
+<li>No stylua/luacheck config; lint is the language server (<code>.luarc.json</code>).</li></ul>
+<p><b>Decision</b>: <b>Use</b> built-ins, <b>Reuse</b> Toast, Log and the explorer fixture's recorder pattern; <b>Build</b> only <code>git/notice.lua</code> (27 sites would otherwise repeat title and logging; the existing <code>actions.lua</code> helper moves out and is shared).</p></div></section>
+
+<section data-spec="architecture-changes"><h2>Files</h2>
+<table><tr><th>Path</th><th>New / modified</th><th>What</th></tr>
+<tr><td><code>lua/beast/libs/git/diff.lua</code></td><td>mod</td><td><code>vim.text.diff</code> direct, <code>backend</code> constant</td></tr>
+<tr><td><code>git/init.lua</code>, <code>git/repo.lua</code></td><td>mod</td><td><code>vim.uv</code>; init also uses notice</td></tr>
+<tr><td><code>git/preview.lua</code>, <code>git/blame_view.lua</code></td><td>mod</td><td><code>buf</code> key; notice</td></tr>
+<tr><td><code>git/notice.lua</code></td><td>new</td><td>shared Toast + Log helper</td></tr>
+<tr><td><code>git/actions.lua</code>, <code>git/blame.lua</code></td><td>mod</td><td>use notice; local helper removed</td></tr>
+<tr><td><code>test/libs/git/notice_spec.lua</code></td><td>new</td><td>records Toast and Log</td></tr>
+<tr><td><code>docs/CODEMAP/libraries.md</code>, <code>nvim-0.13/TRACKER.md</code></td><td>mod</td><td>docs</td></tr></table></section>
+
+<section data-spec="phases"><h2>Phases</h2>
+<div class="card" data-spec="phase-1"><span class="badge">P2</span><b>Phase 1 - Remove older-Neovim leftovers</b> <span class="muted">risk low</span>
+<ol><li><code>diff.lua:18-22,28</code>: <code>local diff_fn = vim.text.diff</code>, <code>M.backend = "vim.text.diff"</code> constant, drop the deprecated-diagnostic line, the fallback and the <code>not diff_fn</code> guard (keep <code>pcall</code>).</li>
+<li><code>init.lua:25</code>, <code>repo.lua:12</code>: <code>local uv = vim.uv</code>.</li>
+<li>Commit <code>refactor(git): use vim.text.diff and vim.uv directly</code>. Verify: 55 tests, <code>bench-git</code> 20k at or under 17.46 ms, health shows <code>backend: vim.text.diff</code>.</li></ol></div>
+<div class="card" data-spec="phase-2"><span class="badge">P1</span><b>Phase 2 - Autocmd <code>buf</code> key</b> <span class="muted">risk low</span>
+<ol><li><code>preview.lua:357,369</code>, <code>blame_view.lua:278</code>: <code>buffer =</code> to <code>buf =</code> in <code>nvim_create_autocmd</code> options only. Leave the <code>vim.keymap.set</code> <code>buffer</code> options (<code>preview.lua:351-352</code>, <code>blame_view.lua:214,219,243</code>).</li>
+<li>Commit <code>refactor(git): use the buf key for autocmds</code>. Verify: tests; E2E in tmux: preview closes on cursor move and buffer switch; blame window closes when the source is wiped.</li></ol></div>
+<div class="card" data-spec="phase-3"><span class="badge">P3</span><b>Phase 3 - Shared notice module</b> <span class="muted">risk medium (many sites, wording)</span>
+<ol><li>New <code>git/notice.lua</code>: <code>log = Log.get("git")</code> at top; <code>info/warn/error(msg, opts?)</code> calling <code>Toast(msg, level, { title = "Git" })</code>; <code>fail(level, msg, ctx)</code> also logs a short constant phrase with <code>ctx</code> (plain statement, no <code>return log...</code>); title override for blame.</li>
+<li>Replace the sites; drop <code>actions.lua:26-28</code> helper. Level preserved, prefix removed, first letter capitalized.
+<table><tr><th>Kind</th><th>Sites</th></tr>
+<tr><td>info</td><td>no hunk / no staged hunk / no hunks in selection (<code>actions.lua:131,145,206,252,278</code>), untracked (<code>init.lua:515</code>), blame toggle (<code>init.lua:550,553</code>), preview selection (<code>preview.lua:548,563,581</code>)</td></tr>
+<tr><td>warn</td><td>buffer not attached (<code>actions.lua:118,141,202,248,274</code>, <code>init.lua:511</code>, <code>blame_view.lua:322</code>), not in a repo (<code>blame_view.lua:146</code>), no blame for line (<code>init.lua:528</code>)</td></tr>
+<tr><td>fail (Toast + log)</td><td>intent-to-add, path data (<code>actions.lua:60,65</code>); stage, unstage, stage range (<code>actions.lua:160,177,260</code>); parse error (<code>blame.lua:248</code>); blame failed (<code>blame_view.lua:157</code>); <code>git show</code> failed (<code>blame_view.lua:190</code>)</td></tr>
+<tr><td>blame result</td><td><code>init.lua:538</code>: stays on <code>vim.notify</code>. Toast joins newlines into a space (<code>toast/config.lua normalize_message</code>), so it cannot show three lines; the PM spec allows this fallback.</td></tr></table></li>
+<li>New <code>test/libs/git/notice_spec.lua</code>: stub Toast and Log with the explorer recorder; assert message, level, title, failure log with reason, no log for info.</li>
+<li>Commits <code>refactor(git): add a shared notice helper</code>, <code>feat(git): show notices as toasts and log failures</code>, <code>test(git): cover the notices</code>. Verify: tests, blame bench at or under 9.3 ms, E2E for PM scenarios 1 to 7 (including <code>x2</code> badge, forced stage failure via <code>.git/index.lock</code>, three-line blame Toast, log entries). If Toast cannot render the blame result, keep that one notice on its old path.</li></ol></div>
+<div class="card" data-spec="phase-4"><span class="badge">P3</span><b>Phase 4 - Diagnostic log</b> <span class="muted">risk low (no behavior change)</span>
+<p class="muted">Convention: short constant message, shared keys (<code>err</code>, <code>code</code>, <code>path</code>, <code>buf</code>, <code>n</code>), whole errors, never in hot paths or loops, plain-statement calls, logger at module top.</p>
+<table><tr><th>File</th><th>Entries</th></tr>
+<tr><td><code>repo.lua</code></td><td>DEBUG <code>repo resolved</code> {buf, path}; <code>not a repo</code> {buf, code}; <code>git show failed</code> {code, path, err} in get_base/get_head; <code>no index entry</code> {path}. Logged in the scheduled part, not the fast callback.</td></tr>
+<tr><td><code>init.lua</code></td><td>DEBUG <code>attach skipped</code> {buf, why}, <code>attached</code>, <code>detached</code>; ERROR <code>buffer subscribe failed</code> {buf} at <code>nvim_buf_attach</code> (<code>init.lua:317-340</code>); DEBUG <code>refetch on focus</code> {n} once per FocusGained.</td></tr>
+<tr><td><code>diff.lua</code></td><td>ERROR <code>diff failed</code> {err} where the pcall fails (silent today).</td></tr>
+<tr><td><code>actions.lua</code></td><td>INFO <code>hunk staged</code> / <code>unstaged</code> / <code>reset</code> {buf, path, n}, once per action.</td></tr>
+<tr><td><code>blame.lua</code></td><td>DEBUG <code>blame exited non-zero</code> {code, err, path} (normal for new files, cursor-driven).</td></tr>
+<tr><td><code>blame_view.lua</code></td><td>INFO <code>blame view opened</code> {buf}.</td></tr>
+<tr><td>not logged</td><td><code>current_line_blame</code>, <code>signs</code>, <code>hunks</code>, preview rendering, <code>on_lines</code>/recompute (hot paths).</td></tr></table>
+<ol><li>Extend <code>notice_spec.lua</code>: one INFO <code>hunk staged</code> with <code>n</code>, DEBUG <code>not a repo</code> outside a repo, ERROR <code>diff failed</code> when the diff throws, no entries after a burst of edits.</li>
+<li>Commits <code>feat(git): log lifecycle, git failures and actions</code>, <code>test(git): cover the diagnostic log</code>. Verify: tests; both benches unchanged with <code>BEAST_LOG=*=debug</code> and <code>*=off</code>; E2E: debug level, open tracked, untracked and outside-repo files, stage a hunk, read the log (PM scenario 8).</li></ol></div>
+<div class="card" data-spec="phase-5"><b>Phase 5 - Docs and tracker</b> <span class="muted">risk low</span>
+<ol><li><code>docs/CODEMAP/libraries.md</code>: add <code>notice.lua</code> to the git tree.</li>
+<li><code>nvim-0.13/TRACKER.md</code> git row: <code>in progress</code>; scopes <code>git-nvim-013 (#PR)</code>, <code>git-shared-watcher (planned, P4, #21)</code>; notes with deferred and dropped items, plus leads for <code>review</code> (<code>autoread</code>, <code>session.lua:240-244</code>) and <code>view</code> (<code>diff.lua:16-18</code> shim). Fill in the PR number after it opens.</li>
+<li>Commit <code>docs(nvim-0.13): record the git review in the tracker</code>. No CHANGELOG edits.</li></ol></div></section>
+
+<section data-spec="testing-strategy"><h2>Testing strategy</h2><ul>
+<li>Tests: <code>make test TEST_FILE=test/libs/git</code> after every phase (55 plus new).</li>
+<li>Bench: <code>bench-git</code> after phase 1 (1k 0.27, 5k 2.37, 20k 17.46 ms), <code>bench-git-blame</code> after phase 3 (7.76 to 9.27 ms).</li>
+<li>Diagnostics: no new language-server diagnostics in touched files.</li>
+<li>Manual: PM scenarios 1 to 8 in tmux, <code>NVIM_APPNAME=BeastVim-git-nvim-013</code>; check Toast layout against other Toasts.</li></ul></section>
+
+<section data-spec="success-criteria"><h2>Success criteria</h2><ul>
+<li>[ ] 55 existing plus new notice tests pass.</li><li>[ ] Benches at or under baseline.</li>
+<li>[ ] <code>vim.text.diff</code> and <code>vim.uv</code> direct; health and bench still read <code>diff.backend</code>.</li>
+<li>[ ] Three autocmds use <code>buf</code>; preview and blame window still close.</li>
+<li>[ ] Scenarios 1 to 7 are Toasts titled Git with right level and wording; repeats merge.</li>
+<li>[ ] Failures leave a log entry; success notices are Toasts only.</li><li>[ ] Phase 4 log entries exist with project key names; nothing logs per keystroke, cursor move or redraw; benches unchanged with logging on and off.</li><li>[ ] No <code>vim.notify</code> left under <code>libs/git</code> except the three-line blame result.</li>
+<li>[ ] Tracker updated in the same PR; no CHANGELOG edits.</li></ul></section>
+</main></body></html>
