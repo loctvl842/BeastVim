@@ -23,6 +23,11 @@ local M = {}
 ---@type table<string, Beast.Git.WatchEntry>
 local dirs = {}
 
+--- The key each buffer was added under. `remove` must not recompute it: the real path of a git dir
+--- that is gone by then (a removed worktree) differs, and the subscription would leak.
+---@type table<integer, string>
+local key_by_buf = {}
+
 --- The same repo reached through a symlink must share one watch (`Util.gitdir` keys by real path).
 ---@param gitdir string
 ---@return string
@@ -72,12 +77,14 @@ function M.add(gitdir, buf, refresh)
 		log.debug("watching git dir", { path = key })
 	end
 	entry.bufs[buf] = true
+	key_by_buf[buf] = key
 end
 
 ---@param gitdir string
 ---@param buf integer
 function M.remove(gitdir, buf)
-	local key = key_of(gitdir)
+	local key = key_by_buf[buf] or key_of(gitdir)
+	key_by_buf[buf] = nil
 	local entry = dirs[key]
 	if not entry then
 		return
