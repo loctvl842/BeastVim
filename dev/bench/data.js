@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798002945951,
+  "lastUpdate": 1798003912387,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4707,6 +4707,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 36.03544900000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fb5707268809498d30616afb4c014868bb293adb",
+          "message": "Merge pull request #24 from loctvl842/feat/finder-nvim-013\n\nrefactor(finder): Neovim 0.13 upgrade",
+          "timestamp": "2026-12-23T12:31:24+07:00",
+          "tree_id": "02c512cdd237a156f1c5027067e87bd7b5ed9176",
+          "url": "https://github.com/loctvl842/BeastVim/commit/fb5707268809498d30616afb4c014868bb293adb"
+        },
+        "date": 1798003911493,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 45.224515000000004,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 43.893271000000006,
             "unit": "ms"
           }
         ]
