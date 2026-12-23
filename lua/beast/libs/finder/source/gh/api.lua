@@ -39,9 +39,9 @@ local log = Log.get("finder")
 ---@field total? integer total matches on GitHub (may exceed #items)
 ---@field error? Beast.Finder.Gh.Error
 
----@class Beast.Finder.Gh.Handle
----@field close fun(self?: any, on_close?: fun())
+---@alias Beast.Finder.Gh.Handle Beast.Finder.Request a running request; `close` stops it and what it started
 
+local forge = require("beast.libs.finder.source.forge")
 local pager = require("beast.libs.finder.source.pager")
 
 ---@class Beast.Finder.Gh.Api
@@ -71,7 +71,7 @@ function M.check(cwd)
 	if not repo then
 		return nil, "No GitHub remote found for this directory"
 	end
-	local res, err = require("beast.libs.finder.source.forge").wait_auth({ "gh", "auth", "token", "--hostname", repo.host }, "GitHub")
+	local res, err = forge.wait_auth({ "gh", "auth", "token", "--hostname", repo.host }, "GitHub")
 	if not res then
 		return nil, err
 	end
@@ -190,58 +190,41 @@ end
 --- Tell the user when a rate-limited search window resets.
 ---@param host string
 ---@param err Beast.Finder.Gh.Error
----@param done fun()
-local function add_reset_hint(host, err, done)
-	vim.system(
-		{ "gh", "api", "rate_limit", "--hostname", host, "--jq", ".resources.search.reset" },
-		{ text = true },
-		vim.schedule_wrap(function(res)
-			local reset = res.code == 0 and tonumber(vim.trim(res.stdout or "")) or nil
-			if reset then
-				local secs = math.max(1, reset - os.time())
-				err.message = ("%s, resets in %ds"):format(err.message, secs)
-			end
-			done()
-		end)
-	)
+local function add_reset_hint(host, err)
+	local res = forge.exec({ "gh", "api", "rate_limit", "--hostname", host, "--jq", ".resources.search.reset" })
+	local reset = res.code == 0 and tonumber(vim.trim(res.stdout or "")) or nil
+	if reset then
+		local secs = math.max(1, reset - os.time())
+		err.message = ("%s, resets in %ds"):format(err.message, secs)
+	end
 end
 
---- Run one search. `cb` is called on the main loop, also after `close()` (with an error result);
---- callers that cancel must ignore it.
+--- Run one search. `cb` runs on the main loop, and never after `close()`.
 ---@param q string full query (already built)
 ---@param host string
 ---@param cb fun(result: Beast.Finder.Gh.Result)
 ---@return Beast.Finder.Gh.Handle
 function M.search(q, host, cb)
-	local proc = vim.system({
-		"gh",
-		"api",
-		"-X",
-		"GET",
-		"search/issues",
-		"--hostname",
-		host,
-		"-f",
-		"q=" .. q,
-		"-f",
-		"per_page=" .. M.PER_PAGE,
-	}, { text = true }, function(res)
-		vim.schedule(function()
-			local result = M.parse(res, host)
-			if result.error and result.error.kind == "rate_limit" then
-				add_reset_hint(host, result.error, function()
-					cb(result)
-				end)
-				return
-			end
-			cb(result)
-		end)
-	end)
-	return {
-		close = function()
-			pcall(proc.kill, proc, 15)
-		end,
-	}
+	return forge.start("GitHub", function()
+		local res = forge.exec({
+			"gh",
+			"api",
+			"-X",
+			"GET",
+			"search/issues",
+			"--hostname",
+			host,
+			"-f",
+			"q=" .. q,
+			"-f",
+			"per_page=" .. M.PER_PAGE,
+		})
+		local result = M.parse(res, host)
+		if result.error and result.error.kind == "rate_limit" then
+			add_reset_hint(host, result.error)
+		end
+		return result
+	end, cb)
 end
 
 --- Web address of a commit of `item`'s repository.
@@ -376,43 +359,37 @@ end
 ---@field detail? Beast.Finder.Gh.CommitDetail
 ---@field error? Beast.Finder.Gh.Error
 
---- One commit with the files it changed. `cb` runs on the main loop, also after `close()`.
+--- One commit with the files it changed. `cb` runs on the main loop, and never after `close()`.
 ---@param item Beast.Finder.Gh.Item the pull request (for the repository)
 ---@param sha string
 ---@param cb fun(result: Beast.Finder.Gh.CommitDetailResult)
 ---@return Beast.Finder.Gh.Handle
 function M.commit(item, sha, cb)
-	local proc = vim.system({
-		"gh",
-		"api",
-		"-X",
-		"GET",
-		("repos/%s/commits/%s"):format(item.repo, sha),
-		"--hostname",
-		item.host,
-	}, { text = true }, function(res)
-		vim.schedule(function()
-			if res.code ~= 0 then
-				return cb({ error = classify(res) })
-			end
-			local raw = vim.npcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
-			if type(raw) ~= "table" then
-				return cb({ error = { kind = "other", message = "unexpected response from GitHub" } })
-			end
-			local files = {}
-			for _, file in ipairs(raw.files or {}) do
-				files[#files + 1] = M.normalize_file(file)
-			end
-			cb({
-				detail = { message = raw.commit and raw.commit.message or "", files = files, truncated = #files >= 300 },
-			})
-		end)
-	end)
-	return {
-		close = function()
-			pcall(proc.kill, proc, 15)
-		end,
-	}
+	return forge.start("GitHub", function()
+		local res = forge.exec({
+			"gh",
+			"api",
+			"-X",
+			"GET",
+			("repos/%s/commits/%s"):format(item.repo, sha),
+			"--hostname",
+			item.host,
+		})
+		if res.code ~= 0 then
+			return { error = classify(res) }
+		end
+		local raw = vim.npcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
+		if type(raw) ~= "table" then
+			return { error = { kind = "other", message = "unexpected response from GitHub" } }
+		end
+		local files = {}
+		for _, file in ipairs(raw.files or {}) do
+			files[#files + 1] = M.normalize_file(file)
+		end
+		return {
+			detail = { message = raw.commit and raw.commit.message or "", files = files, truncated = #files >= 300 },
+		}
+	end, cb)
 end
 
 -- ---------------------------------------------------------------------------
@@ -507,40 +484,39 @@ function M.normalize_detail(kind, raw)
 	}
 end
 
---- Fetch what the preview pane needs beyond the search result. `cb` runs on the main loop, also after
---- `close()`; callers that cancel must ignore it.
+--- Fetch what the preview pane needs beyond the search result. `cb` runs on the main loop, and never after
+--- `close()`.
 ---@param item Beast.Finder.Gh.Item
 ---@param cb fun(result: { detail?: Beast.Finder.Gh.Detail, error?: string })
 ---@return Beast.Finder.Gh.Handle
 function M.detail(item, cb)
-	local proc = vim.system({
-		"gh",
-		item.kind == "pr" and "pr" or "issue",
-		"view",
-		tostring(item.number),
-		"--repo",
-		item.host .. "/" .. item.repo,
-		"--json",
-		DETAIL_FIELDS[item.kind],
-	}, { text = true }, function(res)
-		vim.schedule(function()
+	return forge.start(
+		"GitHub",
+		function()
+			local res = forge.exec({
+				"gh",
+				item.kind == "pr" and "pr" or "issue",
+				"view",
+				tostring(item.number),
+				"--repo",
+				item.host .. "/" .. item.repo,
+				"--json",
+				DETAIL_FIELDS[item.kind],
+			})
 			if res.code ~= 0 then
-				cb({ error = (res.stderr or ""):match("[^\r\n]+") or ("gh exited with code " .. res.code) })
-				return
+				return { error = (res.stderr or ""):match("[^\r\n]+") or ("gh exited with code " .. res.code) }
 			end
 			local raw = vim.npcall(vim.json.decode, res.stdout or "", { luanil = { object = true, array = true } })
 			if type(raw) ~= "table" then
-				cb({ error = "unexpected response from GitHub" })
-				return
+				return { error = "unexpected response from GitHub" }
 			end
-			cb({ detail = M.normalize_detail(item.kind, raw) })
-		end)
-	end)
-	return {
-		close = function()
-			pcall(proc.kill, proc, 15)
+			return { detail = M.normalize_detail(item.kind, raw) }
 		end,
-	}
+		cb,
+		function(message)
+			return { error = message }
+		end
+	)
 end
 
 return M
