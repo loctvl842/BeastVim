@@ -35,7 +35,7 @@ One row per lib under `lua/beast/libs/`. Driven by the temporary `/nvim-013-upgr
 | packer | todo | |  |
 | review | todo | |  |
 | scroll | todo | |  |
-| searchcount | todo | |  |
+| searchcount | done | searchcount-nvim-013 | Dropped: `vim.on_key` no longer fires for keys consumed by `getchar()` (the Esc handler matters in normal mode, where it does not apply); `searchcount()` itself (no 0.13 change); `on_range` instead of `on_win` (same result, more code, kept as fallback); `vim.pos`/`vim.range`, `Iter`, `vim.fs` (no match); a bench (none exists, no cost added). Leads for other rows: `nvim_set_decoration_provider` `on_line` (deprecated since 0.12) is still used in `finder/match_hl.lua:187` and `log/highlight.lua:64` (log is core); the CODEMAP searchcount section was stale (`is_wrap()` does not exist). |
 | select | todo | |  |
 | session | in progress | | Review done. Scope `:restart` coexistence in flight: `docs/pm-specs/session-nvim-013.md`, `docs/dev-specs/session-nvim-013.md`, branch `fix/session-restart`. |
 | starter | todo | | Already applied before the review: `BufModifiedSet` replaced via `Util.modified.on_change`. |
