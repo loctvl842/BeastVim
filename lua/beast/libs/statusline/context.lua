@@ -21,6 +21,10 @@
 
 local M = {}
 
+-- Reused for every render: `vim.bo[buf].x` costs about 3x more than `nvim_get_option_value` (measured), and
+-- this runs on each redraw. Only `buf` changes; the table never escapes this module.
+local buf_opt = { buf = 0 }
+
 ---Per-render context built from `g:statusline_winid`.
 ---@class Beast.Statusline.Context
 ---@field winid integer       Target window
@@ -47,6 +51,7 @@ function M.build()
 	end
 
 	local bufnr = vim.api.nvim_win_get_buf(target_win)
+	buf_opt.buf = bufnr
 
 	-- With laststatus=3 (global statusline), the bar spans the full editor width,
 	-- not the width of the individual window being evaluated. Use vim.o.columns
@@ -64,8 +69,8 @@ function M.build()
 		is_active = (target_win == cur_win),
 		mode = vim.api.nvim_get_mode().mode,
 		width = width,
-		filetype = vim.bo[bufnr].filetype,
-		buftype = vim.bo[bufnr].buftype,
+		filetype = vim.api.nvim_get_option_value("filetype", buf_opt),
+		buftype = vim.api.nvim_get_option_value("buftype", buf_opt),
 	}
 end
 
