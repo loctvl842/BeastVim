@@ -153,26 +153,12 @@ local function on_line(_, _, buf, row)
 	})
 end
 
----@type uv.uv_timer_t|nil
-local refresh_timer
-
----Restart the debounce. Called on every cursor, text, and window change; the
----recompute runs once the user pauses for DEBOUNCE_MS.
-local function schedule_refresh()
-	local uv = vim.uv or vim.loop
-	if not refresh_timer then
-		refresh_timer = assert(uv.new_timer())
-	end
-	refresh_timer:stop()
-	refresh_timer:start(
-		DEBOUNCE_MS,
-		0,
-		vim.schedule_wrap(function()
-			M.refresh(api.nvim_get_current_win())
-			vim.cmd.redrawstatus()
-		end)
-	)
-end
+---Recompute once the user pauses for DEBOUNCE_MS; every cursor, text, and
+---window change restarts the wait.
+local schedule_refresh = Util.debounce(DEBOUNCE_MS, function()
+	M.refresh(api.nvim_get_current_win())
+	vim.cmd.redrawstatus()
+end)
 
 ---Redraw now, for changes that `get` hides immediately such as `:noh`.
 local function redraw_now()
@@ -189,7 +175,9 @@ function M.setup()
 
 	api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI", "TextChanged", "TextChangedI", "WinEnter", "BufEnter" }, {
 		group = group,
-		callback = schedule_refresh,
+		callback = function()
+			schedule_refresh()
+		end,
 	})
 
 	api.nvim_create_autocmd("WinClosed", {
