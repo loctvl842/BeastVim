@@ -149,6 +149,34 @@ t.describe("statusline engine", function()
 		end)
 	end)
 
+	t.describe("highlight groups of cached components", function()
+		t.it("are re-created with the new colors after a colorscheme refresh", function()
+			local r = n.exec_lua(function()
+				local stl = require("beast.libs.statusline")
+				local hlgroup = require("beast.libs.statusline.hlgroup")
+				stl.setup({
+					left = {
+						{
+							update = { "User SpecStatuslineTick" },
+							provider = function()
+								return { { text = "x", hl = { fg = "#112233" } } }
+							end,
+						},
+					},
+				})
+				local function fg()
+					local group = stl.render():match("%%#(BeastStl_[%w_]+)#")
+					return vim.api.nvim_get_hl(0, { name = group }).fg
+				end
+				local first = fg()
+				hlgroup.clear_all() -- what a :colorscheme change does (statusline/highlights.lua post_apply)
+				return { first = first, after = fg() }
+			end)
+			t.eq(0x112233, r.first)
+			t.eq(0x112233, r.after)
+		end)
+	end)
+
 	t.describe("a branch name with a percent sign", function()
 		t.it("renders the git_branch component without breaking the bar", function()
 			local r = n.exec_lua(function()
