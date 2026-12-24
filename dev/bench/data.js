@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798089261166,
+  "lastUpdate": 1798093002177,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4877,6 +4877,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 46.38798800000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0d445388ec5f1d55a2f75ced078fe610cdbe6764",
+          "message": "Merge pull request #29 from loctvl842/feat/searchcount-nvim-013\n\nrefactor(searchcount): fix the health check and drop the deprecated on_line",
+          "timestamp": "2026-12-24T13:16:17+07:00",
+          "tree_id": "89d929ba15bfd8887f8d6e7bac00606529d75d03",
+          "url": "https://github.com/loctvl842/BeastVim/commit/0d445388ec5f1d55a2f75ced078fe610cdbe6764"
+        },
+        "date": 1798093001587,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 37.05582075,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 35.413143,
             "unit": "ms"
           }
         ]
