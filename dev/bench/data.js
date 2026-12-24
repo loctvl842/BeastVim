@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798093002177,
+  "lastUpdate": 1798093488467,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4911,6 +4911,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 35.413143,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "861b7dac3e807a2b19cc228fb882c7dfdca6ac72",
+          "message": "Merge pull request #31 from loctvl842/fix/finder-diff-spec-flaky\n\ntest(finder): make the diff coloring speed spec machine independent",
+          "timestamp": "2026-12-24T13:24:24+07:00",
+          "tree_id": "d7d36716ee9dc5150941adc1c84e911703aa55d4",
+          "url": "https://github.com/loctvl842/BeastVim/commit/861b7dac3e807a2b19cc228fb882c7dfdca6ac72"
+        },
+        "date": 1798093487830,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 36.915217950000006,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 36.067647,
             "unit": "ms"
           }
         ]
