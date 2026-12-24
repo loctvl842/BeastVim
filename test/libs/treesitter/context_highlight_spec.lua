@@ -12,7 +12,9 @@ local n = h.n
 -- the harness runtimepath, and the harness redirects stdpath("data").
 local DATA_HOME = vim.env.HOME .. "/.local/share"
 
--- { row, col, end_row, end_col, hl_group, priority, conceal }, sorted.
+-- { row, col, end_row, end_col, hl_group, priority, conceal }, sorted. Priorities count one slot per
+-- drawn capture of a language layer, so their order is what matters; the helper captures that start
+-- with `_` (never drawn) no longer take a slot, which lowers the numbers of the tsx rows below.
 local GOLDEN = {
 	lua = {
 		{ 0, 0, 0, 8, "@keyword.function.lua", 100 },
@@ -63,25 +65,25 @@ local GOLDEN = {
 		{ 0, 32, 0, 33, "@punctuation.bracket.tsx", 111 },
 		{ 0, 34, 0, 35, "@punctuation.bracket.tsx", 112 },
 		{ 0, 7, 0, 15, "@keyword.function.tsx", 101 },
-		{ 1, 13, 1, 22, "@tag.attribute.tsx", 106 },
-		{ 1, 13, 1, 22, "@variable.member.tsx", 105 },
-		{ 1, 22, 1, 23, "@operator.tsx", 108 },
-		{ 1, 23, 1, 28, "@string.tsx", 109 },
-		{ 1, 28, 1, 29, "@operator.tsx", 110 },
-		{ 1, 28, 1, 29, "@tag.delimiter.tsx", 111 },
-		{ 1, 4, 1, 5, "@operator.tsx", 101 },
-		{ 1, 4, 1, 5, "@tag.delimiter.tsx", 102 },
-		{ 1, 5, 1, 12, "@tag.builtin.tsx", 104 },
-		{ 1, 5, 1, 12, "@variable.tsx", 103 },
+		{ 1, 13, 1, 22, "@tag.attribute.tsx", 105 },
+		{ 1, 13, 1, 22, "@variable.member.tsx", 104 },
+		{ 1, 22, 1, 23, "@operator.tsx", 106 },
+		{ 1, 23, 1, 28, "@string.tsx", 107 },
+		{ 1, 28, 1, 29, "@operator.tsx", 108 },
+		{ 1, 28, 1, 29, "@tag.delimiter.tsx", 109 },
+		{ 1, 4, 1, 5, "@operator.tsx", 100 },
+		{ 1, 4, 1, 5, "@tag.delimiter.tsx", 101 },
+		{ 1, 5, 1, 12, "@tag.builtin.tsx", 103 },
+		{ 1, 5, 1, 12, "@variable.tsx", 102 },
 		{ 2, 0, 3, 0, "BeastTreesitterContextBottom", 4096 },
-		{ 2, 10, 3, 0, "@none.tsx", 107 },
-		{ 2, 10, 3, 0, "@spell.tsx", 108 },
-		{ 2, 6, 2, 7, "@operator.tsx", 101 },
-		{ 2, 6, 2, 7, "@tag.delimiter.tsx", 102 },
-		{ 2, 7, 2, 9, "@tag.builtin.tsx", 104 },
-		{ 2, 7, 2, 9, "@variable.tsx", 103 },
-		{ 2, 9, 2, 10, "@operator.tsx", 105 },
-		{ 2, 9, 2, 10, "@tag.delimiter.tsx", 106 },
+		{ 2, 10, 3, 0, "@none.tsx", 106 },
+		{ 2, 10, 3, 0, "@spell.tsx", 107 },
+		{ 2, 6, 2, 7, "@operator.tsx", 100 },
+		{ 2, 6, 2, 7, "@tag.delimiter.tsx", 101 },
+		{ 2, 7, 2, 9, "@tag.builtin.tsx", 103 },
+		{ 2, 7, 2, 9, "@variable.tsx", 102 },
+		{ 2, 9, 2, 10, "@operator.tsx", 104 },
+		{ 2, 9, 2, 10, "@tag.delimiter.tsx", 105 },
 	},
 }
 
