@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: searchcount for Neovim 0.13</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  pre { background:#1c1b19; color:#e6e6e6; padding:10px 12px; border-radius:8px; font:12.5px/1.4 ui-monospace,Menlo,monospace; overflow-x:auto; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; }
+  .tag { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; color:var(--muted); margin-right:4px; }
+  .muted { color:var(--muted); font-size:14px; } li { margin:4px 0; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:12px; } @media (max-width:640px){ .cols{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>searchcount for Neovim 0.13</h1>
+    <p>The search counter (<code>2/4</code> at the end of the cursor line and in the statusline) keeps working exactly as today. This fixes its health check, which warns about a problem that does not exist, and swaps two outdated internals. <b>What you see day to day does not change.</b> Covers P2, P3, P1.</p>
+  </header>
+
+  <section data-spec="problem">
+    <h2>Problem</h2>
+    <ul>
+      <li>The health check warns on every healthy setup, and following the warning would break the "Search wrapped" notice.</li>
+      <li>The counter has its own wait-then-recount timer while the rest of BeastVim uses one shared helper.</li>
+      <li>The label is drawn through a hook deprecated since 0.12, and no test checks the label is drawn at all.</li>
+    </ul>
+  </section>
+
+  <section data-spec="changes">
+    <h2>Changes</h2>
+
+    <div class="card" data-spec="change-1">
+      <h3>1. A truthful health check <span class="tag">P2</span></h3>
+      <div class="cols">
+        <div><b class="muted">Today</b><pre>- OK Neovim >= 0.10
+- OK searchcount() available
+- WARNING shortmess lacks S
+  and/or s: ... will duplicate
+- OK Toast available</pre></div>
+        <div><b>After</b><pre>- OK Neovim >= 0.13
+- OK searchcount() available
+- OK Native [n/m] message off
+- OK Wrap messages on
+- OK Toast available</pre></div>
+      </div>
+      <p class="muted">The warning also names the exact flag to add or remove when a setting is wrong.</p>
+    </div>
+
+    <div class="card" data-spec="change-2">
+      <h3>2. One shared debounce <span class="tag">P3</span> <span class="tag">behavior unchanged</span></h3>
+      <p>The 100 ms wait after you stop moving uses the shared helper instead of private timer code. Holding <code>j</code>/<code>k</code> still costs one recount after you pause.</p>
+    </div>
+
+    <div class="card" data-spec="change-3">
+      <h3>3. Draw the label without the deprecated hook <span class="tag">P1</span> <span class="tag">behavior unchanged</span></h3>
+      <p>Same label, drawn through a supported path, with new screen tests: visible at the end of the cursor line, absent on other lines, gone after <code>:noh</code>.</p>
+      <pre>  10    sample line 10    2/4        &lt;- label, cursor line only
+  !=vcs                   2/4    Ln 10, Col 8   &lt;- same count in the pill</pre>
+    </div>
+  </section>
+
+  <!-- termcast:begin --><style>
+  .tc-term { background:#1c1b19; color:#e6e6e6; font:12px/1.25 ui-monospace,Menlo,monospace; padding:10px; border-radius:8px; white-space:pre; overflow-x:auto; min-height:20em; }
+  .tc-cap { margin:6px 0; font-size:14px; } .tc-ctl button { font:inherit; margin-right:6px; }
+  .tc-card { border:1px solid rgba(128,128,128,.35); border-radius:10px; padding:12px 14px; margin:12px 0; }
+</style>
+<section data-spec="live-demo"><h2>Today&#x27;s behavior, recorded in a real terminal</h2><p class="tc-note" style="opacity:.7;font-size:14px">Captured from the real program in tmux, frame by frame. Not a mockup.</p><div id="termcast-players"></div></section>
+<script>
+const TC_CLIPS={"label": {"title": "label: the count at the end of the cursor line and in the statusline (P1)", "frames": [{"caption": "Search for 'line 1': the cursor jumps to the first match, the count appears (1/4)", "html": "<span style=\"color:rgb(252,252,250);background:rgb(45,42,46);font-weight:bold;\">  <\/span><span style=\"color:rgb(137,224,81);background:rgb(45,42,46);\">\udb80\ude19 <\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);font-weight:bold;\">sample.txt  \udb80\udd56<\/span><span style=\"color:rgb(128,126,128);background:rgb(45,42,46);font-weight:bold;\">\u2595<\/span><span style=\"color:rgb(114,112,114);background:rgb(34,31,34);\">                                            \uf06e   \ue65d  <\/span><span style=\"color:rgb(252,252,250);background:rgb(34,31,34);\"> \uf205  <\/span><span style=\"color:rgb(147,146,147);background:rgb(34,31,34);\"> PID 89894<\/span>\n<span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\"> <\/span><span style=\"color:rgb(137,224,81);background:rgb(45,42,46);\">\udb80\ude19<\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\"> <\/span><span style=\"color:rgb(147,146,147);background:rgb(45,42,46);\">sample.txt<\/span>\n<span style=\"color:rgb(193,192,192);font-weight:bold;\">   1    <\/span><span style=\"color:rgb(252,252,250);background:rgb(55,53,56);\">sample <\/span><span style=\"color:rgb(34,31,34);background:rgb(255,216,102);font-weight:bold;\">line 1<\/span><span style=\"color:rgb(252,252,250);background:rgb(55,53,56);\"> <\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\">  <\/span><span style=\"color:rgb(255,216,102);background:rgb(25,24,26);font-weight:bold;\"> 1/4 <\/span>\n<span style=\"color:rgb(91,89,92);background:rgb(45,42,46);\">   2    <\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\">sample line 2<\/span>\n<span style=\"color:rgb(91,89,92);\">   3    <\/span><span style=\"color:rgb(252,252,250);\">sample line 3<\/span>\n<span style=\"color:rgb(91,89,92);\">   4    <\/span><span style=\"color:rgb(252,252,250);\">sample line 4<\/span>\n<span style=\"color:rgb(91,89,92);\">   5    <\/span><span style=\"color:rgb(252,252,250);\">sample line 5<\/span>\n<span style=\"color:rgb(91,89,92);\">   6    <\/span><span style=\"color:rgb(252,252,250);\">sample line 6<\/span>\n<span style=\"color:rgb(91,89,92);\">   7    <\/span><span style=\"color:rgb(252,252,250);\">sample line 7<\/span>\n<span style=\"color:rgb(91,89,92);\">   8    <\/span><span style=\"color:rgb(252,252,250);\">sample line 8<\/span>\n<span style=\"color:rgb(91,89,92);\">   9    <\/span><span style=\"color:rgb(252,252,250);\">sample line 9<\/span>\n<span style=\"color:rgb(91,89,92);\">  10    <\/span><span style=\"color:rgb(252,252,250);\">sample <\/span><span style=\"color:rgb(252,252,250);background:rgb(76,74,77);\">line 1<\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\">0<\/span>\n<span style=\"color:rgb(91,89,92);\">  11    <\/span><span style=\"color:rgb(252,252,250);\">sample <\/span><span style=\"color:rgb(252,252,250);background:rgb(76,74,77);\">line 1<\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\">1<\/span>\n<span style=\"color:rgb(91,89,92);\">  12    <\/span><span style=\"color:rgb(252,252,250);\">sample <\/span><span style=\"color:rgb(252,252,250);background:rgb(76,74,77);\">line 1<\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\">2<\/span>\n\n\n\n                                               <span style=\"color:rgb(147,146,147);\">Loading friendly-snippets<\/span><span style=\"color:rgb(120,220,232);\"> BeastVim \uf05a<\/span>\n                                                       <span style=\"color:rgb(147,146,147);\">Loading blink.cmp<\/span><span style=\"color:rgb(120,220,232);\"> BeastVim \uf05a<\/span>\n<span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\"> \ueba1  <\/span><span style=\"color:rgb(169,220,118);background:rgb(25,24,26);font-weight:bold;\">!=vcs<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">                   <\/span><span style=\"color:rgb(34,31,34);background:rgb(255,216,102);font-weight:bold;\"> 1/4 <\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(171,157,242);background:rgb(25,24,26);\">Ln 1, Col 8<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(120,220,232);background:rgb(25,24,26);\">Text<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(255,216,102);background:rgb(25,24,26);\">Spaces: 2<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(169,220,118);background:rgb(25,24,26);\">UTF-8<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(255,97,136);background:rgb(25,24,26);font-weight:bold;\">NORMAL<\/span>"}, {"caption": "n moves to the next match, the count follows (2/4)", "html": "<span style=\"color:rgb(252,252,250);background:rgb(45,42,46);font-weight:bold;\">  <\/span><span style=\"color:rgb(137,224,81);background:rgb(45,42,46);\">\udb80\ude19 <\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);font-weight:bold;\">sample.txt  \udb80\udd56<\/span><span style=\"color:rgb(128,126,128);background:rgb(45,42,46);font-weight:bold;\">\u2595<\/span><span style=\"color:rgb(114,112,114);background:rgb(34,31,34);\">                                            \uf06e   \ue65d  <\/span><span style=\"color:rgb(252,252,250);background:rgb(34,31,34);\"> \uf205  <\/span><span style=\"color:rgb(147,146,147);background:rgb(34,31,34);\"> PID 89894<\/span>\n<span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\"> <\/span><span style=\"color:rgb(137,224,81);background:rgb(45,42,46);\">\udb80\ude19<\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\"> <\/span><span style=\"color:rgb(147,146,147);background:rgb(45,42,46);\">sample.txt<\/span>\n<span style=\"color:rgb(91,89,92);\">   1    <\/span><span style=\"color:rgb(252,252,250);\">sample <\/span><span style=\"color:rgb(252,252,250);background:rgb(76,74,77);\">line 1<\/span>\n<span style=\"color:rgb(91,89,92);\">   2    <\/span><span style=\"color:rgb(252,252,250);\">sample line 2<\/span>\n<span style=\"color:rgb(91,89,92);\">   3    <\/span><span style=\"color:rgb(252,252,250);\">sample line 3<\/span>\n<span style=\"color:rgb(91,89,92);\">   4    <\/span><span style=\"color:rgb(252,252,250);\">sample line 4<\/span>\n<span style=\"color:rgb(91,89,92);\">   5    <\/span><span style=\"color:rgb(252,252,250);\">sample line 5<\/span>\n<span style=\"color:rgb(91,89,92);\">   6    <\/span><span style=\"color:rgb(252,252,250);\">sample line 6<\/span>\n<span style=\"color:rgb(91,89,92);\">   7    <\/span><span style=\"color:rgb(252,252,250);\">sample line 7<\/span>\n<span style=\"color:rgb(91,89,92);\">   8    <\/span><span style=\"color:rgb(252,252,250);\">sample line 8<\/span>\n<span style=\"color:rgb(91,89,92);\">   9    <\/span><span style=\"color:rgb(252,252,250);\">sample line 9<\/span>\n<span style=\"color:rgb(193,192,192);font-weight:bold;\">  10    <\/span><span style=\"color:rgb(252,252,250);background:rgb(55,53,56);\">sample <\/span><span style=\"color:rgb(34,31,34);background:rgb(255,216,102);font-weight:bold;\">line 1<\/span><span style=\"color:rgb(252,252,250);background:rgb(55,53,56);\">0 <\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\">  <\/span><span style=\"color:rgb(255,216,102);background:rgb(25,24,26);font-weight:bold;\"> 2/4 <\/span>\n<span style=\"color:rgb(91,89,92);background:rgb(45,42,46);\">  11    <\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\">sample <\/span><span style=\"color:rgb(252,252,250);background:rgb(76,74,77);\">line 1<\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\">1<\/span>\n<span style=\"color:rgb(91,89,92);\">  12    <\/span><span style=\"color:rgb(252,252,250);\">sample <\/span><span style=\"color:rgb(252,252,250);background:rgb(76,74,77);\">line 1<\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\">2<\/span>\n\n\n\n                                               <span style=\"color:rgb(114,115,118);\">Loading<\/span><span style=\"color:rgb(77,80,86);\"> <\/span><span style=\"color:rgb(114,115,118);\">friendly-snippets<\/span><span style=\"color:rgb(77,80,86);\"> <\/span><span style=\"color:rgb(100,153,162);\">BeastVim<\/span><span style=\"color:rgb(77,80,86);\"> <\/span><span style=\"color:rgb(100,153,162);\">\uf05a<\/span>\n                                                       <span style=\"color:rgb(125,125,128);\">Loading<\/span><span style=\"color:rgb(66,67,72);\"> <\/span><span style=\"color:rgb(125,125,128);\">blink.cmp<\/span><span style=\"color:rgb(66,67,72);\"> <\/span><span style=\"color:rgb(106,175,185);\">BeastVim<\/span><span style=\"color:rgb(66,67,72);\"> <\/span><span style=\"color:rgb(106,175,185);\">\uf05a<\/span>\n<span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\"> \ueba1  <\/span><span style=\"color:rgb(169,220,118);background:rgb(25,24,26);font-weight:bold;\">!=vcs<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">                  <\/span><span style=\"color:rgb(34,31,34);background:rgb(255,216,102);font-weight:bold;\"> 2/4 <\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(171,157,242);background:rgb(25,24,26);\">Ln 10, Col 8<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(120,220,232);background:rgb(25,24,26);\">Text<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(255,216,102);background:rgb(25,24,26);\">Spaces: 2<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(169,220,118);background:rgb(25,24,26);\">UTF-8<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(255,97,136);background:rgb(25,24,26);font-weight:bold;\">NORMAL<\/span>"}, {"caption": ":noh clears the highlight and the count", "html": "<span style=\"color:rgb(252,252,250);background:rgb(45,42,46);font-weight:bold;\">  <\/span><span style=\"color:rgb(137,224,81);background:rgb(45,42,46);\">\udb80\ude19 <\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);font-weight:bold;\">sample.txt  \udb80\udd56<\/span><span style=\"color:rgb(128,126,128);background:rgb(45,42,46);font-weight:bold;\">\u2595<\/span><span style=\"color:rgb(114,112,114);background:rgb(34,31,34);\">                                            \uf06e   \ue65d  <\/span><span style=\"color:rgb(252,252,250);background:rgb(34,31,34);\"> \uf205  <\/span><span style=\"color:rgb(147,146,147);background:rgb(34,31,34);\"> PID 89894<\/span>\n<span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\"> <\/span><span style=\"color:rgb(137,224,81);background:rgb(45,42,46);\">\udb80\ude19<\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\"> <\/span><span style=\"color:rgb(147,146,147);background:rgb(45,42,46);\">sample.txt<\/span>\n<span style=\"color:rgb(91,89,92);\">   1    <\/span><span style=\"color:rgb(252,252,250);\">sample line 1<\/span>\n<span style=\"color:rgb(91,89,92);\">   2    <\/span><span style=\"color:rgb(252,252,250);\">sample line 2<\/span>\n<span style=\"color:rgb(91,89,92);\">   3    <\/span><span style=\"color:rgb(252,252,250);\">sample line 3<\/span>\n<span style=\"color:rgb(91,89,92);\">   4    <\/span><span style=\"color:rgb(252,252,250);\">sample line 4<\/span>\n<span style=\"color:rgb(91,89,92);\">   5    <\/span><span style=\"color:rgb(252,252,250);\">sample line 5<\/span>\n<span style=\"color:rgb(91,89,92);\">   6    <\/span><span style=\"color:rgb(252,252,250);\">sample line 6<\/span>\n<span style=\"color:rgb(91,89,92);\">   7    <\/span><span style=\"color:rgb(252,252,250);\">sample line 7<\/span>\n<span style=\"color:rgb(91,89,92);\">   8    <\/span><span style=\"color:rgb(252,252,250);\">sample line 8<\/span>\n<span style=\"color:rgb(91,89,92);\">   9    <\/span><span style=\"color:rgb(252,252,250);\">sample line 9<\/span>\n<span style=\"color:rgb(193,192,192);font-weight:bold;\">  10    <\/span><span style=\"color:rgb(252,252,250);background:rgb(55,53,56);\">sample line 10<\/span>\n<span style=\"color:rgb(91,89,92);background:rgb(45,42,46);\">  11    <\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\">sample line 11<\/span>\n<span style=\"color:rgb(91,89,92);\">  12    <\/span><span style=\"color:rgb(252,252,250);\">sample line 12<\/span>\n\n\n\n\n\n<span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\"> \ueba1  <\/span><span style=\"color:rgb(169,220,118);background:rgb(25,24,26);font-weight:bold;\">!=vcs<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">                          <\/span><span style=\"color:rgb(171,157,242);background:rgb(25,24,26);\">Ln 10, Col 8<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(120,220,232);background:rgb(25,24,26);\">Text<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(255,216,102);background:rgb(25,24,26);\">Spaces: 2<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(169,220,118);background:rgb(25,24,26);\">UTF-8<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(255,97,136);background:rgb(25,24,26);font-weight:bold;\">NORMAL<\/span>"}]}, "health": {"title": "health: :checkhealth warns although nothing is wrong (P2)", "frames": [{"caption": "The check warns: shortmess lacks S and/or s", "html": "<span style=\"color:rgb(137,135,137);background:rgb(60,57,61);\">  <\/span><span style=\"color:rgb(137,224,81);background:rgb(60,57,61);\">\udb80\ude19 <\/span><span style=\"color:rgb(137,135,137);background:rgb(60,57,61);\">sample.txt   <\/span><span style=\"color:rgb(114,112,114);background:rgb(60,57,61);\">\u2595<\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);font-weight:bold;\">    <\/span><span style=\"color:rgb(163,190,140);background:rgb(45,42,46);\">\udb81\udcd9 <\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);font-weight:bold;\">health    \udb80\udd56<\/span><span style=\"color:rgb(128,126,128);background:rgb(45,42,46);font-weight:bold;\">\u2595<\/span><span style=\"color:rgb(114,112,114);background:rgb(34,31,34);\">                   <\/span><span style=\"color:rgb(128,126,128);background:rgb(60,57,61);font-weight:bold;\"> 1 <\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);font-weight:bold;\"> 2 <\/span><span style=\"color:rgb(114,112,114);background:rgb(34,31,34);\"> \uf06e   \ue65d  <\/span><span style=\"color:rgb(252,252,250);background:rgb(34,31,34);\"> \uf205  <\/span><span style=\"color:rgb(147,146,147);background:rgb(34,31,34);\"> PID 89894<\/span>\n<span style=\"color:rgb(193,192,192);background:rgb(45,42,46);font-weight:bold;\">       <\/span><span style=\"color:rgb(169,220,118);background:rgb(55,53,56);font-weight:bold;\">=============================================================================<\/span>\n<span style=\"color:rgb(193,192,192);background:rgb(45,42,46);\">       <\/span><span style=\"color:rgb(169,220,118);background:rgb(55,53,56);\">=<\/span>\n<span style=\"color:rgb(91,89,92);background:rgb(45,42,46);\">       <\/span><span style=\"color:rgb(169,220,118);background:rgb(45,42,46);font-weight:bold;\">beast.libs.searchcount:                                                   1 <\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span><span style=\"color:rgb(169,220,118);font-weight:bold;\">\u26a0\ufe0f<\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span><span style=\"color:rgb(169,220,118);font-weight:bold;\">beast.libs.searchcount<\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span><span style=\"color:rgb(252,252,250);\">- \u2705 OK Neovim &gt;= 0.10<\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span><span style=\"color:rgb(252,252,250);\">- \u2705 OK searchcount() available<\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span><span style=\"color:rgb(252,252,250);\">- \u26a0\ufe0f WARNING shortmess lacks S and/or s: native <\/span><span style=\"color:rgb(255,216,102);\">[n/m]<\/span><span style=\"color:rgb(252,252,250);\"> / wrap messages will<\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span><span style=\"color:rgb(252,252,250);\">duplicate the count and toast<\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span><span style=\"color:rgb(252,252,250);\">- \u2705 OK Toast available<\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span>\n\n\n\n\n\n                                                            <span style=\"color:rgb(179,246,192);\">checkhealth<\/span><span style=\"color:rgb(147,146,147);\">: checks done<\/span>\n<span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\"> \ueba1  <\/span><span style=\"color:rgb(169,220,118);background:rgb(25,24,26);font-weight:bold;\">docs/nvim-013-explorer-done<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">            <\/span><span style=\"color:rgb(171,157,242);background:rgb(25,24,26);\">Ln 1, Col 1<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(255,216,102);background:rgb(25,24,26);\">Spaces: 2<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(169,220,118);background:rgb(25,24,26);\">UTF-8<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(255,97,136);background:rgb(25,24,26);font-weight:bold;\">NORMAL<\/span>"}]}};
+const tcRoot=document.getElementById('termcast-players');
+for (const [name,clip] of Object.entries(TC_CLIPS)) {
+  const frames=clip.frames, box=document.createElement('div'); box.className='tc-card'; box.dataset.spec='demo-'+name;
+  box.innerHTML='<b></b><div class="tc-cap"></div><div class="tc-term"></div><div class="tc-ctl"><button class="prev">Prev</button><button class="play">Pause</button><button class="next">Next</button></div>';
+  box.querySelector('b').textContent=clip.title; tcRoot.appendChild(box);
+  let i=0, timer=null;
+  const show=()=>{box.querySelector('.tc-cap').textContent=(i+1)+'/'+frames.length+': '+frames[i].caption;box.querySelector('.tc-term').innerHTML=frames[i].html;};
+  const start=()=>{timer=setInterval(()=>{i=(i+1)%frames.length;show();},2200);box.querySelector('.play').textContent='Pause';};
+  const stop=()=>{clearInterval(timer);timer=null;box.querySelector('.play').textContent='Play';};
+  box.querySelector('.play').onclick=()=>timer?stop():start();
+  box.querySelector('.next').onclick=()=>{stop();i=(i+1)%frames.length;show();};
+  box.querySelector('.prev').onclick=()=>{stop();i=(i-1+frames.length)%frames.length;show();};
+  show(); start();
+}
+</script><!-- termcast:end -->
+<section data-spec="scenarios">
+    <h2>Scenarios</h2>
+    <div class="card" data-spec="scenario-1"><h3>1 - Healthy setup</h3><ol><li><code>:checkhealth beast.libs.searchcount</code>: every line OK, no warning.</li></ol></div>
+    <div class="card" data-spec="scenario-2"><h3>2 - Wrap messages switched off</h3><ol><li>The user adds the <code>s</code> flag to the message settings.</li><li>Health: WARNING that the "Search wrapped" notice cannot appear, naming the flag to remove.</li></ol></div>
+    <div class="card" data-spec="scenario-3"><h3>3 - Native count message still on</h3><ol><li>The user removes the <code>S</code> flag.</li><li>Health: WARNING that the native <code>[n/m]</code> would show next to the counter, naming the flag to add.</li></ol></div>
+  </section>
+
+  <section data-spec="behavior-rules">
+    <h2>Behavior rules</h2>
+    <ul>
+      <li>Text, position, colors, the <code>999+</code> cap and timing do not change.</li>
+      <li>The label shows only on the cursor line of the active window, while the search highlight is on and the cursor is on a match.</li>
+      <li>The statusline pill still reads the cached count and never scans.</li>
+      <li>No toast, message or log output is added.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success-criteria">
+    <h2>Success criteria</h2>
+    <ul>
+      <li>&#9744; No health warning on the real BeastVim setup.</li>
+      <li>&#9744; A wrong setting gives a specific warning.</li>
+      <li>&#9744; Label and pill behave as before (search, <code>n</code>, <code>N</code>, <code>:noh</code>, cursor moves, leaving the window).</li>
+      <li>&#9744; New screen tests added; the existing 18 pass.</li>
+      <li>&#9744; No bench regression (no bench exists, drawing cost does not rise).</li>
+      <li>&#9744; Tracker row <code>done</code> with rejected items and leads.</li>
+    </ul>
+  </section>
+
+  <section data-spec="out-of-scope">
+    <h2>Out of scope</h2>
+    <ul>
+      <li>The same deprecated hook in finder match highlighting and the log highlighter (their own runs).</li>
+      <li>The "Not found" and "Search wrapped" notices (messages lib).</li>
+      <li>A bench for this lib.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
