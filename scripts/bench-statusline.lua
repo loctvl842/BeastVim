@@ -154,10 +154,30 @@ function setups.heirline()
 			self.errors, self.warns, self.info, self.hints = c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 0
 		end,
 		update = { "DiagnosticChanged", "BufEnter" },
-		{ provider = function(self) return self.errors > 0 and ("E" .. self.errors .. " ") end, hl = { fg = "red" } },
-		{ provider = function(self) return self.warns > 0 and ("W" .. self.warns .. " ") end, hl = { fg = "orange" } },
-		{ provider = function(self) return self.info > 0 and ("I" .. self.info .. " ") end, hl = { fg = "cyan" } },
-		{ provider = function(self) return self.hints > 0 and ("H" .. self.hints .. " ") end, hl = { fg = "gray" } },
+		{
+			provider = function(self)
+				return self.errors > 0 and ("E" .. self.errors .. " ")
+			end,
+			hl = { fg = "red" },
+		},
+		{
+			provider = function(self)
+				return self.warns > 0 and ("W" .. self.warns .. " ")
+			end,
+			hl = { fg = "orange" },
+		},
+		{
+			provider = function(self)
+				return self.info > 0 and ("I" .. self.info .. " ")
+			end,
+			hl = { fg = "cyan" },
+		},
+		{
+			provider = function(self)
+				return self.hints > 0 and ("H" .. self.hints .. " ")
+			end,
+			hl = { fg = "gray" },
+		},
 	}
 	local Encoding = {
 		provider = function()

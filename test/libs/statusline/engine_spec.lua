@@ -193,7 +193,8 @@ t.describe("statusline engine", function()
 				vim.cmd.edit(base .. "/f")
 				local stl = require("beast.libs.statusline")
 				stl.setup({ left = { require("beast.libs.statusline.components.git_branch") } })
-				local ok, evaluated = pcall(vim.api.nvim_eval_statusline, "%!v:lua.require'beast.libs.statusline'.render()", { winid = vim.api.nvim_get_current_win() })
+				local ok, evaluated =
+					pcall(vim.api.nvim_eval_statusline, "%!v:lua.require'beast.libs.statusline'.render()", { winid = vim.api.nvim_get_current_win() })
 				vim.fn.delete(base, "rf")
 				return { ok = ok, shown = ok and evaluated.str or evaluated }
 			end)
