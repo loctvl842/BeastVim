@@ -115,14 +115,10 @@ function M.get(winid)
 	return entry.value or nil
 end
 
--- Row (0-indexed) to label for the redraw in progress; set by `on_win`, read by `on_line`.
-local label_row ---@type integer?
-local label_text ---@type string?
-
+---Draw the label for the window being redrawn: an ephemeral eol extmark on the cursor line.
 ---@param win integer
 ---@param buf integer
 local function on_win(_, win, buf)
-	label_row = nil
   -- stylua: ignore
   if win ~= api.nvim_get_current_win() or vim.bo[buf].buftype ~= "" or vim.v.hlsearch ~= 1 then return false end
 	local entry = memo[win]
@@ -137,17 +133,8 @@ local function on_win(_, win, buf)
 	local result = entry.value
   -- stylua: ignore
   if not result then return false end
-	label_row = cursor[1] - 1
-	label_text = result.text
-end
-
----@param buf integer
----@param row integer
-local function on_line(_, _, buf, row)
-	-- stylua: ignore
-	if row ~= label_row then return end
-	api.nvim_buf_set_extmark(buf, NS, row, 0, {
-		virt_text = { { "  " }, { " " .. label_text .. " ", "BeastSearchCountFloat" } },
+	api.nvim_buf_set_extmark(buf, NS, cursor[1] - 1, 0, {
+		virt_text = { { "  " }, { " " .. result.text .. " ", "BeastSearchCountFloat" } },
 		virt_text_pos = "eol",
 		ephemeral = true,
 	})
@@ -169,7 +156,7 @@ end
 
 function M.setup()
 	require("beast").apply_highlights("beast.libs.searchcount.highlights")
-	api.nvim_set_decoration_provider(NS, { on_win = on_win, on_line = on_line })
+	api.nvim_set_decoration_provider(NS, { on_win = on_win })
 
 	local group = api.nvim_create_augroup("BeastSearchCount", { clear = true })
 
