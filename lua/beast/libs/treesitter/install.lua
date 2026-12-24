@@ -76,22 +76,15 @@ local function parse_inherits(path)
 	return langs
 end
 
---- Download a single query file, cleaning up empty/failed results (e.g. a 404
---- for a language that has no such query upstream) so the install dir never
---- shadows a builtin query with an empty file. `on_done(ok)` reports whether a
---- non-empty file now exists at `target`.
+--- Download a single query file. A failed request (e.g. a 404 for a language that
+--- has no such query upstream) leaves no file, so the install dir never shadows a
+--- builtin query. `on_done(ok)` reports whether the file was written.
 ---@param url string
 ---@param target string
 ---@param on_done fun(ok: boolean)
 local function download_query(url, target, on_done)
-	async_cmd({ "curl", "--silent", "--fail", "-L", url, "--output", target }, nil, function(ok)
-		local st = uv.fs_stat(target)
-		if not ok or not st or st.size == 0 then
-			pcall(uv.fs_unlink, target)
-			on_done(false)
-			return
-		end
-		on_done(true)
+	vim.net.request(url, { outpath = target }, function(err)
+		on_done(not err)
 	end)
 end
 
@@ -285,109 +278,94 @@ function M.install(lang, url, revision, opts, on_done)
 	vim.notify(string.format("[beast.treesitter] Installing %s parser...", lang), vim.log.levels.INFO)
 
 	-- Step 1: Download tarball
-	async_cmd(
-		{
-			"curl",
-			"--silent",
-			"--fail",
-			"--show-error",
-			"--retry",
-			"3",
-			"-L",
-			tarball_url,
-			"--output",
-			tarball,
-		},
-		nil,
-		function(ok, output)
-			if not ok then
-				on_done(false, "Download failed: " .. output)
+	vim.net.request(tarball_url, { outpath = tarball }, function(err)
+		if err then
+			on_done(false, "Download failed: " .. err)
+			return
+		end
+
+		-- Step 2: Extract tarball
+		vim.fs.mkdir(extract_dir, { parents = true })
+		async_cmd({ "tar", "-xzf", tarball, "-C", extract_dir }, nil, function(ok2, output2)
+			-- Clean up tarball
+			pcall(uv.fs_unlink, tarball)
+
+			if not ok2 then
+				rm(extract_dir)
+				on_done(false, "Extraction failed: " .. output2)
 				return
 			end
 
-			-- Step 2: Extract tarball
-			vim.fs.mkdir(extract_dir, { parents = true })
-			async_cmd({ "tar", "-xzf", tarball, "-C", extract_dir }, nil, function(ok2, output2)
-				-- Clean up tarball
-				pcall(uv.fs_unlink, tarball)
-
-				if not ok2 then
-					rm(extract_dir)
-					on_done(false, "Extraction failed: " .. output2)
-					return
+			-- Find the extracted directory (GitHub archives as {repo}-{ref}/)
+			local extracted = nil
+			for name, type in vim.fs.dir(extract_dir) do
+				if type == "directory" then
+					extracted = fs.joinpath(extract_dir, name)
+					break
 				end
+			end
 
-				-- Find the extracted directory (GitHub archives as {repo}-{ref}/)
-				local extracted = nil
-				for name, type in vim.fs.dir(extract_dir) do
-					if type == "directory" then
-						extracted = fs.joinpath(extract_dir, name)
-						break
-					end
-				end
-
-				if not extracted then
-					rm(extract_dir)
-					on_done(false, "Could not find extracted directory")
-					return
-				end
-
-				-- Rename to a clean path
-				rm(source_dir)
-				uv.fs_rename(extracted, source_dir)
+			if not extracted then
 				rm(extract_dir)
+				on_done(false, "Could not find extracted directory")
+				return
+			end
 
-				-- Determine compile location
-				local compile_dir = source_dir
-				if opts.location then
-					compile_dir = fs.joinpath(source_dir, opts.location)
-				end
+			-- Rename to a clean path
+			rm(source_dir)
+			uv.fs_rename(extracted, source_dir)
+			rm(extract_dir)
 
-				-- Step 3: Compile with tree-sitter build (after `generate` for grammars
-				-- that do not ship a generated parser.c)
-				local parser_output = fs.joinpath(compile_dir, "parser.so")
-				local function build()
-					async_cmd({ "tree-sitter", "build", "-o", parser_output }, { cwd = compile_dir }, function(ok3, output3)
-						if not ok3 then
-							rm(source_dir)
-							on_done(false, "Compilation failed: " .. output3)
-							return
-						end
+			-- Determine compile location
+			local compile_dir = source_dir
+			if opts.location then
+				compile_dir = fs.joinpath(source_dir, opts.location)
+			end
 
-						-- Step 4: Copy parser.so to install dir
-						local target = fs.joinpath(parser_dir, lang .. ".so")
-						local copy_ok, copy_err = uv.fs_copyfile(parser_output, target)
+			-- Step 3: Compile with tree-sitter build (after `generate` for grammars
+			-- that do not ship a generated parser.c)
+			local parser_output = fs.joinpath(compile_dir, "parser.so")
+			local function build()
+				async_cmd({ "tree-sitter", "build", "-o", parser_output }, { cwd = compile_dir }, function(ok3, output3)
+					if not ok3 then
+						rm(source_dir)
+						on_done(false, "Compilation failed: " .. output3)
+						return
+					end
 
-						if not copy_ok then
-							rm(source_dir)
-							on_done(false, "Copy failed: " .. tostring(copy_err))
-							return
-						end
+					-- Step 4: Copy parser.so to install dir
+					local target = fs.joinpath(parser_dir, lang .. ".so")
+					local copy_ok, copy_err = uv.fs_copyfile(parser_output, target)
 
-						-- Step 5: Install query files then finish
-						install_queries(lang, compile_dir, function()
-							rm(source_dir)
-							vim.notify(string.format("[beast.treesitter] Parser installed: %s", lang), vim.log.levels.INFO)
-							on_done(true)
-						end)
+					if not copy_ok then
+						rm(source_dir)
+						on_done(false, "Copy failed: " .. tostring(copy_err))
+						return
+					end
+
+					-- Step 5: Install query files then finish
+					install_queries(lang, compile_dir, function()
+						rm(source_dir)
+						vim.notify(string.format("[beast.treesitter] Parser installed: %s", lang), vim.log.levels.INFO)
+						on_done(true)
 					end)
-				end
+				end)
+			end
 
-				if opts.generate then
-					async_cmd({ "tree-sitter", "generate" }, { cwd = compile_dir }, function(okg, outg)
-						if not okg then
-							rm(source_dir)
-							on_done(false, "Generate failed: " .. outg)
-							return
-						end
-						build()
-					end)
-				else
+			if opts.generate then
+				async_cmd({ "tree-sitter", "generate" }, { cwd = compile_dir }, function(okg, outg)
+					if not okg then
+						rm(source_dir)
+						on_done(false, "Generate failed: " .. outg)
+						return
+					end
 					build()
-				end
-			end)
-		end
-	)
+				end)
+			else
+				build()
+			end
+		end)
+	end)
 end
 
 return M

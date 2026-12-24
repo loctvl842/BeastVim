@@ -11,23 +11,16 @@ t.describe("treesitter install", function()
 			-- The harness data dir is shared between runs: use a fresh one so no earlier file hides a download.
 			vim.env.XDG_DATA_HOME = vim.fn.tempname()
 			---Stub the downloader. `ok` decides whether every request succeeds; a successful
-			---request writes `body` to the target file, a failed one leaves nothing.
+			---request writes a query to `opts.outpath`, a failed one leaves nothing, as the real one does.
 			---@param ok boolean
 			_G.stub_download = function(ok)
-				vim.system = function(cmd, _, on_exit)
-					local out
-					for i, arg in ipairs(cmd) do
-						if arg == "--output" then
-							out = cmd[i + 1]
-						end
-					end
-					if ok and out then
-						vim.fn.writefile({ "; query" }, out)
+				vim.net.request = function(_, opts, on_response)
+					if ok then
+						vim.fn.writefile({ "; query" }, opts.outpath)
 					end
 					vim.schedule(function()
-						on_exit({ code = ok and 0 or 22, stdout = "", stderr = ok and "" or "404" })
+						on_response(not ok and "Request failed with status 404" or nil, { status = ok and 200 or 404 })
 					end)
-					return {}
 				end
 			end
 			---Run `ensure_queries` and wait for the callback.
