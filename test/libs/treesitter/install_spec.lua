@@ -3,12 +3,13 @@ local t = require("test.testutil")
 local n = h.n
 
 -- Parser and query installer (lua/beast/libs/treesitter/install.lua). Downloads are stubbed, so
--- the spec needs neither the network nor a compiler. The harness redirects stdpath("data"), so
--- everything is written to a scratch directory.
+-- the spec needs neither the network nor a compiler. Everything is written to a scratch directory.
 t.describe("treesitter install", function()
 	t.before_each(function()
 		h.clear()
 		n.exec_lua(function()
+			-- The harness data dir is shared between runs: use a fresh one so no earlier file hides a download.
+			vim.env.XDG_DATA_HOME = vim.fn.tempname()
 			---Stub the downloader. `ok` decides whether every request succeeds; a successful
 			---request writes `body` to the target file, a failed one leaves nothing.
 			---@param ok boolean
