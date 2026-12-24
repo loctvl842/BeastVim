@@ -210,4 +210,41 @@ t.describe("searchcount", function()
 			end)
 		end)
 	end)
+
+	t.describe("health", function()
+		---Run the health check with `shortmess` set to `sm`, return the recorded warnings.
+		---@param sm string
+		---@return string[]
+		local function warnings(sm)
+			return n.exec_lua(function(value)
+				_G.Toast = function() end
+				vim.o.shortmess = value
+				local out = {}
+				for _, kind in ipairs({ "start", "ok", "info", "error" }) do
+					vim.health[kind] = function() end
+				end
+				vim.health.warn = function(msg)
+					out[#out + 1] = msg
+				end
+				require("beast.libs.searchcount.health").check()
+				return out
+			end, sm)
+		end
+
+		t.it("does not warn when S is set and s is not", function()
+			t.eq({}, warnings("ltToOCFcS"))
+		end)
+
+		t.it("warns when s hides the wrap messages", function()
+			local warns = warnings("ltToOCFcSs")
+			t.eq(1, #warns)
+			t.matches("shortmess has s", warns[1])
+		end)
+
+		t.it("warns when S is missing", function()
+			local warns = warnings("ltToOCFc")
+			t.eq(1, #warns)
+			t.matches("shortmess lacks S", warns[1])
+		end)
+	end)
 end)
