@@ -55,33 +55,65 @@ function M.total_width(items, default_sep)
 	return total
 end
 
+---Format string for one component: `%#GroupName#text%*` per fragment (`%*` resets at each fragment
+---boundary, which makes truncation safer: no highlight bleed across cuts).
+---@param fragments Beast.Statusline.Fragment[]
+---@return string
+local function fragments_text(fragments)
+	local parts = {}
+	for _, frag in ipairs(fragments) do
+		local group = hlgroup.ensure(frag.hl)
+		local text = frag.text or ""
+		-- `%` starts a statusline item: a literal one (branch `fix/100%x`, an author name) must be
+		-- doubled, or Neovim raises E539 and resets 'statusline' (:help 'statusline', "%%").
+		if text:find("%", 1, true) then
+			text = text:gsub("%%", "%%%%")
+		end
+		if group then
+			parts[#parts + 1] = "%#" .. group .. "#"
+			parts[#parts + 1] = text
+			parts[#parts + 1] = "%*"
+		else
+			parts[#parts + 1] = text
+		end
+	end
+	return table.concat(parts)
+end
+
+---Text built from an event-cached component's fragments, kept while that cached table lives.
+---A cached component hands back the very same fragments table on every redraw, so its text is
+---built once instead of on each one. Weak keys: an invalidated cache entry takes its text with it.
+---@type table<table, { gen: integer, str: string }>
+local text_cache = setmetatable({}, { __mode = "k" })
+
+---@param item Beast.Statusline.VisibleItem
+---@return string
+local function item_text(item)
+	local fragments = item.fragments
+	-- Only event-cached results are the same table next time; a provider that runs on every
+	-- redraw returns a new one, so remembering its text would only fill the cache.
+	if not item.cached then
+		return fragments_text(fragments)
+	end
+	-- A colorscheme refresh clears the highlight groups; older text names groups that are gone.
+	local gen = hlgroup.generation()
+	local hit = text_cache[fragments]
+	if hit and hit.gen == gen then
+		return hit.str
+	end
+	local str = fragments_text(fragments)
+	text_cache[fragments] = { gen = gen, str = str }
+	return str
+end
+
 ---Assemble a list of visible components into a statusline format string for one section.
----
----For each fragment we emit `%#GroupName#text%*`. Adjacent fragments within the same
----component share their own highlight; `%*` resets at each fragment boundary, which is
----negligibly more characters but makes truncation safer (no highlight bleed across cuts).
 ---@param items Beast.Statusline.VisibleItem[]
 ---@param default_sep string
 ---@return string
 function M.assemble(items, default_sep)
 	local parts = {}
 	for i, item in ipairs(items) do
-		for _, frag in ipairs(item.fragments) do
-			local group = hlgroup.ensure(frag.hl)
-			local text = frag.text or ""
-			-- `%` starts a statusline item: a literal one (branch `fix/100%x`, an author name) must be
-			-- doubled, or Neovim raises E539 and resets 'statusline' (:help 'statusline', "%%").
-			if text:find("%", 1, true) then
-				text = text:gsub("%%", "%%%%")
-			end
-			if group then
-				parts[#parts + 1] = "%#" .. group .. "#"
-				parts[#parts + 1] = text
-				parts[#parts + 1] = "%*"
-			else
-				parts[#parts + 1] = text
-			end
-		end
+		parts[#parts + 1] = item_text(item)
 		if i < #items then
 			local sep = item.spec.separator or default_sep
 			if sep and sep ~= "" then

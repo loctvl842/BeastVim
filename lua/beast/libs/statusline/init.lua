@@ -147,7 +147,8 @@ local function build_visible_items(ids, ctx)
 	for _, comp_id in ipairs(ids) do
 		local fragments = eval_component(comp_id, ctx)
 		if fragments and #fragments > 0 then
-			items[#items + 1] = { spec = state.components[comp_id], fragments = fragments }
+			local spec = state.components[comp_id]
+			items[#items + 1] = { spec = spec, fragments = fragments, cached = spec.update ~= nil and #spec.update > 0 }
 		end
 	end
 	return items

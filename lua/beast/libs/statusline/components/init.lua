@@ -48,6 +48,7 @@
 ---@class Beast.Statusline.VisibleItem
 ---@field spec Beast.Statusline.ComponentSpec
 ---@field fragments Beast.Statusline.Fragment[]
+---@field cached boolean                         Fragments come from the event-gated cache (the same table every redraw).
 
 -- =========================================================================
 -- Public API

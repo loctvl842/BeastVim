@@ -6,6 +6,8 @@ local PREFIX = "BeastStl_"
 ---`created`:    group_name -> true. Avoids re-issuing nvim_set_hl for already-created groups.
 local name_cache = {}
 local created = {}
+---Bumped by `clear_all()`: text built against an older generation names groups that no longer exist.
+local generation = 0
 
 local M = {}
 
@@ -115,6 +117,12 @@ function M.clear_all()
 	end
 	name_cache = {}
 	created = {}
+	generation = generation + 1
+end
+
+---@return integer
+function M.generation()
+	return generation
 end
 
 return M
