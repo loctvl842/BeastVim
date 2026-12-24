@@ -40,25 +40,15 @@ local function get_parent_nodes(langtree, range)
 		return
 	end
 
+	-- `child_with_descendant` descends from the root without rebuilding the
+	-- parent chain bottom-up.
 	local ret = {} ---@type TSNode[]
-	-- `child_with_descendant` (Nvim 0.11+) lets us descend without rebuilding
-	-- the parent chain bottom-up; fall back to `:parent()` on older versions.
-	---@diagnostic disable-next-line: undefined-field
-	if root.child_with_descendant ~= nil then
-		local p = root ---@type TSNode?
-		while p do
-			ret[#ret + 1] = p
-			---@diagnostic disable-next-line: undefined-field
-			p = p:child_with_descendant(node)
-		end
-		ret[#ret + 1] = node
-	else
-		local p = node ---@type TSNode?
-		while p do
-			table.insert(ret, 1, p)
-			p = p:parent()
-		end
+	local p = root ---@type TSNode?
+	while p do
+		ret[#ret + 1] = p
+		p = p:child_with_descendant(node)
 	end
+	ret[#ret + 1] = node
 
 	return ret
 end
@@ -94,14 +84,12 @@ local function context_range(node, bufnr, query)
 	range[3] = range[1] + 1
 	range[4] = 0
 
-	-- `max_start_depth = 0` restricts matching to `node` itself (a perf hint on
-	-- Nvim 0.10+, ignored earlier).
+	-- `max_start_depth = 0` restricts matching to `node` itself.
 	for _, match in query:iter_matches(node, bufnr, 0, -1, { max_start_depth = 0 }) do
 		local is_context = false
 
 		for id, nodes in pairs(match) do
-			-- Nvim 0.9 yields a single TSNode, 0.10+ yields a list.
-			local node0 = type(nodes) == "table" and nodes[#nodes] or nodes
+			local node0 = nodes[#nodes]
 			local srow, scol, erow, ecol = node0:range()
 			local name = query.captures[id]
 

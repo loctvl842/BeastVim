@@ -211,19 +211,6 @@ end
 -- CONTENT HIGHLIGHTING
 -- ===========================================================================
 
----@param buf_query vim.treesitter.highlighter.Query
----@param capture integer
----@return integer?
-local function get_hl(buf_query, capture)
-	---@diagnostic disable-next-line: invisible
-	if buf_query.get_hl_from_capture then
-		---@diagnostic disable-next-line: invisible
-		return buf_query:get_hl_from_capture(capture)
-	end
-	---@diagnostic disable-next-line: invisible
-	return buf_query.hl_cache[capture]
-end
-
 --- Re-create the source buffer's treesitter highlights inside the context
 --- buffer by replaying its captures against the pinned ranges.
 ---@param bufnr integer
@@ -267,14 +254,15 @@ local function highlight_contexts(bufnr, ctx_bufnr, contexts)
 
 					local msrow = offset + (nsrow - start_row)
 					local merow = offset + (nerow - start_row)
-					local priority = tonumber(metadata.priority) or (vim.hl and vim.hl.priorities.treesitter) or vim.highlight.priorities.treesitter
+					local priority = tonumber(metadata.priority) or vim.hl.priorities.treesitter
 					local conceal = metadata.conceal or (metadata[capture] and metadata[capture].conceal)
 
 					add_extmark(ctx_bufnr, msrow, nscol, {
 						end_row = merow,
 						end_col = necol,
 						priority = priority + pri_offset,
-						hl_group = get_hl(buf_query, capture),
+						---@diagnostic disable-next-line: invisible
+						hl_group = buf_query:get_hl_from_capture(capture),
 						conceal = conceal,
 					})
 					pri_offset = pri_offset + 1
