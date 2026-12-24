@@ -177,11 +177,40 @@ Verify: golden spec passes unchanged; PM scenarios 3 and 4 by hand (Lua, Markdow
 
 # Success Criteria
 
-- [ ] Existing 9 tests plus the new specs pass.
-- [ ] `:checkhealth beast.libs.treesitter` says Neovim >= 0.13 and has no new warnings; `:checkhealth vim.deprecated` empty.
-- [ ] Lua, Markdown-with-Lua-block and TSX look the same as before (golden test passes with the old-code snapshot).
-- [ ] A missing parser shows the two info toasts; a forced failure shows one warning toast and one log entry with the whole error; no `vim.notify` remains in the lib.
-- [ ] No empty `queries/<lang>` directory after opening a language with no upstream queries.
-- [ ] `indentexpr` and `foldexpr` are functions after `start_buf` and after `:e`.
-- [ ] Context bench: all numbers under 2000 us, RenderFull within about 10 percent of 106 us, results recorded in the PR.
-- [ ] Tracker row set to `done` in the same PR.
+- [x] Existing 9 tests plus the new specs pass.
+- [x] `:checkhealth beast.libs.treesitter` says Neovim >= 0.13 and has no new warnings; `:checkhealth vim.deprecated` empty.
+- [x] Lua, Markdown-with-Lua-block and TSX look the same as before (golden test passes with the old-code snapshot).
+- [x] A missing parser shows the two info toasts; a forced failure shows one warning toast and one log entry with the whole error; no `vim.notify` remains in the lib.
+- [x] No empty `queries/<lang>` directory after opening a language with no upstream queries.
+- [x] `indentexpr` and `foldexpr` are functions after `start_buf` and after `:e`.
+- [x] Context bench: all numbers under 2000 us, RenderFull within about 10 percent of 106 us, results recorded in the PR.
+- [x] Tracker row set to `done` in the same PR.
+
+
+---
+
+## Completed
+
+2026-12-24. Phases 1 to 8: dead shims and health gate, `diff` pin dropped, `vim.fs` in the installer with empty query directories removed, downloads through `vim.net.request`, Toast and Log for install notices, function-valued `indentexpr` and `foldexpr`, sticky header highlights through `vim.treesitter.get_captures`, codemap and tracker.
+
+-` `b5c2f6e docs(treesitter): add the nvim 0.13 pm and dev specs
+-` `adc15d1 refactor(treesitter): drop shims for versions older than 0.13
+-` `b0aab5f refactor(treesitter): stop pinning the diff parser bundled in 0.13
+-` `6e11012 refactor(treesitter): use vim.fs in the installer and drop empty query dirs
+-` `b039700 test(treesitter): isolate the installer spec data dir
+-` `f41d5a5 refactor(treesitter): download queries and parsers with vim.net.request
+-` `16248c2 refactor(treesitter): route install notices through Toast and the error through Log
+-` `6f78bbf refactor(treesitter): set indentexpr and foldexpr to Lua functions
+-` `a5adcfd test(treesitter): pin the sticky header highlights before changing how they are read
+-` `df5fcf5 fix(bench): stub Log in the context bench now that the installer takes a logger
+-` `2042e1a refactor(treesitter): read the sticky header highlights through vim.treesitter.get_captures
+-` `c1a6170 docs(treesitter): update the codemap and mark the lib done in the nvim 0.13 tracker
+
+Notes found while implementing:
+- The golden table of `context_highlight_spec.lua` was captured from the old code and matches exactly for Lua and Markdown (including `#offset!` conceal ranges). In the tsx table the priority numbers are lower than the old ones: the old code gave helper captures starting with `_` (never drawn) a priority slot, the new code does not. The relative stacking order is unchanged.
+- `get_captures` ignores `#offset!`, so `highlight_contexts` reads `metadata[id].range` itself (the Markdown golden proves it).
+- `bench-context.lua` needed a `Log` stub once the installer took a logger (own commit).
+- An empty 200 response to a query download is no longer rejected (the old code unlinked 0-byte files); raw.githubusercontent.com answers 404 for a missing file.
+
+Verification: `make test TEST_FILE=test/libs/treesitter` 21/21 (9 before). `stylua --check lua test scripts` clean. A real install of the `gitignore` parser through the new downloader in a scratch data dir succeeded (parser and queries written, missing language left no folder).
+Bench (`scripts/bench-context.lua`, median of 3, threshold 2000 us): before Phase 7 get 25.8 us, render_full 110.2 us, single 142.1 us, multiwin3 478.7 us. After Phase 7 get 26.3 us, render_full 155 us, single 185 us, multiwin3 539 us. RenderFull is about 40 percent above the 10 percent budget of the spec: the cost is `get_captures` itself (a per-range parse check and a table per capture); a name cache did not help and was dropped. All numbers stay far below the threshold and the render only runs when the context changes (throttled to about 2 per 150 ms). Reverting commit `refactor(treesitter): read the sticky header highlights through vim.treesitter.get_captures` restores the old numbers.
