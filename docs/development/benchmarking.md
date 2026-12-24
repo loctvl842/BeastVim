@@ -36,7 +36,7 @@ Each runs in `nvim --clean --headless -l <file>`, stubs out the parts of BeastVi
 | `bench-explorer.lua` | `beast.libs.explorer` | mixed-scenario render p50 | **< 2000 µs** (warn: 500 µs) | full tree paint |
 | `bench-finder-matcher.lua` | `beast.libs.finder.matcher` | match on 90k items | full-scan **< 80 ms**, subset path **< 50 ms** | 1-char vs 3-char paths |
 | `bench-statuscolumn.lua` | `beast.libs.statuscolumn` | per-line median (200 lines × 1000 renders) | **< 5 µs/line** (warn: 2 µs) | per redraw §3 cost driver — keep this lean |
-| `bench-statusline.lua` | `beast.libs.statusline` | full-bar render p50 | **< 1000 µs** (warn: 50 µs) | compares against lualine if installed |
+| `bench-statusline.lua` | `beast.libs.statusline` | full-bar render p50 | **< 1000 µs** (warn: 50 µs) | median of 9 runs; compares against lualine, heirline, mini.statusline and windline when cloned under `.deps/bench-plugins/` (clone commands in the script header) |
 | `bench-tabline.lua` | `beast.libs.tabline` | full-bar render p50 | **< 1000 µs** (warn: 50 µs) | compares against bufferline if installed |
 | `bench-key-hint.lua` | `beast.libs.key.hint` | `hint_open` p50 + `index_build` p50 | open **< 5 ms**, index **< 500 µs** | trigger → window-visible proxy |
 | `bench-log.lua` | `beast.log` | suppressed call, written entry, 100 KB entry, `Log.setup`, rotation main-loop stall | suppressed **< 500 ns** (interpreter), written **< 50 µs**, 100 KB **< 2 ms**, setup **< 2 ms**, stall **< 20 ms** (warn: 5 ms) | runs against a private state dir, never the real `beast.log`; JIT is off because a suppressed call is otherwise optimized away |

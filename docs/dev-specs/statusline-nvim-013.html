@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: statusline 0.13</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th,td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; overflow-wrap:anywhere; }
+  .badge { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; margin-right:4px; }
+  .muted { color:var(--muted); font-size:14px; } li { margin:3px 0; }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>Dev spec: statusline 0.13</h1>
+    <p>Four small changes in <code>lua/beast/libs/statusline/</code>, one phase each, one PR: 0.13 health floor, <code>nvim_strwidth</code>, <code>vim.diagnostic.count</code>, and <code>%</code> escaping in <code>util.assemble</code> (bug: branch <code>fix/100%x</code> gives E539 and resets 'statusline'). Phase 4 adds the first engine specs against current code, then a failing <code>%</code> spec, then the fix. Baseline: 3/3 tests, 4.56 us/render.</p>
+    <p class="muted">PM spec: <code>docs/pm-specs/statusline-nvim-013.md</code></p>
+  </header>
+
+  <section data-spec="research">
+    <h2>Research</h2>
+    <div class="card">
+      <b>Searched</b> <code>strdisplaywidth</code>, <code>diagnostic.get</code>, <code>nvim-0.10</code>, <code>%</code> handling, users of <code>assemble</code>, existing tests, CODEMAP.<br>
+      <b>Found</b> width call only at <code>init.lua:67</code>, <code>util.lua:13,36</code>; <code>assemble</code> called only from <code>init.lua:282-286</code>; no component emits raw <code>%</code> items; only <code>git_branch_spec</code> exists.<br>
+      <b>Decision</b> <b>Use</b> the builtins (<code>%%</code>, <code>nvim_strwidth</code>, <code>vim.diagnostic.count</code>); <b>Build</b> only the new specs, reusing the harness and bench.
+    </div>
+  </section>
+
+  <section data-spec="files">
+    <h2>Files</h2>
+    <table>
+      <tr><th>Path</th><th>New / modified</th><th>What</th></tr>
+      <tr><td><code>statusline/health.lua</code></td><td>modified</td><td>0.13 floor</td></tr>
+      <tr><td><code>statusline/init.lua</code></td><td>modified</td><td><code>nvim_strwidth</code> (line 67)</td></tr>
+      <tr><td><code>statusline/util.lua</code></td><td>modified</td><td><code>nvim_strwidth</code> (13, 36); <code>%</code> escape in <code>assemble</code></td></tr>
+      <tr><td><code>statusline/components/diagnostics.lua</code></td><td>modified</td><td><code>vim.diagnostic.count</code></td></tr>
+      <tr><td><code>statusline/components/init.lua</code></td><td>modified</td><td>drop the "pass through" doc line</td></tr>
+      <tr><td><code>test/libs/statusline/diagnostics_spec.lua</code>, <code>engine_spec.lua</code></td><td>new</td><td>characterization and bug specs</td></tr>
+      <tr><td><code>docs/CODEMAP/libraries.md</code>, <code>nvim-0.13/TRACKER.md</code></td><td>modified</td><td>docs, tracker row</td></tr>
+    </table>
+  </section>
+
+  <section data-spec="phases">
+    <h2>Phases</h2>
+    <div class="card" data-spec="phase-1">
+      <h3>Phase 1 - Health floor 0.13 <span class="badge">P4</span><span class="badge">risk low</span></h3>
+      <p>Gate on <code>nvim-0.13</code> with matching messages. Verify with <code>:checkhealth beast.libs.statusline</code>.</p>
+      <p class="muted">Commit: refactor(statusline): require nvim 0.13 in the health check</p>
+    </div>
+    <div class="card" data-spec="phase-2">
+      <h3>Phase 2 - nvim_strwidth <span class="badge">P3</span><span class="badge">risk low</span></h3>
+      <p>Swap the width call at three sites (same width for all emitted text, only a tab differs). Bench before and after.</p>
+      <p class="muted">Commit: perf(statusline): measure fragment width with nvim_strwidth</p>
+    </div>
+    <div class="card" data-spec="phase-3">
+      <h3>Phase 3 - vim.diagnostic.count <span class="badge">P2</span><span class="badge">risk low</span></h3>
+      <p>1. Characterization spec first (all levels, subset, none), passing on current code. 2. Swap to <code>vim.diagnostic.count(nil)</code>. 3. Spec unchanged.</p>
+      <p class="muted">Commit: perf(statusline): count diagnostics with vim.diagnostic.count</p>
+    </div>
+    <div class="card" data-spec="phase-4">
+      <h3>Phase 4 - Escape % in fragment text <span class="badge">P1</span><span class="badge">risk medium</span></h3>
+      <p>1. Engine specs passing today: <code>assemble</code> shape, <code>truncate.fit</code> priority drop, cache gating. 2. Failing specs: unit (<code>fix/100%x</code> becomes <code>fix/100%%x</code>, eval does not raise), end to end via <code>git_branch</code>, width measured on raw text. 3. Escape in <code>assemble</code> with a <code>find</code> fast path. 4. Doc line. 5. Verify: specs, bench, tmux E2E.</p>
+      <p class="muted">Commits: test(statusline): cover the engine; fix(statusline): escape % in fragment text</p>
+    </div>
+    <div class="card" data-spec="phase-5a">
+      <h3>Phase 5 - Cache the assembled text <span class="badge">PM change 5, added at implementation</span><span class="badge">risk medium</span></h3>
+      <p>A weak-keyed cache of each event-cached component's assembled text (regenerated after a colorscheme refresh via <code>hlgroup.generation()</code>), and <code>nvim_get_option_value</code> in <code>context.lua</code>. Spec first: highlight groups are re-created after <code>clear_all</code>.</p>
+    </div>
+    <div class="card" data-spec="phase-6">
+      <h3>Phase 6 - Fair bench against lualine, heirline, mini.statusline, windline <span class="badge">added at implementation</span></h3>
+      <p>Shipped first: median of 9 runs, <code>nvim_eval_statusline</code> of each plugin's own string, one Nvim process each. The old lualine number was a mis-measurement.</p>
+    </div>
+    <div class="card" data-spec="phase-5">
+      <h3>Phase 7 - Docs and tracker <span class="badge">risk low</span></h3>
+      <p>CODEMAP statusline section; tracker row to <code>done</code> with P5 dropped and the rejected list in Notes, lead on <code>IGNORED_FILETYPES</code>.</p>
+      <p class="muted">Commit: docs(statusline): update codemap and the 0.13 tracker</p>
+    </div>
+  </section>
+
+  <section data-spec="testing">
+    <h2>Testing strategy</h2>
+    <ul>
+      <li><code>make test TEST_FILE=test/libs/statusline</code> after every phase; <code>make test-parallel</code> before the PR.</li>
+      <li>Bench <code>scripts/bench-statusline.lua</code> before Phase 2, after Phases 2 and 4 (baseline 4.56 us, hard limit 1000 us).</li>
+      <li><code>stylua</code> on touched files.</li>
+      <li>Manual in tmux with <code>NVIM_APPNAME=BeastVim-statusline-nvim-013</code>: PM scenarios 1 to 4 and the health report.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success">
+    <h2>Success criteria</h2>
+    <ul>
+      <li>&#9744; Branch <code>fix/100%x</code>: full bar stays and shows the name; author with <code>%</code> shows literally.</li>
+      <li>&#9744; Ordinary branches render byte for byte as before.</li>
+      <li>&#9744; Diagnostic counts, colors, hiding unchanged (spec).</li>
+      <li>&#9744; Health mentions 0.13, no new warnings.</li>
+      <li>&#9744; Tests pass, new specs exist; no bench regression against 4.56 us.</li>
+      <li>&#9744; Tracker row done; worktree <code>BeastVim-statusline-nvim-013</code>, branch <code>feat/statusline-nvim-013</code>, one PR.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

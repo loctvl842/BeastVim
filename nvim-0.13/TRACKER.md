@@ -40,7 +40,7 @@ One row per lib under `lua/beast/libs/`. Driven by the temporary `/nvim-013-upgr
 | session | in progress | | Review done. Scope `:restart` coexistence in flight: `docs/pm-specs/session-nvim-013.md`, `docs/dev-specs/session-nvim-013.md`, branch `fix/session-restart`. |
 | starter | todo | | Already applied before the review: `BufModifiedSet` replaced via `Util.modified.on_change`. |
 | statuscolumn | todo | |  |
-| statusline | todo | |  |
+| statusline | done | statusline-nvim-013 (#PR) | Added at implementation: render speed (the assembled text of event-cached components is built once, `nvim_get_option_value` in the context) and a fair bench (the old lualine number was a mis-measurement). Dropped: P5 SSH host badge (new feature, only useful over SSH). Rejected: `%0{}`, `%#(...%#)` (identical spans, longer string), item-group `%=`/`%<` (the lib emits no groups), Lua-function 'statusline' (invalid type), a global render function (0.19 us for a global), `nvim__redraw` (internal), `vim.fs` in `git_branch`, `vim.diagnostic.status()` (current buffer only, raw `%#` strings), `v:useractive`, `Iter:count`, `vim.pos`, `DirReadPost`, `filetype=directory`. Lead: `IGNORED_FILETYPES` lacks `beast-key-hint` and `beast-explorer-prompt`. |
 | tabline | todo | | Already applied before the review: `BufModifiedSet` replaced via `Util.modified.on_change`. |
 | toast | todo | |  |
 | treesitter | todo | |  |

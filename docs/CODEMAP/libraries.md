@@ -720,9 +720,9 @@ statusline/
 ├── init.lua          ← setup(), render(), state owner, autocmd registration
 ├── config.lua        ← defaults (left/center/right, separator, priority, marker)
 ├── context.lua       ← build per-render ctx from g:statusline_winid
-├── hlgroup.lua       ← deterministic BeastStl_<hash> groups, palette alias resolution
+├── hlgroup.lua       ← deterministic BeastStl_<hash> groups, palette alias resolution, generation() (bumped by clear_all)
 ├── highlights.lua    ← ColorScheme refresh hook (clear_all + redrawstatus)
-├── util.lua          ← fragment width, assemble, IGNORED_FILETYPES, file_bound
+├── util.lua          ← fragment width (nvim_strwidth), assemble (escapes `%`; text of event-cached components is built once per cached table, regenerated after a colorscheme refresh), IGNORED_FILETYPES, file_bound
 ├── truncate.lua      ← cross-region priority drop until total fits width
 └── components/
     ├── init.lua          ← barrel + types
@@ -737,6 +737,7 @@ statusline/
 ```
 
 API: `stl.setup({ left = {...}, right = {...} })` — components are tables.
+Tests: `test/libs/statusline/{git_branch,diagnostics,engine}_spec.lua`. Bench: `scripts/bench-statusline.lua` (fair comparison with lualine, heirline, mini.statusline, windline).
 `util.file_bound(compute)` — caches per real-file buffer, persists on transient UI buffers.
 
 ---
