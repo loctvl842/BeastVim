@@ -788,16 +788,17 @@ Tests: `test/libs/bigfile/{bigfile,guards}_spec.lua`. Bench: `bench-ux.sh scroll
 
 ```
 searchcount/
-├── init.lua       ← get(win) memoized searchcount(), format() (999+ cap), is_wrap(),
-│                    setup(): decoration provider + redraw/toast hooks
+├── init.lua       ← get(win) cached count (never scans), refresh(win) recompute via searchcount(),
+│                    format() (999+ cap), setup(): on_win decoration provider (eol label),
+│                    Util.debounce'd refresh on cursor/text/window/cmdline/Esc
 ├── highlights.lua ← BeastSearchCountFloat
-└── health.lua     ← :checkhealth beast.libs.searchcount
+└── health.lua     ← :checkhealth beast.libs.searchcount (0.13, shortmess S set and s unset)
 ```
 
 API: `get(winid) → { current, total, text }?` (nil unless `v:hlsearch` and cursor on a match),
-`format(cur, total)`, `setup()` (also redraws the statusline after `Esc` / `:noh`)
-Shown in: ephemeral eol virt_text on the cursor line (current window) + statusline `search_count`
-Not-found / wrap toasts come from `messages` (router); `shortmess` carries `S` (native `[n/m]` silenced)
+`refresh(winid)`, `format(cur, total)`, `setup()` (also redraws the statusline after `Esc` / `:noh`)
+Shown in: ephemeral eol virt_text on the cursor line (current window), set from `on_win`, + statusline `search_count`
+Not-found / wrap toasts come from `messages` (router); `shortmess` carries `S` (native `[n/m]` silenced) and must not carry `s` (the wrap message feeds the toast)
 Loaded via: `packer.lazy()` on VimEnter (deferred)
 
 ---
