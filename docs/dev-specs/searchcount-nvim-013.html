@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: searchcount for Neovim 0.13</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; } section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th,td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; }
+  pre { background:#1c1b19; color:#e6e6e6; padding:10px 12px; border-radius:8px; font:12.5px/1.4 ui-monospace,Menlo,monospace; overflow-x:auto; }
+  .tag { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; color:var(--muted); margin-right:4px; }
+  .muted { color:var(--muted); font-size:14px; } li { margin:4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>Dev spec: searchcount for Neovim 0.13</h1>
+    <p>Four phases, one PR, in the PM spec's order: fix the health check (P2), <code>Util.debounce</code> (P3), then the label from <code>on_win</code> instead of the deprecated <code>on_line</code> (P1) with render specs written first, then docs. User-visible behavior is unchanged. PM spec: <code>docs/pm-specs/searchcount-nvim-013.md</code>.</p>
+  </header>
+
+  <section data-spec="context">
+    <h2>Context</h2>
+    <ul>
+      <li><code>health.lua:8-26</code> requires 0.10 and warns unless 'shortmess' has <code>S</code> and <code>s</code>; the real config (<code>ltToOCFcSI</code>) always warns, and <code>s</code> would hide the wrap messages that feed the "Search wrapped" toast.</li>
+      <li><code>schedule_refresh</code> (<code>init.lua:162-176</code>) hand-rolls a <code>uv</code> timer plus a <code>vim.uv or vim.loop</code> shim.</li>
+      <li>The label uses <code>on_line</code> (<code>init.lua:146</code>, <code>:186</code>), deprecated since 0.12; no spec renders it.</li>
+    </ul>
+    <pre>-- after (init.lua, Phase 3)
+local function on_win(_, win, buf)
+  ... same eligibility checks ...
+  api.nvim_buf_set_extmark(buf, NS, cursor[1] - 1, 0, {
+    virt_text = { { "  " }, { " " .. result.text .. " ", "BeastSearchCountFloat" } },
+    virt_text_pos = "eol", ephemeral = true })
+end
+api.nvim_set_decoration_provider(NS, { on_win = on_win })</pre>
+  </section>
+
+  <section data-spec="research">
+    <h2>Research</h2>
+    <ul>
+      <li><b>Repo</b>: <code>Util.debounce</code> (<code>util/debounce.lua</code>) is the shared debouncer (indent, explorer, git); two existing specs already cover the debounce. <code>messages/router_spec.lua</code> has the Screen pattern. The probe of this review rendered the label identically with <code>on_line</code>, <code>on_range</code> and an <code>on_win</code> extmark on 0.13.0. The CODEMAP section is stale (lists <code>is_wrap()</code>, omits <code>refresh()</code>).</li>
+      <li><b>Built-ins</b>: extmarks set in <code>on_win</code> are used (<code>api.txt:3473-3476</code>); 'shortmess' <code>s</code>/<code>S</code> semantics (<code>options.txt:5910, 5934</code>); <code>searchcount()</code> unchanged.</li>
+      <li><b>Decision</b>: Use the built-in path, Reuse <code>Util.debounce</code> and the Screen pattern, Build nothing.</li>
+    </ul>
+  </section>
+
+  <section data-spec="architecture-changes">
+    <h2>Files</h2>
+    <table>
+      <tr><th>Path</th><th>Phase</th><th>What</th></tr>
+      <tr><td><code>lua/beast/libs/searchcount/health.lua</code></td><td>1</td><td>0.13 floor; <code>S</code> set and <code>s</code> unset, separate warnings</td></tr>
+      <tr><td><code>lua/beast/libs/searchcount/init.lua</code></td><td>2, 3</td><td><code>Util.debounce</code>; <code>on_win</code> extmark, drop <code>on_line</code> and two locals</td></tr>
+      <tr><td><code>test/libs/searchcount/searchcount_spec.lua</code></td><td>1, 3</td><td>health specs; label render specs first</td></tr>
+      <tr><td><code>docs/CODEMAP/libraries.md</code></td><td>4</td><td>correct the searchcount section</td></tr>
+      <tr><td><code>nvim-0.13/TRACKER.md</code></td><td>4</td><td>searchcount row to done</td></tr>
+    </table>
+  </section>
+
+  <section data-spec="phases">
+    <h2>Phases</h2>
+    <div class="card" data-spec="phase-1">
+      <h3>Phase 1 - Truthful health check <span class="tag">PM change 1 / P2</span><span class="tag">risk low</span></h3>
+      <ol>
+        <li data-spec="phase-1-step-1"><code>health.lua</code>: <code>has("nvim-0.13")</code>; two shortmess checks: <code>S</code> present (ok / warn "add S"), <code>s</code> absent (ok / warn "remove s: the Search wrapped notice cannot appear").</li>
+        <li data-spec="phase-1-step-2">Spec "health": stub <code>vim.health</code> calls; cases: healthy (no warn), with <code>s</code> (warn names <code>s</code>), without <code>S</code> (warn names <code>S</code>).</li>
+      </ol>
+      <p class="muted">Commits: <code>fix(searchcount): stop the health check warning about a healthy shortmess</code>, <code>test(searchcount): cover the health check</code></p>
+    </div>
+    <div class="card" data-spec="phase-2">
+      <h3>Phase 2 - Shared debounce <span class="tag">PM change 2 / P3</span><span class="tag">risk low</span></h3>
+      <ol>
+        <li data-spec="phase-2-step-1"><code>init.lua</code>: replace <code>refresh_timer</code> and <code>schedule_refresh</code> by <code>Util.debounce(DEBOUNCE_MS, fn)</code>, keeping the name so the four call sites are untouched. An autocmd <code>callback</code> forwards the event table to <code>fn</code>, which ignores arguments.</li>
+      </ol>
+      <p class="muted">Covered by the existing debounce and burst specs. Commit: <code>refactor(searchcount): use Util.debounce for the delayed recount</code></p>
+    </div>
+    <div class="card" data-spec="phase-3">
+      <h3>Phase 3 - Label from <code>on_win</code> <span class="tag">PM change 3 / P1</span><span class="tag">risk medium</span><span class="tag">depends on phase 2</span></h3>
+      <ol>
+        <li data-spec="phase-3-step-1">Render specs FIRST (Screen ~40x6): label after the cursor line text only; none on a non-match line; gone after <code>:noh</code>. They must pass on the current code.</li>
+        <li data-spec="phase-3-step-2"><code>init.lua</code>: set the ephemeral eol extmark in <code>on_win</code>; delete <code>on_line</code>, <code>label_row</code>, <code>label_text</code>; register <code>{ on_win = on_win }</code>. Fallback if it misbehaves: <code>on_range</code>.</li>
+      </ol>
+      <p class="muted">Commits: <code>test(searchcount): render specs for the end-of-line label</code>, <code>refactor(searchcount): draw the label from on_win instead of the deprecated on_line</code></p>
+    </div>
+    <div class="card" data-spec="phase-4">
+      <h3>Phase 4 - Docs and tracker <span class="tag">risk low</span></h3>
+      <ol>
+        <li data-spec="phase-4-step-1">CODEMAP: <code>get</code> returns the cache, <code>refresh</code> recomputes, <code>format</code>, <code>setup</code>; drop <code>is_wrap()</code> (does not exist).</li>
+        <li data-spec="phase-4-step-2">Tracker row <code>done</code>, scope <code>searchcount-nvim-013 (#PR)</code>, Notes: rejected items and the leads (<code>on_line</code> in <code>finder/match_hl.lua:187</code> and <code>log/highlight.lua:64</code>). PR number after the PR opens.</li>
+      </ol>
+      <p class="muted">Commits: <code>docs(codemap): correct the searchcount section</code>, <code>docs(nvim-0.13): mark the searchcount lib done</code></p>
+    </div>
+  </section>
+
+  <section data-spec="testing-strategy">
+    <h2>Testing</h2>
+    <ul>
+      <li><code>make test TEST_FILE=test/libs/searchcount</code> after every phase (18 now, plus health and label specs). <code>make test-parallel</code> and <code>stylua --check</code> before the PR.</li>
+      <li>No bench exists; label work moves from a per-row callback to one call per window redraw.</li>
+      <li>Manual in <code>NVIM_APPNAME=BeastVim-searchcount-nvim-013 nvim</code>: <code>/word</code>, <code>n</code>, <code>N</code>, <code>:noh</code>, move off a match, switch windows; <code>:checkhealth beast.libs.searchcount</code> clean.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success-criteria">
+    <h2>Success criteria</h2>
+    <ul>
+      <li>&#9744; No health warning on the real setup; wrong 'shortmess' gives a specific warning.</li>
+      <li>&#9744; Label and pill behave as before; render specs pass on old and new code.</li>
+      <li>&#9744; No <code>on_line</code>, <code>label_row</code>, <code>label_text</code>, <code>refresh_timer</code> or <code>vim.uv or vim.loop</code> left in the lib.</li>
+      <li>&#9744; Lib specs, <code>make test-parallel</code> and stylua green.</li>
+      <li>&#9744; CODEMAP matches the code; tracker row <code>done</code>.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

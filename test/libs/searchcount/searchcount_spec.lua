@@ -1,3 +1,4 @@
+local Screen = require("test.functional.ui.screen")
 local h = require("test.helper")
 local t = require("test.testutil")
 local n = h.n
@@ -208,6 +209,92 @@ t.describe("searchcount", function()
 			t.it("is nil when off a match", function()
 				t.eq(false, get("local", { 1200, 3 }).found)
 			end)
+		end)
+	end)
+
+	t.describe("health", function()
+		---Run the health check with `shortmess` set to `sm`, return the recorded warnings.
+		---@param sm string
+		---@return string[]
+		local function warnings(sm)
+			return n.exec_lua(function(value)
+				_G.Toast = function() end
+				vim.o.shortmess = value
+				local out = {}
+				for _, kind in ipairs({ "start", "ok", "info", "error" }) do
+					vim.health[kind] = function() end
+				end
+				vim.health.warn = function(msg)
+					out[#out + 1] = msg
+				end
+				require("beast.libs.searchcount.health").check()
+				return out
+			end, sm)
+		end
+
+		t.it("does not warn when S is set and s is not", function()
+			t.eq({}, warnings("ltToOCFcS"))
+		end)
+
+		t.it("warns when s hides the wrap messages", function()
+			local warns = warnings("ltToOCFcSs")
+			t.eq(1, #warns)
+			t.matches("shortmess has s", warns[1])
+		end)
+
+		t.it("warns when S is missing", function()
+			local warns = warnings("ltToOCFc")
+			t.eq(1, #warns)
+			t.matches("shortmess lacks S", warns[1])
+		end)
+	end)
+
+	t.describe("label", function()
+		local screen
+
+		t.before_each(function()
+			screen = Screen.new(40, 6)
+			n.exec_lua(function()
+				vim.o.hlsearch = true
+				vim.api.nvim_buf_set_lines(0, 0, -1, false, { "local a", "x", "local z" })
+				_G.sc = require("beast.libs.searchcount")
+				_G.sc.setup()
+				vim.fn.setreg("/", "local")
+				vim.v.hlsearch = 1
+			end)
+		end)
+
+		---Put the cursor on `row` and compute the count for it, as the debounced refresh would.
+		---@param row integer
+		local function place(row)
+			n.exec_lua(function(r)
+				vim.api.nvim_win_set_cursor(0, { r, 0 })
+				_G.sc.refresh(0)
+				vim.cmd("redraw!") -- a plain redraw skips an unchanged window, so the provider would not run
+			end, row)
+			n.exec_lua("vim.wait(50)") -- let the UI flush the redraw
+		end
+
+		t.it("is drawn at the end of the cursor line", function()
+			place(3)
+			screen:expect({ any = "z%s+{.-: 2/2 }" })
+		end)
+
+		t.it("is not drawn on the other lines", function()
+			place(1)
+			screen:expect({ any = "a%s+{.-: 1/2 }", none = "z%s+{.-: " })
+		end)
+
+		t.it("is not drawn when the cursor is off a match", function()
+			place(2)
+			screen:expect({ none = "%d/2" })
+		end)
+
+		t.it("is gone after :nohlsearch", function()
+			place(3)
+			screen:expect({ any = "z%s+{.-: 2/2 }" })
+			n.command("nohlsearch")
+			screen:expect({ none = "%d/2" })
 		end)
 	end)
 end)

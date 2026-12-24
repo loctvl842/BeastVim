@@ -115,14 +115,10 @@ function M.get(winid)
 	return entry.value or nil
 end
 
--- Row (0-indexed) to label for the redraw in progress; set by `on_win`, read by `on_line`.
-local label_row ---@type integer?
-local label_text ---@type string?
-
+---Draw the label for the window being redrawn: an ephemeral eol extmark on the cursor line.
 ---@param win integer
 ---@param buf integer
 local function on_win(_, win, buf)
-	label_row = nil
   -- stylua: ignore
   if win ~= api.nvim_get_current_win() or vim.bo[buf].buftype ~= "" or vim.v.hlsearch ~= 1 then return false end
 	local entry = memo[win]
@@ -137,42 +133,19 @@ local function on_win(_, win, buf)
 	local result = entry.value
   -- stylua: ignore
   if not result then return false end
-	label_row = cursor[1] - 1
-	label_text = result.text
-end
-
----@param buf integer
----@param row integer
-local function on_line(_, _, buf, row)
-	-- stylua: ignore
-	if row ~= label_row then return end
-	api.nvim_buf_set_extmark(buf, NS, row, 0, {
-		virt_text = { { "  " }, { " " .. label_text .. " ", "BeastSearchCountFloat" } },
+	api.nvim_buf_set_extmark(buf, NS, cursor[1] - 1, 0, {
+		virt_text = { { "  " }, { " " .. result.text .. " ", "BeastSearchCountFloat" } },
 		virt_text_pos = "eol",
 		ephemeral = true,
 	})
 end
 
----@type uv.uv_timer_t|nil
-local refresh_timer
-
----Restart the debounce. Called on every cursor, text, and window change; the
----recompute runs once the user pauses for DEBOUNCE_MS.
-local function schedule_refresh()
-	local uv = vim.uv or vim.loop
-	if not refresh_timer then
-		refresh_timer = assert(uv.new_timer())
-	end
-	refresh_timer:stop()
-	refresh_timer:start(
-		DEBOUNCE_MS,
-		0,
-		vim.schedule_wrap(function()
-			M.refresh(api.nvim_get_current_win())
-			vim.cmd.redrawstatus()
-		end)
-	)
-end
+---Recompute once the user pauses for DEBOUNCE_MS; every cursor, text, and
+---window change restarts the wait.
+local schedule_refresh = Util.debounce(DEBOUNCE_MS, function()
+	M.refresh(api.nvim_get_current_win())
+	vim.cmd.redrawstatus()
+end)
 
 ---Redraw now, for changes that `get` hides immediately such as `:noh`.
 local function redraw_now()
@@ -183,13 +156,15 @@ end
 
 function M.setup()
 	require("beast").apply_highlights("beast.libs.searchcount.highlights")
-	api.nvim_set_decoration_provider(NS, { on_win = on_win, on_line = on_line })
+	api.nvim_set_decoration_provider(NS, { on_win = on_win })
 
 	local group = api.nvim_create_augroup("BeastSearchCount", { clear = true })
 
 	api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI", "TextChanged", "TextChangedI", "WinEnter", "BufEnter" }, {
 		group = group,
-		callback = schedule_refresh,
+		callback = function()
+			schedule_refresh()
+		end,
 	})
 
 	api.nvim_create_autocmd("WinClosed", {
