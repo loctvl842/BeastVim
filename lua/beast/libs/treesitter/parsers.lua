@@ -181,10 +181,6 @@ local M = {
 		url = "https://github.com/stsewd/tree-sitter-comment",
 		revision = "66272d2b6c73fb61157541b69dd0a7ce7b42a5ad",
 	},
-	diff = {
-		url = "https://github.com/tree-sitter-grammars/tree-sitter-diff",
-		revision = "2520c3f934b3179bb540d23e0ef45f75304b5fed",
-	},
 	git_rebase = {
 		url = "https://github.com/the-mikedavis/tree-sitter-git-rebase",
 		revision = "760ba8e34e7a68294ffb9c495e1388e030366188",
