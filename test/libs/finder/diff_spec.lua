@@ -353,26 +353,39 @@ t.describe("finder diff rows", function()
 			)
 		end)
 
-		t.it("colors 2000 rows well under a frame budget of 100 ms", function()
-			local lines = { "@@ -1,2000 +1,2000 @@" }
-			for i = 1, 2000 do
-				lines[#lines + 1] = " local x" .. i .. " = " .. i
+		t.it("colors 2000 rows in time that grows with the rows, not faster than they come", function()
+			local function patch_of(count)
+				local lines = { "@@ -1," .. count .. " +1," .. count .. " @@" }
+				for i = 1, count do
+					lines[#lines + 1] = " local x" .. i .. " = " .. i
+				end
+				return table.concat(lines, "\n")
 			end
-			local ms = n.exec_lua(function(f)
+			local r = n.exec_lua(function(small, big)
 				local cap = _G.diff.MAX_SYNTAX_ROWS
 				_G.diff.MAX_SYNTAX_ROWS = 5000
 				-- CPU time, not wall clock: specs run in parallel on a small runner and a descheduled process
 				-- inflates wall time several-fold. Best of three: cold parser loading only ever adds time, a regression adds it every run.
-				local best = math.huge
-				for _ = 1, 3 do
-					local t0 = os.clock()
-					_G.diff.rows(f)
-					best = math.min(best, (os.clock() - t0) * 1e3)
+				local function best_ms(patch)
+					local file = { status = "modified", additions = 0, deletions = 0, path = "lib/a.lua", patch = patch }
+					local best = math.huge
+					for _ = 1, 3 do
+						local t0 = os.clock()
+						_G.diff.rows(file)
+						best = math.min(best, (os.clock() - t0) * 1e3)
+					end
+					return best
 				end
+				local small_ms, big_ms = best_ms(small), best_ms(big)
 				_G.diff.MAX_SYNTAX_ROWS = cap
-				return best
-			end, lua_rows({ additions = 0, deletions = 0, patch = table.concat(lines, "\n") }))
-			t.eq(true, ms < 100)
+				return { small = small_ms, big = big_ms }
+			end, patch_of(200), patch_of(2000))
+			-- An absolute limit measures the machine: the same code ran in about 40 ms here and went past 100 ms on a
+			-- shared CI runner. What a regression changes is the shape: 10x the rows must cost about 10x, while a
+			-- quadratic pass would cost 100x. The ratio holds on any machine; the ceiling only catches a pass that
+			-- is slow in absolute terms by an order of magnitude.
+			t.eq(true, r.big < 30 * r.small)
+			t.eq(true, r.big < 1000)
 		end)
 	end)
 end)
