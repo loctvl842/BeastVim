@@ -66,4 +66,78 @@ t.describe("treesitter install", function()
 			)
 		end)
 	end)
+
+	t.describe("ensure_parser", function()
+		t.before_each(function()
+			n.exec_lua(function()
+				-- Record what the lib says. Both stubs go in before the modules load: Log.get runs at the top of the file.
+				_G.toasts, _G.logs, _G.notices, _G.requests = {}, {}, 0, 0
+				_G.Toast = function(msg, level)
+					table.insert(_G.toasts, { msg = msg, level = level })
+				end
+				local logger = {}
+				for _, level in ipairs({ "trace", "debug", "info", "warn", "error" }) do
+					logger[level] = function(msg, ctx)
+						table.insert(_G.logs, { level = level, msg = msg, ctx = ctx })
+					end
+				end
+				_G.Log.get = function()
+					return logger
+				end
+				vim.notify = function()
+					_G.notices = _G.notices + 1
+				end
+				vim.net.request = function(_, _, on_response)
+					_G.requests = _G.requests + 1
+					vim.schedule(function()
+						on_response("Request failed with status 404", { status = 404 })
+					end)
+				end
+				_G.install_fails = function(lang)
+					local before = #_G.logs
+					require("beast.libs.treesitter").ensure_parser(lang)
+					vim.wait(2000, function()
+						return #_G.logs >= before + 2
+					end)
+				end
+			end)
+		end)
+
+		t.it("shows an info toast, then one warning toast without the raw error", function()
+			t.eq(
+				{
+					{ msg = "Installing nolang parser...", level = vim.log.levels.INFO },
+					{ msg = "Failed to install parser for 'nolang'", level = vim.log.levels.WARN },
+				},
+				n.exec_lua(function()
+					_G.install_fails("nolang")
+					return _G.toasts
+				end)
+			)
+		end)
+
+		t.it("logs the whole error once and never calls vim.notify", function()
+			local res = n.exec_lua(function()
+				_G.install_fails("nolang")
+				return { logs = _G.logs, notices = _G.notices }
+			end)
+			t.eq(0, res.notices)
+			t.eq({ level = "info", msg = "parser installing", ctx = { name = "nolang" } }, res.logs[1])
+			t.eq("error", res.logs[2].level)
+			t.eq("parser install failed", res.logs[2].msg)
+			t.eq("nolang", res.logs[2].ctx.name)
+			t.eq("Download failed: Request failed with status 404", res.logs[2].ctx.err)
+		end)
+
+		t.it("tries again when the same language is opened later", function()
+			t.eq(
+				2,
+				n.exec_lua(function()
+					_G.install_fails("nolang")
+					_G.install_fails("nolang")
+					return _G.requests
+				end)
+			)
+		end)
+	end)
 end)

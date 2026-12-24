@@ -10,6 +10,8 @@
 local Bigfile = require("beast.libs.bigfile")
 local config = require("beast.libs.treesitter.config")
 
+local log = Log.get("treesitter")
+
 ---@class Beast.Treesitter
 local M = {}
 
@@ -71,7 +73,8 @@ function M.ensure_parser(lang)
 	install.install(lang, parser_info.url, parser_info.revision, { location = parser_info.location, generate = parser_info.generate }, function(ok, err)
 		if not ok then
 			installing[lang] = nil -- allow retry on transient failures
-			vim.notify(string.format("[beast.treesitter] Failed to install parser for '%s': %s", lang, tostring(err)), vim.log.levels.WARN)
+			log.error("parser install failed", { name = lang, err = err })
+			Toast(string.format("Failed to install parser for '%s'", lang), vim.log.levels.WARN, { title = "Treesitter" })
 			return
 		end
 

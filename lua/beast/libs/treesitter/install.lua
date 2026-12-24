@@ -1,5 +1,6 @@
 local fs = vim.fs
 local uv = vim.uv
+local log = Log.get("treesitter")
 
 local M = {}
 
@@ -275,7 +276,8 @@ function M.install(lang, url, revision, opts, on_done)
 	url = url:gsub("%.git$", "")
 	local tarball_url = string.format("%s/archive/%s.tar.gz", url, revision)
 
-	vim.notify(string.format("[beast.treesitter] Installing %s parser...", lang), vim.log.levels.INFO)
+	Toast(string.format("Installing %s parser...", lang), vim.log.levels.INFO, { title = "Treesitter" })
+	log.info("parser installing", { name = lang })
 
 	-- Step 1: Download tarball
 	vim.net.request(tarball_url, { outpath = tarball }, function(err)
@@ -346,7 +348,8 @@ function M.install(lang, url, revision, opts, on_done)
 					-- Step 5: Install query files then finish
 					install_queries(lang, compile_dir, function()
 						rm(source_dir)
-						vim.notify(string.format("[beast.treesitter] Parser installed: %s", lang), vim.log.levels.INFO)
+						Toast(string.format("Parser installed: %s", lang), vim.log.levels.INFO, { title = "Treesitter" })
+						log.info("parser installed", { name = lang })
 						on_done(true)
 					end)
 				end)
