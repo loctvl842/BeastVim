@@ -113,8 +113,26 @@ Commits: `docs(codemap): correct the searchcount section`, `docs(nvim-0.13): mar
 
 # Success Criteria
 
-- [ ] No health warning on the real BeastVim setup; a wrong 'shortmess' gives a specific warning (spec covers all three cases).
-- [ ] Label and pill behave as before; the new render specs pass on the old and the new code.
-- [ ] No `on_line`, `label_row`, `label_text`, `refresh_timer` or `vim.uv or vim.loop` left in the lib.
-- [ ] `make test TEST_FILE=test/libs/searchcount` passes (18 plus new), `make test-parallel` green, stylua clean.
-- [ ] CODEMAP section matches the code; tracker row `done` with rejected items and leads.
+- [x] No health warning on the real BeastVim setup; a wrong 'shortmess' gives a specific warning (spec covers all three cases).
+- [x] Label and pill behave as before; the new render specs pass on the old and the new code.
+- [x] No `on_line`, `label_row`, `label_text`, `refresh_timer` or `vim.uv or vim.loop` left in the lib.
+- [x] `make test TEST_FILE=test/libs/searchcount` passes (18 plus new), `make test-parallel` green, stylua clean.
+- [x] CODEMAP section matches the code; tracker row `done` with rejected items and leads.
+
+---
+
+# Completed
+
+2026-12-24. Phase 1 made the health check truthful, Phase 2 moved the recount to `Util.debounce`, Phase 3 draws the label from `on_win`, Phase 4 fixed the CODEMAP and the tracker.
+
+- `870c0af` docs(searchcount): add the nvim 0.13 upgrade specs
+- `dee9915` fix(searchcount): stop the health check warning about a healthy shortmess
+- `d3e44d0` test(searchcount): cover the health check
+- `331d599` refactor(searchcount): use Util.debounce for the delayed recount
+- `47812e6` test(searchcount): render specs for the end-of-line label
+- `d83224a` refactor(searchcount): draw the label from on_win instead of the deprecated on_line
+- `2b47d8d` docs(codemap): correct the searchcount section
+- `bbf8079` docs(nvim-0.13): mark the searchcount lib done
+- (Deviation from the spec text: the debouncer is a callable table, which `nvim_create_autocmd` rejects as `callback`, so the autocmd gets a one-line wrapper function. The label specs needed `redraw!` because a plain redraw skips an unchanged window and the provider does not run.)
+
+Verification: `make test TEST_FILE=test/libs/searchcount` 18 -> 25 passing (3 health specs, 4 label specs; the label specs pass on the old and the new code). `make test-parallel`: 2342 tests in 114 files pass. `stylua --check` clean. No bench exists for the lib. Code review: PASS (label specs mutation-tested).
