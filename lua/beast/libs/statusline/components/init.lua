@@ -22,7 +22,7 @@
 ---A unit of rendered text emitted by a component's provider. Multiple fragments
 ---per component allow multi-colored output (e.g. diagnostics with E/W/I/H groups).
 ---@class Beast.Statusline.Fragment
----@field text string                          Displayable text. Native % items pass through.
+---@field text string                          Displayable text, shown literally (the engine escapes `%`).
 ---@field hl? Beast.Statusline.HighlightRef    Highlight to apply to this fragment.
 ---@field width? integer                       Pre-computed display width (filled by the engine).
 

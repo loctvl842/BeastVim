@@ -68,12 +68,18 @@ function M.assemble(items, default_sep)
 	for i, item in ipairs(items) do
 		for _, frag in ipairs(item.fragments) do
 			local group = hlgroup.ensure(frag.hl)
+			local text = frag.text or ""
+			-- `%` starts a statusline item: a literal one (branch `fix/100%x`, an author name) must be
+			-- doubled, or Neovim raises E539 and resets 'statusline' (:help 'statusline', "%%").
+			if text:find("%", 1, true) then
+				text = text:gsub("%%", "%%%%")
+			end
 			if group then
 				parts[#parts + 1] = "%#" .. group .. "#"
-				parts[#parts + 1] = frag.text or ""
+				parts[#parts + 1] = text
 				parts[#parts + 1] = "%*"
 			else
-				parts[#parts + 1] = frag.text or ""
+				parts[#parts + 1] = text
 			end
 		end
 		if i < #items then
