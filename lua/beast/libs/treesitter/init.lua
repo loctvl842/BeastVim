@@ -124,7 +124,7 @@ local function apply_indentexpr(buf, lang)
 	-- stylua: ignore
 	if not ok or not query then return end
 
-	vim.bo[buf].indentexpr = "v:lua.require'beast.libs.treesitter.indent'.indentexpr()"
+	vim.bo[buf].indentexpr = require("beast.libs.treesitter.indent").indentexpr
 end
 
 --- Start treesitter highlighting (and optionally folding) for a buffer.
@@ -158,7 +158,7 @@ start_buf = function(buf)
 		local win = vim.fn.bufwinid(buf)
 		if win ~= -1 then
 			View.win.wo(win, "foldmethod", "expr")
-			View.win.wo(win, "foldexpr", "v:lua.vim.treesitter.foldexpr()")
+			View.win.wo(win, "foldexpr", vim.treesitter.foldexpr)
 		end
 	end
 
