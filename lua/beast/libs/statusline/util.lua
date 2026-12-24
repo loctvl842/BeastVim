@@ -10,7 +10,7 @@ function M.fragment_width(frag)
 	if frag.width then
 		return frag.width
 	end
-	return vim.fn.strdisplaywidth(frag.text or "")
+	return vim.api.nvim_strwidth(frag.text or "")
 end
 
 ---Sum of all fragment widths in a list.
@@ -33,7 +33,7 @@ function M.sep_width(sep)
 	if _cached_sep_width ~= nil then
 		return _cached_sep_width
 	end
-	_cached_sep_width = vim.fn.strdisplaywidth(sep)
+	_cached_sep_width = vim.api.nvim_strwidth(sep)
 	return _cached_sep_width
 end
 

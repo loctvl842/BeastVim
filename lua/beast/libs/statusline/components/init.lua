@@ -24,7 +24,7 @@
 ---@class Beast.Statusline.Fragment
 ---@field text string                          Displayable text. Native % items pass through.
 ---@field hl? Beast.Statusline.HighlightRef    Highlight to apply to this fragment.
----@field width? integer                       Pre-computed strdisplaywidth (filled by the engine).
+---@field width? integer                       Pre-computed display width (filled by the engine).
 
 -- =========================================================================
 -- Component

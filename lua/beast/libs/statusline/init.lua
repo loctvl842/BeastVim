@@ -64,7 +64,7 @@ local function run_provider(spec, ctx)
 
 	for _, f in ipairs(fragments) do
 		if not f.width then
-			f.width = vim.fn.strdisplaywidth(f.text or "")
+			f.width = vim.api.nvim_strwidth(f.text or "")
 		end
 	end
 	return fragments
