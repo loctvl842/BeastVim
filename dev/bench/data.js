@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798007405636,
+  "lastUpdate": 1798089261166,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4843,6 +4843,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 46.495119,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c0a452b9be850ed3f44b3e879dff0a723d9721d2",
+          "message": "Merge pull request #28 from loctvl842/docs/nvim-013-explorer-done\n\ndocs(nvim-0.13): mark the explorer lib done",
+          "timestamp": "2026-12-24T12:13:56+07:00",
+          "tree_id": "d72d2d91344463b9388f0621d7f67bcd8c9edfac",
+          "url": "https://github.com/loctvl842/BeastVim/commit/c0a452b9be850ed3f44b3e879dff0a723d9721d2"
+        },
+        "date": 1798089260760,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 48.8326147,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 46.38798800000001,
             "unit": "ms"
           }
         ]
