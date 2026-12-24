@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798093488467,
+  "lastUpdate": 1798093510365,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4945,6 +4945,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 36.067647,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "79dbd7541b134c1ea654beaf222360a9f494fc55",
+          "message": "Merge pull request #30 from loctvl842/feat/statusline-nvim-013\n\nfix(statusline): escape % in fragment text, faster redraw, 0.13 review",
+          "timestamp": "2026-12-24T13:24:43+07:00",
+          "tree_id": "af69d8fa02111bc674527de22ef467b56c47aa2d",
+          "url": "https://github.com/loctvl842/BeastVim/commit/79dbd7541b134c1ea654beaf222360a9f494fc55"
+        },
+        "date": 1798093509781,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 46.83585275000001,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 45.697108,
             "unit": "ms"
           }
         ]
