@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: treesitter on Neovim 0.13</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --ok:#2f7d32; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --ok:#6fbf73; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th,td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; }
+  .badge { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; margin-right:4px; }
+  .risk-low { border-color:var(--ok); color:var(--ok); } .risk-med { border-color:var(--accent); color:var(--accent); }
+  .row { margin:6px 0; } .row b { display:inline-block; min-width:70px; color:var(--muted); font-weight:600; vertical-align:top; }
+  .muted { color:var(--muted); font-size:14px; } ul, ol { margin:4px 0; padding-left:20px; }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>Treesitter on Neovim 0.13 - dev spec</h1>
+    <p>One PR, eight small phases in the PM spec's order. Phases 1-4 and 6 keep behavior identical; phase 5 changes install message wording (Toast and Log); phase 7 swaps the sticky header's highlight replay to <code>get_captures</code> behind a golden parity test and a before/after bench. 0.13 is the floor. P6 is deferred.</p>
+    <p class="muted">Baseline 0.13.0: tests 9/9. bench-context: ContextGet 24.94 us, RenderNoChange 5.32, RenderFull 106.23, SingleRefresh 135.79, MultiWinTick 440.33 us (threshold 2000).</p>
+  </header>
+
+  <section data-spec="research">
+    <h2>Research</h2>
+    <div class="card">
+      <div class="row"><b>Searched</b> <code>vim.notify</code>, <code>Log.get</code>, <code>Toast(</code> in the lib; the shims; <code>fn.mkdir</code>/<code>fn.delete</code>; the option strings; the existing specs and bench.</div>
+      <div class="row"><b>Found</b> 3 <code>vim.notify</code> and no logger; dead shims in 3 files; 5 mkdir and 9 delete calls; option strings at <code>init.lua:124</code> and <code>:158</code>; two specs with a harness and fixtures.</div>
+      <div class="row"><b>Builtins</b> <code>vim.fs.mkdir</code> (0.13), <code>vim.fs.rm</code>, <code>vim.net.request</code> (same curl, 404 leaves no file), function options, <code>get_captures</code>, bundled <code>diff</code>. No public query-cache invalidate, so the <code>runtimepath</code> touch stays.</div>
+      <div class="row"><b>Decision</b> <b>Use</b> the builtins, <b>Reuse</b> Toast, Log and the harness, <b>Build</b> only the golden parity test and the failure-path test.</div>
+    </div>
+  </section>
+
+  <section data-spec="architecture-changes">
+    <h2>Files</h2>
+    <table>
+      <tr><th>Path</th><th>New / modified</th><th>What</th><th>Phase</th></tr>
+      <tr><td><code>treesitter/context/context.lua</code></td><td>modified</td><td>drop <code>:parent()</code> fallback, 0.9 branch, stale comments</td><td>1</td></tr>
+      <tr><td><code>treesitter/context/render.lua</code></td><td>modified</td><td>drop <code>get_hl</code> fallback and <code>vim.highlight</code>; later <code>get_captures</code></td><td>1, 7</td></tr>
+      <tr><td><code>treesitter/health.lua</code></td><td>modified</td><td>0.13 gate and message</td><td>1</td></tr>
+      <tr><td><code>treesitter/parsers.lua</code></td><td>modified</td><td>delete the <code>diff</code> entry</td><td>2</td></tr>
+      <tr><td><code>treesitter/install.lua</code></td><td>modified</td><td><code>vim.fs</code>, empty dir removal, <code>vim.net.request</code>, Toast and Log</td><td>3, 4, 5</td></tr>
+      <tr><td><code>treesitter/init.lua</code></td><td>modified</td><td>Toast and Log on failure; function options</td><td>5, 6</td></tr>
+      <tr><td><code>test/libs/treesitter/install_spec.lua</code></td><td>new</td><td>empty dir, downloads, failure path</td><td>3-5</td></tr>
+      <tr><td><code>test/libs/treesitter/options_spec.lua</code></td><td>new</td><td>options hold functions, survive <code>:e</code></td><td>6</td></tr>
+      <tr><td><code>test/libs/treesitter/context_highlight_spec.lua</code></td><td>new</td><td>golden extmark parity</td><td>7</td></tr>
+      <tr><td><code>docs/CODEMAP/libraries.md</code>, <code>nvim-0.13/TRACKER.md</code></td><td>modified</td><td>codemap, tracker row</td><td>8</td></tr>
+    </table>
+    <p class="muted">All lib paths are under <code>lua/beast/libs/</code>.</p>
+  </section>
+
+  <section data-spec="phases">
+    <h2>Phases</h2>
+    <p class="muted">Each phase ends in its own commit and the lib tests pass before the next starts.</p>
+
+    <div class="card" data-spec="phase-1">
+      <h3>1 - Dead shims and health gate <span class="badge">Change 1 (P1)</span><span class="badge risk-low">Low</span></h3>
+      <ol>
+        <li><code>context.lua</code>: keep only the <code>child_with_descendant</code> descent (44-61), <code>nodes[#nodes]</code> (105-107), fix comment (97-98).</li>
+        <li><code>render.lua</code>: <code>get_hl</code> becomes <code>get_hl_from_capture</code> (216-226); <code>vim.hl.priorities.treesitter</code> (270).</li>
+        <li><code>health.lua</code>: <code>has("nvim-0.13")</code> and message (9-13).</li>
+      </ol>
+      <p class="muted">Verify: tests 9/9, bench not above baseline beyond noise, health says "OK Neovim >= 0.13".</p>
+    </div>
+
+    <div class="card" data-spec="phase-2">
+      <h3>2 - Drop the diff pin <span class="badge">Change 2 (P2)</span><span class="badge risk-low">Low</span></h3>
+      <ol><li><code>parsers.lua</code>: delete the <code>diff</code> table (184-187).</li></ol>
+      <p class="muted">Verify: <code>language.inspect("diff")</code> works; finder and git diff previews still color.</p>
+    </div>
+
+    <div class="card" data-spec="phase-3">
+      <h3>3 - Installer filesystem calls <span class="badge">Change 3 (P4, P5)</span><span class="badge risk-low">Low</span></h3>
+      <ol>
+        <li><code>install.lua</code>: 5 <code>mkdir</code> to <code>vim.fs.mkdir(p, {parents=true})</code>; 9 <code>delete</code> to <code>vim.fs.rm(p, {recursive, force})</code>; keep a <code>pcall</code> only where failure is deliberately ignored.</li>
+        <li>One shared local helper calls <code>uv.fs_rmdir(query_dst)</code> when nothing was written (both <code>ensure_queries</code> and <code>install_queries</code>).</li>
+        <li><code>install_spec.lua</code> (new): temp data dir, downloads stubbed to fail: no <code>queries/&lt;lang&gt;</code>; on success it exists.</li>
+      </ol>
+    </div>
+
+    <div class="card" data-spec="phase-4">
+      <h3>4 - Downloads through <code>vim.net.request</code> <span class="badge">Change 4 (P8)</span><span class="badge risk-med">Medium</span></h3>
+      <ol>
+        <li><code>download_query</code> and the tarball call <code>vim.net.request(url, {outpath})</code>; the stat-and-unlink block goes; default retry 3 replaces <code>--retry 3</code>. <code>tar</code> and <code>tree-sitter</code> stay on <code>async_cmd</code>.</li>
+        <li>Tests: stub <code>vim.net.request</code>; success writes the file and reports changed; a 404 error leaves no file and reports unchanged.</li>
+      </ol>
+      <p class="muted">Risk: callback context; keep the existing <code>vim.schedule</code> behavior for callers. Verify: a real install in a scratch config shows colors.</p>
+    </div>
+
+    <div class="card" data-spec="phase-5">
+      <h3>5 - Toast and Log for install notices <span class="badge">Change 5 (P3)</span><span class="badge risk-med">Medium</span></h3>
+      <ol>
+        <li><code>Log.get("treesitter")</code> at the top of <code>init.lua</code> and <code>install.lua</code>. Start and done: Toast INFO plus <code>log.info</code>. Failure: <code>log.error("parser install failed", {name, err})</code> as a plain statement, plus a short Toast WARN. <code>installing[lang] = nil</code> stays first (retry).</li>
+        <li>Test: stubbed failing request; one warning toast, no <code>vim.notify</code>, one error log entry, and a retry on the second call.</li>
+      </ol>
+      <p class="muted">Verify: PM scenarios 1 and 2 by hand; <code>BEAST_LOG=treesitter=info</code>.</p>
+    </div>
+
+    <div class="card" data-spec="phase-6">
+      <h3>6 - Function-valued indent and fold rules <span class="badge">Change 6 (P7)</span><span class="badge risk-low">Low</span></h3>
+      <ol>
+        <li><code>init.lua</code>: <code>indentexpr = require(...indent).indentexpr</code> (124); <code>View.win.wo(win, "foldexpr", vim.treesitter.foldexpr)</code> (158).</li>
+        <li><code>options_spec.lua</code> (new): both are functions after <code>start_buf</code> and after <code>:e</code>; <code>==</code> gives the same indents as <code>indent_spec</code>.</li>
+      </ol>
+      <p class="muted">Measured: 0.1 ms vs 0.4-0.8 ms (930 lines), 0.2 ms vs 0.5-1.4 ms (fold). <code>:set indentexpr?</code> now prints <code>&lt;Lua ...&gt;</code>.</p>
+    </div>
+
+    <div class="card" data-spec="phase-7">
+      <h3>7 - Sticky header highlights via <code>get_captures</code> <span class="badge">Change 7 (P9)</span><span class="badge risk-med">Medium</span></h3>
+      <ol>
+        <li><b>Golden first</b>, on the OLD code: <code>context_highlight_spec.lua</code> builds the header for a Lua function, a Markdown fenced Lua block and a TSX component, reads the float's extmarks (row, col, end, hl name, priority, conceal) and commits them as the golden table; plus one no-highlighter case (filetype fallback). Missing parser: <code>t.pending</code>.</li>
+        <li>Swap <code>highlight_contexts</code> in <code>render.lua</code>: keep the <code>highlighter.active</code> check; per range <code>get_captures(buf, start_row, end_row + 1)</code>, same clipping, <code>hl_group = "@capture.lang"</code>, priority from metadata plus the same per-capture offset, conceal from metadata. Remove the private calls, <code>get_hl</code> and the <code>for_each_tree</code> walk.</li>
+        <li>Bench: 3 runs before and 3 after; medians in the PR. Pass: all under 2000 us and RenderFull within about 10 percent of 106 us; otherwise back to you.</li>
+      </ol>
+      <p class="muted">Verify: golden passes unchanged; PM scenarios 3 and 4 by hand.</p>
+    </div>
+
+    <div class="card" data-spec="phase-8">
+      <h3>8 - Docs and tracker <span class="badge">Change 8</span><span class="badge risk-low">Low</span></h3>
+      <ol>
+        <li>Codemap treesitter section (<code>libraries.md:606-625</code>).</li>
+        <li>Tracker row: <code>done</code>, scope <code>treesitter-nvim-013 (#PR)</code>, Notes: P6 deferred (async, no visible gain, adds disk state), <code>c</code>/<code>lua</code> pins left, rejected items with reasons, leads for <code>key</code> (UNVERIFIED) and <code>lsp/health.lua</code>.</li>
+        <li>After merge, outside the PR: delete the proposals file and its review state.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section data-spec="testing-strategy">
+    <h2>Testing strategy</h2>
+    <ul>
+      <li><b>Tests</b>: <code>make test TEST_FILE=test/libs/treesitter</code> after every phase. New specs: install (3-5), options (6), context highlight (7).</li>
+      <li><b>Bench</b>: <code>scripts/bench-context.lua</code> after phases 1 and 7.</li>
+      <li><b>Manual</b> in <code>NVIM_APPNAME=BeastVim-nvim013-treesitter nvim</code>: PM scenarios 1-4, <code>:checkhealth beast.libs.treesitter</code>, <code>:checkhealth vim.deprecated</code>, look for empty query folders.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success-criteria">
+    <h2>Success criteria</h2>
+    <ul>
+      <li>&#9744; Existing 9 tests plus the new specs pass.</li>
+      <li>&#9744; Health says >= 0.13, no new warnings; deprecated check empty.</li>
+      <li>&#9744; Lua, Markdown-with-Lua-block and TSX look the same (golden test).</li>
+      <li>&#9744; Missing parser: two info toasts. Forced failure: one warning toast, one log entry with the whole error; no <code>vim.notify</code> left.</li>
+      <li>&#9744; No empty <code>queries/&lt;lang&gt;</code> folder.</li>
+      <li>&#9744; Options are functions after <code>start_buf</code> and <code>:e</code>.</li>
+      <li>&#9744; Context bench under 2000 us, RenderFull within about 10 percent of 106 us, recorded in the PR.</li>
+      <li>&#9744; Tracker row <code>done</code> in the same PR.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

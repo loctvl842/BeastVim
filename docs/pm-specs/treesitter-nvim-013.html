@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: treesitter on Neovim 0.13</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --ok:#2f7d32; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --ok:#6fbf73; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  pre { background:#1c1b19; color:#e6e6e6; padding:8px 10px; border-radius:6px; font-size:12.5px; overflow-x:auto; margin:6px 0; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; }
+  .badge { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; margin-right:4px; }
+  .same { border-color:var(--ok); color:var(--ok); } .vis { border-color:var(--accent); color:var(--accent); }
+  .row { margin:6px 0; } .row b { display:inline-block; min-width:70px; color:var(--muted); font-weight:600; vertical-align:top; }
+  .muted { color:var(--muted); font-size:14px; } ul { margin:4px 0; padding-left:20px; }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>Treesitter on Neovim 0.13</h1>
+    <p>Syntax colors, folds, smart indent, the sticky header and parser downloads move to Neovim 0.13 as the minimum version and use what it offers. Almost nothing changes on screen. The one visible change: the wording of the parser install messages, now shown as toasts.</p>
+  </header>
+
+  <section data-spec="problem">
+    <h2>Problem</h2>
+    <p>Nothing is broken: 9 of 9 tests pass and there are no deprecation warnings. The cost is hidden:</p>
+    <ul>
+      <li>Code for older Neovim versions that can never run, and a health check that still says "0.12".</li>
+      <li>A parser download that can never be reached, because 0.13 ships that parser.</li>
+      <li>Install messages that bypass toasts, and a failed install that leaves no trace.</li>
+      <li>Hand-written download and cleanup code where Neovim now has builtins.</li>
+      <li>The sticky header copies colors by reaching into private parts of Neovim.</li>
+    </ul>
+    <p class="muted"><b>Why now:</b> 0.13 is already the minimum for explorer, finder, git and messages. Indent and fold rules as Lua functions cost 0.1 ms and 0.2 ms instead of 0.4-0.8 ms and 0.5-1.4 ms.</p>
+  </section>
+
+  <section data-spec="changes">
+    <h2>Changes, in shipping order</h2>
+    <p class="muted">One phase each. P6 (remember missing query files) is deferred.</p>
+
+    <div class="card" data-spec="change-1">
+      <h3>1 - Remove code for older Neovim versions <span class="badge same">unchanged</span></h3>
+      <div class="row"><b>Today</b> Fallbacks for Neovim 0.9 and 0.10, a renamed API, and a health check saying "0.12+".</div>
+      <div class="row"><b>After</b> One path in each place; the health check says 0.13.</div>
+      <pre>:checkhealth beast.libs.treesitter
+- OK Neovim >= 0.13
+- OK Treesitter library enabled</pre>
+    </div>
+
+    <div class="card" data-spec="change-2">
+      <h3>2 - Stop pinning the diff parser <span class="badge same">unchanged</span></h3>
+      <div class="row"><b>Today</b> A specific <code>diff</code> parser revision is listed but never used on 0.13.</div>
+      <div class="row"><b>After</b> Entry removed; diff previews use the parser Neovim ships.</div>
+    </div>
+
+    <div class="card" data-spec="change-3">
+      <h3>3 - Builtin folder creation and removal in the installer <span class="badge same">unchanged</span></h3>
+      <div class="row"><b>Today</b> Vimscript helpers that hide failures; a language with no upstream queries leaves an empty folder.</div>
+      <div class="row"><b>After</b> Builtin Lua calls; a folder that got no files is removed.</div>
+      <pre>Before: site/queries/definitely_not_a_lang_xyz/   (empty)
+After:  (no such folder)</pre>
+    </div>
+
+    <div class="card" data-spec="change-4">
+      <h3>4 - Builtin downloads <span class="badge same">unchanged</span></h3>
+      <div class="row"><b>Today</b> <code>curl</code> started by hand, plus code to delete the empty file a failed download leaves.</div>
+      <div class="row"><b>After</b> The builtin downloader: same 3 retries, no file left on failure, same speed (338 ms vs 307 ms).</div>
+    </div>
+
+    <div class="card" data-spec="change-5">
+      <h3>5 - Install messages as toasts, errors in the log <span class="badge vis">visible</span></h3>
+      <div class="row"><b>Today</b> Plain notices; a failure prints the whole raw error on screen and nowhere else.</div>
+      <div class="row"><b>After</b> Same three moments as toasts. The full error goes to the BeastVim log.</div>
+      <pre>1 install starts  (toast, info)     Installing lua parser...
+2 install done    (toast, info)     Parser installed: lua
+3 install fails   (toast, warning)  Failed to install parser for 'lua'
+                                    (full error is in the log)</pre>
+      <p class="muted">Exact wording is decided in the dev spec.</p>
+      <div data-spec="scenario-1">
+        <b>Scenario 1 - A parser installs</b>
+        <pre>1 Open a file whose parser is configured but missing
+  -> toast: installing. Editing is not blocked.
+2 Download and build finish
+  -> toast: installed. Colors appear in the open file.</pre>
+      </div>
+      <div data-spec="scenario-2">
+        <b>Scenario 2 - A parser fails to install</b>
+        <pre>1 Open a file whose parser cannot be built (no network / compiler)
+  -> toast: install started
+2 The install fails
+  -> short warning toast naming the language, no raw error
+3 Open the BeastVim log
+  -> one error entry: language + whole error
+4 Open another file of that language later
+  -> the install is tried again</pre>
+      </div>
+    </div>
+
+    <div class="card" data-spec="change-6">
+      <h3>6 - Indent and fold rules as Lua functions <span class="badge same">unchanged</span></h3>
+      <div class="row"><b>Today</b> Each buffer's rule is a Vimscript string that calls Lua for every line.</div>
+      <div class="row"><b>After</b> The rule is the Lua function. Same results, lower cost per line (0.1 ms vs 0.4-0.8 ms for 930 lines). It must survive <code>:e</code>.</div>
+      <pre>:set indentexpr?
+Before: indentexpr=v:lua.require'beast.libs.treesitter.indent'.indentexpr()
+After:  indentexpr=&lt;Lua ...&gt;</pre>
+    </div>
+
+    <div class="card" data-spec="change-7">
+      <h3>7 - Sticky header colors through the public capture API <span class="badge same">looks the same</span></h3>
+      <div class="row"><b>Today</b> The header copies the code's colors by reading private parts of Neovim's highlighter.</div>
+      <div class="row"><b>After</b> It asks <code>get_captures</code>. Identical colors and layering, also for injected code such as a Markdown code block.</div>
+      <pre>function M.handler(input, opts)      &lt;- colored as the code is
+  if input ~= nil then
+------------------------------------
+ ...scrolled code...</pre>
+      <p class="muted">Small measured cost: 29.3 us vs 24.7 us for 3 lines (about 5 us per header range; a full header render is 106 us). Chosen on purpose for the public API. The dev spec must prove sameness on Lua, a Markdown code block and TSX, and record the bench before and after. Candidate for a separate spec if it grows.</p>
+      <div data-spec="scenario-3">
+        <b>Scenario 3 - Header colors are unchanged</b>
+        <pre>1 Long Lua file, scroll inside a function  -> function line, colored as the code
+2 Markdown, scroll inside a fenced Lua block -> Lua colors in the header
+3 TSX, scroll inside a component             -> tag and keyword colors match</pre>
+      </div>
+      <div data-spec="scenario-4">
+        <b>Scenario 4 - A buffer without highlighting</b>
+        <pre>Open a file with no parser, syntax-only filetype
+  -> header keeps using syntax colors as today</pre>
+      </div>
+    </div>
+
+    <div class="card" data-spec="change-8">
+      <h3>8 - Tracker update <span class="badge same">not visible</span></h3>
+      <div class="row"><b>What</b> The lib's row in the upgrade tracker is set to done, with deferred and rejected items and reasons.</div>
+    </div>
+  </section>
+
+  <section data-spec="behavior-rules">
+    <h2>Behavior rules</h2>
+    <ul>
+      <li>Neovim 0.13 is the minimum version.</li>
+      <li>Colors, folds, indent, the sticky header and downloads behave as before. Only install wording and the log entry change.</li>
+      <li>A failed install never shows raw error text; the whole error is in the log.</li>
+      <li>The three install messages keep their moments and levels (info, info, warning).</li>
+    </ul>
+  </section>
+
+  <section data-spec="success-criteria">
+    <h2>Success criteria</h2>
+    <ul>
+      <li>&#9744; Lib tests pass (9 of 9 today) plus new ones: install failure path, rule holds after <code>:e</code>, header highlight parity.</li>
+      <li>&#9744; Health check says Neovim >= 0.13, no new warnings; no deprecation warnings.</li>
+      <li>&#9744; Lua, Markdown-with-Lua-block and TSX files look the same as before.</li>
+      <li>&#9744; Missing parser: info toasts. Forced failure: one warning toast and one log entry.</li>
+      <li>&#9744; No empty folder left in the query directory.</li>
+      <li>&#9744; Context bench: ContextGet near 24.9 us, RenderFull near 106 us (small rise from Change 7 recorded), MultiWinTick near 440 us, under the 2000 us threshold.</li>
+    </ul>
+  </section>
+
+  <section data-spec="out-of-scope">
+    <h2>Out of scope</h2>
+    <ul>
+      <li>Remembering missing query files across starts (P6): no visible gain, adds disk state.</li>
+      <li>Removing the <code>c</code> and <code>lua</code> parser pins: dead the same way but not a 0.13 change.</li>
+      <li>The new default selection keys (<code>an</code>, <code>in</code>, <code>]n</code>): nothing to change here.</li>
+      <li>A cleaner query-cache refresh: 0.13 has none.</li>
+      <li>Changing colors, header look or the install flow.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
