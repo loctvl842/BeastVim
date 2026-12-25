@@ -169,7 +169,7 @@ t.describe("packer setup", function()
 			)
 		end)
 
-		t.it("runs every command of a list build, in order", function()
+		t.it("runs every command of a list build (they start together, so no order is promised)", function()
 			t.eq(
 				"ab",
 				n.exec_lua(function()
@@ -187,7 +187,9 @@ t.describe("packer setup", function()
 					vim.wait(5000, function()
 						return #(read() or "") >= 2
 					end, 20)
-					return read()
+					local chars = vim.split(read() or "", "")
+					table.sort(chars)
+					return table.concat(chars)
 				end)
 			)
 		end)
