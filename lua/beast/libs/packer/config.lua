@@ -135,6 +135,15 @@ local cfg = vim.deepcopy(defaults)
 
 local methods = {}
 
+---The folder where vim.pack keeps plugin `name` (see :help vim.pack-directory).
+---Built from the standard path, not from vim.pack.get(): the first vim.pack call syncs the lockfile,
+---and some callers run before the first vim.pack.add.
+---@param name string
+---@return string
+function methods.plugin_dir(name)
+	return vim.fs.joinpath(vim.fn.stdpath("data"), "site", "pack", "core", "opt", name)
+end
+
 ---@param opts? Beast.Packer.Config
 function methods.setup(opts)
 	cfg = vim.tbl_deep_extend("force", vim.deepcopy(defaults), opts or {})
