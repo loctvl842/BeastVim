@@ -55,7 +55,7 @@ At startup `PackChangedPre` opens the dashboard (`ui.open()`), whose install sta
 4. **Handover waits for the sweep with a bounded wait** (at most 5 s) after `vim.pack.add` returns, so startup is held for the sweep: about 0.6 s with the default smoothing 0.25, longer with a gentle setting.
 5. **The install page floats on the editor background** (changed after review): no backdrop, no border, the window uses `Normal`, so only the logo, percent and caption show. The window is not focusable (no keys).
 6. **Full-screen window** (changed after review): the page covers the screen above the command line and centers the content, so the drawing needs only width + 4 columns and height + 9 rows: 104 x 65 for the exact wolf, 54 x 37 for the compact one.
-7. **A stop at the end** (added after review): after the sweep the page shows "Plugins installed", a wish and "Press Enter to continue" and waits for Enter before the dashboard opens (keys typed during the install are dropped first; with no UI attached it does not wait).
+7. **A stop at the end** (added after review): after the sweep the page shows "Plugins installed", a wish and "Press Enter to continue" and stays open until Enter. Enter is the page's own mapping (buffer-local `<CR>`, nothing else is mapped), so every other key, `:` and `/` included, is plain Neovim; startup is not blocked (`finish(on_done)` returns at once and `on_done` opens the dashboard when the page closes, by Enter or by closing the window). The page takes the keyboard back at `VimEnter`. Without a UI it closes right after the sweep.
 
 ---
 

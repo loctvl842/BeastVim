@@ -28,6 +28,7 @@ local FINISH_MAX_MS = 5000
 ---@field pct_line integer 0-based
 ---@field cap_line integer 0-based; the wish is two lines below, the hint three
 ---@field ready boolean the install is done and the page waits for Enter
+---@field on_done? fun() runs when the page is left
 
 ---@type Beast.Packer.Install.Page?
 local page
@@ -250,27 +251,33 @@ function M.interactive()
 	return #vim.api.nvim_list_uis() > 0
 end
 
---- Block until Enter. Keys typed during the install are dropped first, so they cannot skip the prompt.
---- It polls with `vim.wait` (not a blocking `getcharstr`) so events keep running and a resize still repaints the page.
-function M.wait_enter()
-	while vim.fn.getchar(1) ~= 0 do
-		vim.fn.getchar()
+--- Leave the finished page: close it and run what `finish` was given (the dashboard).
+function M.continue()
+	if not page then
+		return
 	end
-	while true do
-		vim.wait(TICK_MS)
-		if vim.fn.getchar(1) ~= 0 then
-			local ok, key = pcall(vim.fn.getcharstr)
-			if not ok or key == "\r" or key == "\n" then
-				return
-			end
-		end
+	local on_done = page.on_done
+	M.close()
+	if on_done then
+		on_done()
 	end
 end
 
---- Let the page catch up with 100% (the sweep, at most 5 seconds), show the wish and wait for Enter, then close.
---- It drives the ticks itself instead of relying on the timer, so the wait is deterministic.
+--- Give the page the keyboard, so its one mapping (`<CR>`) can be used.
+local function focus()
+	if
+		page and vim.api.nvim_win_is_valid(page.main.win --[[@as integer]])
+	then
+		vim.api.nvim_set_current_win(page.main.win --[[@as integer]])
+	end
+end
+
+--- Let the page catch up with 100% (the sweep, at most 5 seconds); it drives the ticks itself instead of relying on
+--- the timer, so the wait is deterministic. Then, with a UI attached, the page shows the wish and stays open until
+--- Enter (a buffer-local mapping: every other key is plain Neovim, and startup is not blocked); `on_done` runs when it closes.
 --- Without a UI (headless) there is nobody to press Enter, so it closes right after the sweep.
-function M.finish()
+---@param on_done? fun()
+function M.finish(on_done)
 	if not page then
 		return
 	end
@@ -281,14 +288,33 @@ function M.finish()
 		M.tick()
 		vim.wait(TICK_MS)
 	end
-	if M.interactive() then
-		page.shown = 100
-		page.ready = true
-		render(page)
-		vim.cmd("redraw")
-		M.wait_enter()
+	if not M.interactive() then
+		M.close()
+		if on_done then
+			on_done()
+		end
+		return
 	end
-	M.close()
+	page.shown = 100
+	page.ready = true
+	page.on_done = on_done
+	render(page)
+	vim.api.nvim_win_set_config(page.main.win --[[@as integer]], { focusable = true })
+	vim.keymap.set("n", "<CR>", M.continue, {
+		buffer = page.main.buf --[[@as integer]],
+		nowait = true,
+		desc = "Continue to the packer menu",
+	})
+	focus()
+	-- the rest of startup may move the cursor elsewhere: take it back once startup is over
+	local group = vim.api.nvim_create_augroup("BeastPackerInstall", { clear = false })
+	vim.api.nvim_create_autocmd("VimEnter", { group = group, once = true, callback = vim.schedule_wrap(focus) })
+	-- closing the window by hand (`:q`) also moves on
+	vim.api.nvim_create_autocmd(
+		"WinClosed",
+		{ group = group, pattern = tostring(page.main.win), once = true, callback = vim.schedule_wrap(M.continue) }
+	)
+	vim.cmd("redraw")
 end
 
 --- Re-pick the drawing for the current screen size and repaint the page.

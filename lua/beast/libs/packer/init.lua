@@ -452,9 +452,11 @@ function M.setup(opts)
 		operation().clear_completed()
 	end
 	if install_page then
-		install().finish()
 		install_page = false
-		ui().open()
+		-- the page stays up (startup goes on) until Enter; the dashboard opens then
+		install().finish(function()
+			ui().open()
+		end)
 	end
 
 	-- Step 5: Load eager plugins and run their config

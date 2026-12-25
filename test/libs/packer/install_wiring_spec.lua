@@ -55,9 +55,10 @@ t.describe("packer install wiring", function()
 				set_target = function(percent)
 					rec("install.target " .. percent)
 				end,
-				finish = function()
+				finish = function(on_done)
 					page_open = false
 					rec("install.finish")
+					on_done()
 				end,
 			}
 			_G.wire_startup = true

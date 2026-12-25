@@ -419,97 +419,134 @@ t.describe("packer install page", function()
 			)
 		end)
 
-		t.it("with a UI it shows the wish and waits for Enter on the finished page, then closes", function()
+		-- finish with a UI attached; `done` counts on_done calls
+		local function finish_interactive()
+			n.exec_lua(function()
+				_G.pg_open({ "art/small.txt" }, 100, 40, 1.0)
+				local install = require("beast.libs.packer.install")
+				install.interactive = function()
+					return true
+				end
+				_G.pg_done = 0
+				install.finish(function()
+					_G.pg_done = _G.pg_done + 1
+				end)
+			end)
+		end
+
+		t.it("with a UI it shows the wish and keeps the page open and focused, without blocking", function()
+			finish_interactive()
 			t.eq(
 				{
-					percent = "100%",
-					caption = "Plugins installed",
-					wish = "May your startup be fast and your bugs be few.",
-					hint = "Press Enter to continue",
-					still_open = true,
-					closed = true,
+					text = {
+						"XXXXX",
+						"XXXXX",
+						"XXXXX",
+						"100%",
+						"Plugins installed",
+						"May your startup be fast and your bugs be few.",
+						"Press Enter to continue",
+					},
+					open = true,
+					focused = true,
+					done = 0,
 				},
 				n.exec_lua(function()
-					_G.pg_open({ "art/small.txt" }, 100, 40, 1.0)
 					local install = require("beast.libs.packer.install")
-					install.interactive = function()
-						return true
-					end
-					local seen
-					install.wait_enter = function()
-						local text = _G.pg_text()
-						seen = {
-							percent = text[4],
-							caption = text[5],
-							wish = text[6],
-							hint = text[7],
-							still_open = install.is_open(),
-						}
-					end
-					install.finish()
-					seen.closed = not install.is_open()
-					return seen
+					return {
+						text = _G.pg_text(),
+						open = install.is_open(),
+						focused = vim.api.nvim_get_current_win() == _G.pg_main().win,
+						done = _G.pg_done,
+					}
 				end)
 			)
 		end)
 
-		t.it("without a UI it does not wait", function()
+		t.it("Enter is the only mapping of the page: every other key is plain Neovim", function()
+			finish_interactive()
 			t.eq(
-				{ false, true },
+				{ "<CR>" },
+				n.exec_lua(function()
+					local buf = vim.api.nvim_win_get_buf(_G.pg_main().win)
+					return vim.tbl_map(function(m)
+						return m.lhs
+					end, vim.api.nvim_buf_get_keymap(buf, "n"))
+				end)
+			)
+		end)
+
+		t.it("Enter closes the page and opens what finish was given, once", function()
+			finish_interactive()
+			t.eq(
+				{ open = false, floats = 0, done = 1 },
+				n.exec_lua(function()
+					vim.api.nvim_feedkeys(vim.keycode("<CR>"), "x", false)
+					local floats = 0
+					for _ in pairs(_G.pg_floats()) do
+						floats = floats + 1
+					end
+					return { open = require("beast.libs.packer.install").is_open(), floats = floats, done = _G.pg_done }
+				end)
+			)
+		end)
+
+		t.it("closing the page window by hand also moves on, once", function()
+			finish_interactive()
+			t.eq(
+				{ open = false, done = 1 },
+				n.exec_lua(function()
+					vim.api.nvim_win_close(_G.pg_main().win, true)
+					vim.wait(500, function()
+						return _G.pg_done > 0
+					end)
+					vim.wait(50)
+					return { open = require("beast.libs.packer.install").is_open(), done = _G.pg_done }
+				end)
+			)
+		end)
+
+		t.it("takes the keyboard back when startup is over", function()
+			finish_interactive()
+			t.eq(
+				true,
+				n.exec_lua(function()
+					vim.cmd("topleft new") -- something else took focus during the rest of startup
+					vim.api.nvim_exec_autocmds("VimEnter", {})
+					return vim.wait(500, function()
+						return vim.api.nvim_get_current_win() == _G.pg_main().win
+					end)
+				end)
+			)
+		end)
+
+		t.it("without a UI it closes right after the sweep and moves on at once", function()
+			t.eq(
+				{ false, 1 },
 				n.exec_lua(function()
 					_G.pg_open({ "art/small.txt" }, 100, 40, 1.0)
 					local install = require("beast.libs.packer.install")
-					local waited = false
-					install.wait_enter = function()
-						waited = true
-					end
-					install.finish()
-					return { waited, not install.is_open() }
+					local done = 0
+					install.finish(function()
+						done = done + 1
+					end)
+					return { install.is_open(), done }
 				end)
 			)
 		end)
 
-		t.it("wait_enter returns on Enter only, ignoring other keys and an Enter typed before", function()
+		t.it("a VimResized on the finished page refits it right away", function()
+			finish_interactive()
 			t.eq(
-				"x",
+				{ 25, 12, 15 },
 				n.exec_lua(function()
-					local install = require("beast.libs.packer.install")
-					vim.api.nvim_feedkeys("\r", "t", false) -- typed during the install: dropped
-					vim.defer_fn(function()
-						for _, k in ipairs({ "a", "b", "\r", "x" }) do
-							vim.api.nvim_input(k)
-						end
-					end, 30)
-					install.wait_enter()
-					return vim.fn.getcharstr() -- what is left after the Enter
-				end)
-			)
-		end)
-
-		t.it("a VimResized while it waits for Enter refits the page right away", function()
-			t.eq(
-				{ { 100, 39 }, { 60, 29 } },
-				n.exec_lua(function()
-					_G.pg_open({ "art/small.txt" }, 100, 40)
-					local install = require("beast.libs.packer.install")
+					vim.o.columns, vim.o.lines = 25, 13
+					vim.api.nvim_exec_autocmds("VimResized", {})
+					vim.wait(500, function()
+						return _G.pg_main().config.width == 25
+					end)
 					local c = _G.pg_main().config
-					local before = { c.width, c.height }
-					vim.defer_fn(function()
-						vim.o.columns, vim.o.lines = 60, 30
-						vim.api.nvim_exec_autocmds("VimResized", {})
-						vim.defer_fn(function()
-							vim.api.nvim_input("\r")
-						end, 100)
-					end, 30)
-					local after
-					local wait = install.wait_enter
-					install.wait_enter = function()
-						wait()
-						local c2 = _G.pg_main().config
-						after = { c2.width, c2.height }
-					end
-					install.wait_enter()
-					return { before, after }
+					return { c.width, c.height, #_G.pg_marks() }
 				end)
 			)
 		end)
