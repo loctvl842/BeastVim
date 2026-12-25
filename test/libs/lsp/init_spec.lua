@@ -225,7 +225,7 @@ t.describe("lsp infra hardening", function()
 	end)
 
 	t.describe("contributor ordering warning", function()
-		-- Warnings go through vim.notify; record WARN-level calls in the child.
+		-- Warnings go through Toast; record WARN-level calls in the child.
 		---@return integer early, integer late
 		local function warnings()
 			local r = n.exec_lua(function()
@@ -233,8 +233,8 @@ t.describe("lsp infra hardening", function()
 				local Lsp = require("beast.libs.lsp")
 				caps.first_client_seen = false
 				local warn_count = 0
-				vim.notify = function(_, lvl)
-					if lvl == vim.log.levels.WARN then
+				_G.Toast = function(_, lvl, opts)
+					if lvl == "WARN" and opts.title == "LSP" then
 						warn_count = warn_count + 1
 					end
 				end
