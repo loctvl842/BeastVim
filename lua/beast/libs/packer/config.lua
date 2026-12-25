@@ -26,7 +26,7 @@ local defaults = {
 	install_retry_hours = 24,
 	install = {
 		smoothing = 0.25,
-		logos = { "assets/logo.txt", "assets/logo-compact.txt" },
+		logos = { "assets/logo.txt", "assets/logo-compact.txt", "assets/logo-small.txt" },
 	},
 	ui = {
 		width = 0.7,

@@ -42,15 +42,26 @@ t.describe("packer install logos", function()
 		end, logos)
 	end
 
-	t.it("loads both shipped drawings by default", function()
+	t.it("loads the three shipped drawings by default", function()
 		t.eq(
-			{ { 100, 56 }, { 50, 28 } },
+			{ { 100, 56 }, { 50, 28 }, { 42, 24 } },
 			n.exec_lua(function()
 				local out = {}
 				for _, l in ipairs(require("beast.libs.packer.install").load_logos()) do
 					table.insert(out, { l.width, l.height })
 				end
 				return out
+			end)
+		)
+	end)
+
+	t.it("a 180 x 33 terminal gets the small drawing, 180 x 37 the compact one", function()
+		t.eq(
+			{ 24, 28 },
+			n.exec_lua(function()
+				local logo = require("beast.libs.packer.logo")
+				local logos = require("beast.libs.packer.install").load_logos()
+				return { logo.pick(logos, 180, 33).height, logo.pick(logos, 180, 37).height }
 			end)
 		)
 	end)

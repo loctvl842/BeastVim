@@ -585,7 +585,7 @@ Design: `docs/dev-specs/packer-nvim-013.md`.
 `init.lua` opens `install.lua` (not the dashboard) at the first `PackChangedPre` of an install while
 `vim.v.vim_did_enter == 0`; the `Progress` event (pattern `vim.pack`) feeds `install.set_target(percent)`;
 after `vim.pack.add` returns, `install.finish()` waits for the sweep (max 5 s), closes it and `ui.open()` runs.
-The logo is data (`assets/logo.txt` exact, `assets/logo-compact.txt`, any non-space char is ink); the fill
+The logo is data (`assets/logo.txt` exact, `assets/logo-compact.txt`, `assets/logo-small.txt` for 33-line terminals, any non-space char is ink); the fill
 starts at the middle of the ink and lights `round(N * shown / 100)` cells, nearest first (a row counts double).
 Size is chosen by terminal (needs width+18 and height+12). Update and retry keep the dashboard path.
 Design: `docs/dev-specs/packer-install-logo.md`.
