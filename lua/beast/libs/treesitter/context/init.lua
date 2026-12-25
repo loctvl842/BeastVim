@@ -10,6 +10,7 @@
 local api = vim.api
 
 local config = require("beast.libs.treesitter.config")
+local get_lang = require("beast.libs.treesitter.parsers").get_lang
 local query_loader = require("beast.libs.treesitter.context.query")
 local render = require("beast.libs.treesitter.context.render")
 
@@ -70,17 +71,6 @@ end
 -- ===========================================================================
 -- ELIGIBILITY
 -- ===========================================================================
-
----@param bufnr integer
----@return string?
-local function get_lang(bufnr)
-	local ft = vim.bo[bufnr].filetype
-	if ft == "" then
-		return nil
-	end
-	local ok, lang = pcall(vim.treesitter.language.get_lang, ft)
-	return ok and lang or ft
-end
 
 --- Whether a context overlay may be shown for `winid`.
 ---@param winid integer

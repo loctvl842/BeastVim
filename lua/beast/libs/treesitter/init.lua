@@ -38,16 +38,7 @@ local function has_parser(lang)
 	return ok
 end
 
---- Get the treesitter language for a buffer's filetype.
----@param buf number
----@return string?
-local function get_lang(buf)
-	local ft = vim.bo[buf].filetype
-	-- stylua: ignore
-	if ft == "" then return nil end
-	local ok, lang = pcall(vim.treesitter.language.get_lang, ft)
-	return ok and lang or ft
-end
+local get_lang = require("beast.libs.treesitter.parsers").get_lang
 
 -- Forward declaration (ensure_parser callback references start_buf)
 local start_buf

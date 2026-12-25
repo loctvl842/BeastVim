@@ -15,7 +15,7 @@ t.describe("treesitter indent in a tree with errors", function()
 		h.clear()
 		n.exec_lua(function()
 			vim.opt.runtimepath:prepend(vim.fn.getcwd() .. "/test/libs/treesitter/fixtures")
-			require("beast.libs.treesitter.query_predicates") -- what \`setup\` registers
+			require("beast.libs.treesitter.query_predicates") -- what setup registers
 		end)
 	end)
 

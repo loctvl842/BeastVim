@@ -200,6 +200,18 @@ local M = {
 	},
 }
 
+--- Treesitter language of a buffer, from its filetype (nil without a filetype).
+---@param buf integer
+---@return string?
+function M.get_lang(buf)
+	local ft = vim.bo[buf].filetype
+	if ft == "" then
+		return nil
+	end
+	local ok, lang = pcall(vim.treesitter.language.get_lang, ft)
+	return ok and lang or ft
+end
+
 --- Look up parser info, falling back to convention URL.
 ---@param lang string
 ---@return Beast.Treesitter.ParserInfo
