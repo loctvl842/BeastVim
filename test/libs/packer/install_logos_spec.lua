@@ -42,15 +42,32 @@ t.describe("packer install logos", function()
 		end, logos)
 	end
 
-	t.it("loads both shipped drawings by default", function()
+	t.it("loads the five shipped drawings by default", function()
 		t.eq(
-			{ { 100, 56 }, { 50, 28 } },
+			{ { 100, 56 }, { 50, 28 }, { 42, 24 }, { 25, 14 }, { 20, 11 } },
 			n.exec_lua(function()
 				local out = {}
 				for _, l in ipairs(require("beast.libs.packer.install").load_logos()) do
 					table.insert(out, { l.width, l.height })
 				end
 				return out
+			end)
+		)
+	end)
+
+	t.it("180 x 33 gets the small drawing, 180 x 37 the compact one, 135 x 28 and 135 x 23 the braille one, 135 x 20 the tiny one", function()
+		t.eq(
+			{ 24, 28, 14, 14, 11 },
+			n.exec_lua(function()
+				local logo = require("beast.libs.packer.logo")
+				local logos = require("beast.libs.packer.install").load_logos()
+				return {
+					logo.pick(logos, 180, 33).height,
+					logo.pick(logos, 180, 37).height,
+					logo.pick(logos, 135, 28).height,
+					logo.pick(logos, 135, 23).height,
+					logo.pick(logos, 135, 20).height,
+				}
 			end)
 		)
 	end)
@@ -129,7 +146,9 @@ t.describe("packer install logos", function()
 		t.it("picks the drawing by the terminal size now", function()
 			t.eq(100, choose_at(130, 72))
 			t.eq(50, choose_at(100, 45))
-			t.eq(false, choose_at(60, 20))
+			t.eq(25, choose_at(60, 23))
+			t.eq(20, choose_at(60, 20))
+			t.eq(false, choose_at(60, 19))
 		end)
 	end)
 end)
