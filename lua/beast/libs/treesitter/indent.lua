@@ -17,6 +17,7 @@
 -- indentexpr touched, so this module is never called for them.
 
 local ts = vim.treesitter
+local log = Log.get("treesitter")
 
 local M = {}
 
@@ -357,6 +358,7 @@ end
 function M.indentexpr()
 	local ok, result = pcall(M.get_indent, vim.v.lnum)
 	if not ok then
+		log.error("indent failed", { err = result, lnum = vim.v.lnum, buf = vim.api.nvim_get_current_buf() })
 		return -1
 	end
 	return result

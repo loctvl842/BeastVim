@@ -74,3 +74,40 @@ t.describe("treesitter indent", function()
 		)
 	end)
 end)
+
+-- A failure inside the indent walk must never reach the user as an error: indentexpr keeps the
+-- current indent (-1) and the error goes to the log.
+t.describe("treesitter indentexpr failure", function()
+	t.before_each(function()
+		h.clear()
+		n.exec_lua(function()
+			_G.logs = {}
+			local logger = {}
+			for _, level in ipairs({ "trace", "debug", "info", "warn", "error" }) do
+				logger[level] = function(msg, ctx)
+					table.insert(_G.logs, { level = level, msg = msg, ctx = ctx })
+				end
+			end
+			-- Before the module loads: it takes its logger at the top of the file.
+			_G.Log.get = function()
+				return logger
+			end
+		end)
+	end)
+
+	t.it("returns -1 and logs the whole error once", function()
+		local res = n.exec_lua(function()
+			local indent = require("beast.libs.treesitter.indent")
+			indent.get_indent = function()
+				error("boom")
+			end
+			vim.api.nvim_buf_set_lines(0, 0, -1, false, { "x" })
+			return { value = indent.indentexpr(), logs = _G.logs }
+		end)
+		t.eq(-1, res.value)
+		t.eq(1, #res.logs)
+		t.eq("error", res.logs[1].level)
+		t.eq("indent failed", res.logs[1].msg)
+		t.eq(true, res.logs[1].ctx.err:find("boom", 1, true) ~= nil)
+	end)
+end)
