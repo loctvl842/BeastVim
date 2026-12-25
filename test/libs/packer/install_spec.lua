@@ -59,6 +59,23 @@ t.describe("packer install page", function()
 				end
 				return out
 			end
+			-- the non-blank lines, trimmed
+			_G.pg_text = function()
+				return vim.tbl_map(
+					vim.trim,
+					vim.tbl_filter(function(l)
+						return vim.trim(l) ~= ""
+					end, _G.pg_lines())
+				)
+			end
+			-- the percent on the page, e.g. "52%"
+			_G.pg_pct = function()
+				for _, l in ipairs(_G.pg_lines()) do
+					if vim.trim(l):match("^%d+%%$") then
+						return vim.trim(l)
+					end
+				end
+			end
 			_G.pg_lines = function()
 				return vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(_G.pg_main().win), 0, -1, false)
 			end
@@ -77,10 +94,10 @@ t.describe("packer install page", function()
 		end, group)
 	end
 
-	t.it("opens a centered, borderless window sized to the drawing with the editor background, nothing focusable", function()
-		-- small drawing 5 x 3 -> window 21 x 13 on a 100 x 40 screen
+	t.it("opens a borderless full-screen window (above the command line) with the editor background, nothing focusable", function()
+		-- a 100 x 40 screen minus the command line
 		t.eq(
-			{ width = 21, height = 13, row = 13, col = 39, focusable = false, border = false, background = "Normal:Normal", floats = 1, current = 1000 },
+			{ width = 100, height = 39, row = 0, col = 0, focusable = false, border = false, background = "Normal:Normal", floats = 1, current = 1000 },
 			n.exec_lua(function()
 				local before = vim.api.nvim_get_current_win()
 				_G.pg_open({ "art/small.txt" }, 100, 40)
@@ -104,12 +121,20 @@ t.describe("packer install page", function()
 		)
 	end)
 
-	t.it("writes the drawing, then the percent and the caption", function()
+	t.it("centers the drawing, then the percent and the caption, in the middle of the screen", function()
+		-- screen 100 x 39 above the command line; block of 3 + 3 + 1 + 1 + 1 + 1 + 3 = 13 rows -> 13 blank rows above
 		t.eq(
-			{ "", "", "", "        XXXXX", "        XXXXX", "        XXXXX", "", "         0%", "", " Installing plugins", "", "", "" },
+			{ string.rep(" ", 47) .. "XXXXX", 16, { "XXXXX", "XXXXX", "XXXXX", "0%", "Installing plugins" } },
 			n.exec_lua(function()
 				_G.pg_open({ "art/small.txt" }, 100, 40)
-				return _G.pg_lines()
+				local lines = _G.pg_lines()
+				local first_row
+				for i, l in ipairs(lines) do
+					if l:find("X", 1, true) and not first_row then
+						first_row = i - 1
+					end
+				end
+				return { lines[first_row + 1], first_row, _G.pg_text() }
 			end)
 		)
 	end)
@@ -173,7 +198,7 @@ t.describe("packer install page", function()
 			n.exec_lua(function()
 				local middle_row_marks = {}
 				for _, m in ipairs(_G.pg_marks()) do
-					if m.row == 4 then -- buffer line of drawing row 2
+					if m.row == 17 then -- buffer line of drawing row 2 (3 above the block start at 13)
 						table.insert(middle_row_marks, m.group:match("Logo(%a+)$"))
 					end
 				end
@@ -212,15 +237,15 @@ t.describe("packer install page", function()
 				require("beast.libs.packer.config").setup({ install = { logos = { "art/small.txt" }, smoothing = 0.25 } })
 				install.set_target(72)
 				install.tick() -- 36.75
-				local at1 = vim.trim(_G.pg_lines()[8])
+				local at1 = _G.pg_pct()
 				for _ = 1, 2 do
 					install.tick()
 				end
-				local at3 = vim.trim(_G.pg_lines()[8])
+				local at3 = _G.pg_pct()
 				for _ = 1, 20 do
 					install.tick()
 				end
-				return { at1, at3, vim.trim(_G.pg_lines()[8]) }
+				return { at1, at3, _G.pg_pct() }
 			end)
 		)
 	end)
@@ -272,42 +297,42 @@ t.describe("packer install page", function()
 	end)
 
 	t.it("a screen too small for any drawing shows the percent and the caption only", function()
-		-- small drawing needs 23 columns and 15 lines
+		-- small drawing needs 9 columns and 14 lines
 		t.eq(
-			{ lines = { "", "              0%", "", "      Installing plugins", "" }, width = 30, height = 5, marks = 0 },
+			{ text = { "0%", "Installing plugins" }, width = 70, height = 12, marks = 0 },
 			n.exec_lua(function()
-				_G.pg_open({ "art/small.txt" }, 40, 14)
+				_G.pg_open({ "art/small.txt" }, 70, 13)
 				local c = _G.pg_main().config
-				return { lines = _G.pg_lines(), width = c.width, height = c.height, marks = #_G.pg_marks() }
+				return { text = _G.pg_text(), width = c.width, height = c.height, marks = #_G.pg_marks() }
 			end)
 		)
 	end)
 
 	t.it("still works when no drawing is usable", function()
 		t.eq(
-			{ true, 5 },
+			{ "100%", 39 },
 			n.exec_lua(function()
 				_G.pg_open({ "art/missing.txt" }, 100, 40)
 				local install = require("beast.libs.packer.install")
 				install.set_target(100)
 				install.tick()
-				return { vim.trim(_G.pg_lines()[2]) == "100%", #_G.pg_lines() }
+				return { _G.pg_pct(), #_G.pg_lines() }
 			end)
 		)
 	end)
 
-	t.it("a resize picks the other drawing and recenters", function()
+	t.it("a resize picks the other drawing and refits the window", function()
 		t.eq(
-			{ { 26, 16, 12, 37 }, { 21, 13, 1, 2 } },
+			{ { 100, 39, 60 }, { 25, 14, 15 } },
 			n.exec_lua(function()
-				-- big 10 x 6 needs 28 x 18, small 5 x 3 needs 23 x 15
+				-- big 10 x 6 needs 14 x 17, small 5 x 3 needs 9 x 14
 				_G.pg_open({ "art/big.txt", "art/small.txt" }, 100, 40)
 				local a = _G.pg_main().config
-				local first = { a.width, a.height, a.row, a.col }
-				vim.o.columns, vim.o.lines = 25, 16
+				local first = { a.width, a.height, #_G.pg_marks() }
+				vim.o.columns, vim.o.lines = 25, 15
 				vim.api.nvim_exec_autocmds("VimResized", {})
 				local b = _G.pg_main().config
-				return { first, { b.width, b.height, b.row, b.col } }
+				return { first, { b.width, b.height, #_G.pg_marks() } }
 			end)
 		)
 	end)
@@ -354,7 +379,7 @@ t.describe("packer install page", function()
 				install.set_target(40)
 				_G.pg_open({ "art/small.txt" }, 100, 40)
 				install.tick()
-				return { install.shown(), vim.trim(_G.pg_lines()[8]) }
+				return { install.shown(), _G.pg_pct() }
 			end)
 		)
 	end)
@@ -387,6 +412,73 @@ t.describe("packer install page", function()
 						floats = floats + 1
 					end
 					return { steps = #seen >= 3 and closed_at == 100, closed = not install.is_open(), floats = floats }
+				end)
+			)
+		end)
+
+		t.it("with a UI it shows the wish and waits for Enter on the finished page, then closes", function()
+			t.eq(
+				{
+					percent = "100%",
+					caption = "Plugins installed",
+					wish = "May your startup be fast and your bugs be few.",
+					hint = "Press Enter to continue",
+					still_open = true,
+					closed = true,
+				},
+				n.exec_lua(function()
+					_G.pg_open({ "art/small.txt" }, 100, 40, 1.0)
+					local install = require("beast.libs.packer.install")
+					install.interactive = function()
+						return true
+					end
+					local seen
+					install.wait_enter = function()
+						local text = _G.pg_text()
+						seen = {
+							percent = text[4],
+							caption = text[5],
+							wish = text[6],
+							hint = text[7],
+							still_open = install.is_open(),
+						}
+					end
+					install.finish()
+					seen.closed = not install.is_open()
+					return seen
+				end)
+			)
+		end)
+
+		t.it("without a UI it does not wait", function()
+			t.eq(
+				{ false, true },
+				n.exec_lua(function()
+					_G.pg_open({ "art/small.txt" }, 100, 40, 1.0)
+					local install = require("beast.libs.packer.install")
+					local waited = false
+					install.wait_enter = function()
+						waited = true
+					end
+					install.finish()
+					return { waited, not install.is_open() }
+				end)
+			)
+		end)
+
+		t.it("wait_enter returns on Enter only, ignoring other keys and an Enter typed before", function()
+			t.eq(
+				"x",
+				n.exec_lua(function()
+					local install = require("beast.libs.packer.install")
+					vim.api.nvim_feedkeys("\r", "t", false) -- typed during the install: dropped
+					vim.defer_fn(function()
+						for _, k in ipairs({ "a", "b", "\r", "x" }) do
+							vim.api.nvim_input(k)
+						end
+					end, 30)
+					install.wait_enter()
+					return vim.fn.getcharstr() -- what is left after the Enter
 				end)
 			)
 		end)

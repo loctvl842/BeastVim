@@ -9,6 +9,9 @@ local log = Log.get("packer")
 local M = {}
 
 local CAPTION = "Installing plugins"
+local DONE_CAPTION = "Plugins installed"
+local WISH = "May your startup be fast and your bugs be few."
+local HINT = "Press Enter to continue"
 local TICK_MS = 30
 local FINISH_MAX_MS = 5000
 
@@ -23,7 +26,8 @@ local FINISH_MAX_MS = 5000
 ---@field top integer 0-based line of the first row of the drawing
 ---@field pad integer bytes of indent in front of every drawing row
 ---@field pct_line integer 0-based
----@field cap_line integer 0-based
+---@field cap_line integer 0-based; the wish is two lines below, the hint three
+---@field ready boolean the install is done and the page waits for Enter
 
 ---@type Beast.Packer.Install.Page?
 local page
@@ -85,22 +89,25 @@ local function centered(text, width)
 	return string.rep(" ", pad) .. text, pad
 end
 
---- Write the fixed lines, size and center the window for the drawing that fits now.
+--- Write the fixed lines for the drawing that fits now: the window covers the screen (above the command
+--- line) and the content is centered inside it, so the page is just the logo floating on the editor background.
 ---@param p Beast.Packer.Install.Page
 local function layout(p)
 	local lg = p.logo
-	local width = lg and lg.width + 16 or 30
-	local height = lg and lg.height + 10 or 5
+	local width = vim.o.columns
+	local height = vim.o.lines - vim.o.cmdheight
+	local block = lg and lg.height + 10 or 7 -- 3 above the drawing, percent, caption, wish and hint below
 	local lines = {}
 	local function blank(count)
 		for _ = 1, count do
 			table.insert(lines, "")
 		end
 	end
+	blank(math.max(0, math.floor((height - block) / 2)))
 	if lg then
 		blank(3)
 		p.top = #lines
-		p.pad = math.floor((width - lg.width) / 2)
+		p.pad = math.max(0, math.floor((width - lg.width) / 2))
 		for _, row in ipairs(lg.rows) do
 			table.insert(lines, string.rep(" ", p.pad) .. row)
 		end
@@ -112,7 +119,7 @@ local function layout(p)
 	blank(2)
 	p.cap_line = #lines
 	table.insert(lines, (centered(CAPTION, width)))
-	blank(lg and 3 or 1)
+	blank(height - #lines) -- the rest of the screen
 	p.width = width
 
 	local buf = p.main.buf --[[@as integer]]
@@ -123,8 +130,8 @@ local function layout(p)
 		relative = "editor",
 		width = width,
 		height = height,
-		row = math.floor((vim.o.lines - height) / 2),
-		col = math.floor((vim.o.columns - width) / 2),
+		row = 0,
+		col = 0,
 	})
 end
 
@@ -135,12 +142,20 @@ local function render(p)
 	local text, pad = centered(string.format("%d%%", math.floor(p.shown + 0.5)), p.width)
 	vim.bo[buf].modifiable = true
 	vim.api.nvim_buf_set_lines(buf, p.pct_line, p.pct_line + 1, false, { text })
-	vim.bo[buf].modifiable = false
-
 	vim.api.nvim_buf_clear_namespace(buf, p.ns, 0, -1)
 	vim.api.nvim_buf_set_extmark(buf, p.ns, p.pct_line, pad, { end_col = #text, hl_group = "BeastPackerProgress" })
-	local _, cap_pad = centered(CAPTION, p.width)
-	vim.api.nvim_buf_set_extmark(buf, p.ns, p.cap_line, cap_pad, { end_col = cap_pad + #CAPTION, hl_group = "BeastPackerComment" })
+	local caption = p.ready and DONE_CAPTION or CAPTION
+	local cap_line, cap_pad = centered(caption, p.width)
+	vim.api.nvim_buf_set_lines(buf, p.cap_line, p.cap_line + 1, false, { cap_line })
+	vim.api.nvim_buf_set_extmark(buf, p.ns, p.cap_line, cap_pad, { end_col = cap_pad + #caption, hl_group = "BeastPackerComment" })
+	if p.ready then
+		local wish_line, wish_pad = centered(WISH, p.width)
+		local hint_line, hint_pad = centered(HINT, p.width)
+		vim.api.nvim_buf_set_lines(buf, p.cap_line + 2, p.cap_line + 4, false, { wish_line, hint_line })
+		vim.api.nvim_buf_set_extmark(buf, p.ns, p.cap_line + 2, wish_pad, { end_col = wish_pad + #WISH, hl_group = "BeastPackerTitle" })
+		vim.api.nvim_buf_set_extmark(buf, p.ns, p.cap_line + 3, hint_pad, { end_col = hint_pad + #HINT, hl_group = "BeastPackerComment" })
+	end
+	vim.bo[buf].modifiable = false
 	local lg = p.logo
 	if not lg then
 		return
@@ -229,8 +244,28 @@ function M.close()
 	page = nil
 end
 
---- Let the page catch up with 100% (the sweep), then close it. Waits at most 5 seconds.
+--- True when a person is looking at this Neovim (a UI is attached).
+---@return boolean
+function M.interactive()
+	return #vim.api.nvim_list_uis() > 0
+end
+
+--- Block until Enter. Keys typed during the install are dropped first, so they cannot skip the prompt.
+function M.wait_enter()
+	while vim.fn.getchar(1) ~= 0 do
+		vim.fn.getchar()
+	end
+	while true do
+		local ok, key = pcall(vim.fn.getcharstr)
+		if not ok or key == "\r" or key == "\n" then
+			return
+		end
+	end
+end
+
+--- Let the page catch up with 100% (the sweep, at most 5 seconds), show the wish and wait for Enter, then close.
 --- It drives the ticks itself instead of relying on the timer, so the wait is deterministic.
+--- Without a UI (headless) there is nobody to press Enter, so it closes right after the sweep.
 function M.finish()
 	if not page then
 		return
@@ -241,6 +276,13 @@ function M.finish()
 	while page.shown < 100 and vim.uv.hrtime() < deadline do
 		M.tick()
 		vim.wait(TICK_MS)
+	end
+	if M.interactive() then
+		page.shown = 100
+		page.ready = true
+		render(page)
+		vim.cmd("redraw")
+		M.wait_enter()
 	end
 	M.close()
 end
@@ -255,7 +297,7 @@ local function on_resize()
 	vim.cmd("redraw")
 end
 
---- Open the page: a borderless window sized to the logo, centered, with the editor's own background. Safe to call twice.
+--- Open the page: a borderless full-screen window with the editor's own background and the content centered in it. Safe to call twice.
 function M.open()
 	if page then
 		return
@@ -290,6 +332,7 @@ function M.open()
 		pad = 0,
 		pct_line = 0,
 		cap_line = 0,
+		ready = false,
 	}
 	layout(page)
 	render(page)

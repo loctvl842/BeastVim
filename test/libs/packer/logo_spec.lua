@@ -235,7 +235,7 @@ t.describe("packer logo", function()
 	end)
 
 	t.describe("pick", function()
-		-- Drawings of the real sizes: exact 100 x 56, compact 50 x 28 (the window needs 18 more columns and 12 more rows).
+		-- Drawings of the real sizes: exact 100 x 56, compact 50 x 28 (the page needs 4 more columns and 11 more rows).
 		local function pick_at(columns, lines)
 			return n.exec_lua(function(cols, rows)
 				local logo = require("beast.libs.packer.logo")
@@ -250,8 +250,8 @@ t.describe("packer logo", function()
 			t.eq(100, pick_at(130, 70))
 		end)
 
-		t.it("needs exactly width + 18 columns and height + 12 rows", function()
-			t.eq({ 100, 50, 50 }, { pick_at(118, 68), pick_at(117, 68), pick_at(118, 67) })
+		t.it("needs exactly width + 4 columns and height + 11 rows", function()
+			t.eq({ 100, 50, 50 }, { pick_at(104, 67), pick_at(103, 67), pick_at(104, 66) })
 		end)
 
 		t.it("takes the compact drawing on a medium terminal, wide but short too", function()
@@ -259,7 +259,7 @@ t.describe("packer logo", function()
 		end)
 
 		t.it("takes none on a small terminal", function()
-			t.eq({ false, false }, { pick_at(60, 20), pick_at(67, 40) })
+			t.eq({ false, false }, { pick_at(60, 20), pick_at(53, 40) })
 		end)
 
 		t.it("takes none for an empty list", function()
