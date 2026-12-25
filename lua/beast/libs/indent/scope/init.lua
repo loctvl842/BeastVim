@@ -160,8 +160,9 @@ function M.draw(buf, ns, win, top, bottom, leftcol, sw)
 						-- Start at the vertical line's column (not the text) so a wrapped
 						-- header's continuation line stays connected to it
 						local start, width = 0, 0
+						local ts = vim.bo[buf].tabstop
 						while start < #text and width < scope_col do
-							width = width + (text:byte(start + 1) == 9 and sw - (width % sw) or 1)
+							width = width + (text:byte(start + 1) == 9 and ts - (width % ts) or 1)
 							start = start + 1
 						end
 						pcall(vim.api.nvim_buf_set_extmark, buf, ns, underline_line - 1, start, {

@@ -42,14 +42,14 @@ end
 
 ---Compute leading indent of a line string (pure Lua, no vim.fn).
 ---@param s string
----@param sw integer shiftwidth / tabstop for tab expansion
+---@param tabwidth integer 'tabstop' (the width a tab expands to, as `vim.fn.indent` uses it)
 ---@return integer
-local function str_indent(s, sw)
+local function str_indent(s, tabwidth)
 	local col = 0
 	for i = 1, #s do
 		local c = s:byte(i)
 		if c == 9 then -- tab
-			col = col + sw - (col % sw)
+			col = col + tabwidth - (col % tabwidth)
 		elseif c == 32 then -- space
 			col = col + 1
 		else
@@ -94,16 +94,16 @@ end
 ---@param body_from integer 1-indexed first body line
 ---@param body_indent integer minimum indent for body lines
 ---@param col integer column of the scope vertical line (opener indent)
----@param sw integer shiftwidth for tab expansion
+---@param tabwidth integer 'tabstop' for tab expansion
 ---@return Beast.Indent.Scope[]
-local function collect_segments(buf, lines, body_from, body_indent, col, sw)
+local function collect_segments(buf, lines, body_from, body_indent, col, tabwidth)
 	local segments = {}
 	local seg_from = nil
 
 	for i = 1, #lines do
 		local s = lines[i]
 		local is_blank = s:find("%S") == nil
-		local indent = is_blank and body_indent or str_indent(s, sw)
+		local indent = is_blank and body_indent or str_indent(s, tabwidth)
 
 		if indent >= body_indent then
 			if not seg_from then
@@ -213,9 +213,10 @@ function M.find(buf, pos)
 	-- stylua: ignore
 	if body_from > body_to then return nil end
 
+	local ts = vim.bo[buf].tabstop
 	local sw = vim.bo[buf].shiftwidth
 	if sw == 0 then
-		sw = vim.bo[buf].tabstop
+		sw = ts
 	end
 
 	-- The vertical line is anchored to the opener (the first line of the scope
@@ -223,7 +224,7 @@ function M.find(buf, pos)
 	-- must not move the line, and with a wrapped header the line directly above
 	-- the body is a continuation line whose indent is deeper than the opener's.
 	local header_text = vim.api.nvim_buf_get_lines(buf, node_from, node_from + 1, false)[1]
-	local col = header_text and str_indent(header_text, sw) or 0
+	local col = header_text and str_indent(header_text, ts) or 0
 
 	-- Batch-fetch only body lines (single API call)
 	local body_lines = vim.api.nvim_buf_get_lines(buf, body_from - 1, body_to, false)
@@ -232,7 +233,7 @@ function M.find(buf, pos)
 	local first_body_indent = nil
 	for i = 1, #body_lines do
 		if body_lines[i]:find("%S") then
-			first_body_indent = str_indent(body_lines[i], sw)
+			first_body_indent = str_indent(body_lines[i], ts)
 			break
 		end
 	end
@@ -245,7 +246,7 @@ function M.find(buf, pos)
 		col = math.max(0, first_body_indent - sw)
 	end
 
-	local segments = collect_segments(buf, body_lines, body_from, first_body_indent, col, sw)
+	local segments = collect_segments(buf, body_lines, body_from, first_body_indent, col, ts)
 	-- stylua: ignore
 	if #segments == 0 then return nil end
 
