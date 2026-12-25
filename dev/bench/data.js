@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798177306272,
+  "lastUpdate": 1798178686947,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5013,6 +5013,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 49.111068,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "741634c0a744d80dcd321cb1498e63edb583ffe5",
+          "message": "Merge pull request #34 from loctvl842/feat/mason-lsp-nvim-013\n\nfeat(mason,lsp): Neovim 0.13 upgrade (tests, Toast, Log, native capabilities)",
+          "timestamp": "2026-12-25T13:04:17+07:00",
+          "tree_id": "2ce912a18746680c306d4718584a720fa5d35e07",
+          "url": "https://github.com/loctvl842/BeastVim/commit/741634c0a744d80dcd321cb1498e63edb583ffe5"
+        },
+        "date": 1798178686325,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 55.741399500000014,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 55.048708000000005,
             "unit": "ms"
           }
         ]
