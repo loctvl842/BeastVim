@@ -96,7 +96,7 @@ local function layout(p)
 	local lg = p.logo
 	local width = vim.o.columns
 	local height = vim.o.lines - vim.o.cmdheight
-	local block = lg and lg.height + 10 or 7 -- 3 above the drawing, percent, caption, wish and hint below
+	local block = lg and lg.height + 8 or 7 -- 1 above the drawing; percent, caption, wish and hint below
 	local lines = {}
 	local function blank(count)
 		for _ = 1, count do
@@ -105,7 +105,7 @@ local function layout(p)
 	end
 	blank(math.max(0, math.floor((height - block) / 2)))
 	if lg then
-		blank(3)
+		blank(1)
 		p.top = #lines
 		p.pad = math.max(0, math.floor((width - lg.width) / 2))
 		for _, row in ipairs(lg.rows) do

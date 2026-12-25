@@ -122,9 +122,9 @@ t.describe("packer install page", function()
 	end)
 
 	t.it("centers the drawing, then the percent and the caption, in the middle of the screen", function()
-		-- screen 100 x 39 above the command line; block of 3 + 3 + 1 + 1 + 1 + 1 + 3 = 13 rows -> 13 blank rows above
+		-- screen 100 x 39 above the command line; block of 1 + 3 + 1 + 1 + 1 + 1 + 1 + 1 + 1 = 11 rows -> 14 blank rows above
 		t.eq(
-			{ string.rep(" ", 47) .. "XXXXX", 16, { "XXXXX", "XXXXX", "XXXXX", "0%", "Installing plugins" } },
+			{ string.rep(" ", 47) .. "XXXXX", 15, { "XXXXX", "XXXXX", "XXXXX", "0%", "Installing plugins" } },
 			n.exec_lua(function()
 				_G.pg_open({ "art/small.txt" }, 100, 40)
 				local lines = _G.pg_lines()
@@ -198,7 +198,7 @@ t.describe("packer install page", function()
 			n.exec_lua(function()
 				local middle_row_marks = {}
 				for _, m in ipairs(_G.pg_marks()) do
-					if m.row == 17 then -- buffer line of drawing row 2 (3 above the block start at 13)
+					if m.row == 16 then -- buffer line of drawing row 2 (the block starts at 14, 1 blank above the drawing)
 						table.insert(middle_row_marks, m.group:match("Logo(%a+)$"))
 					end
 				end
@@ -297,11 +297,11 @@ t.describe("packer install page", function()
 	end)
 
 	t.it("a screen too small for any drawing shows the percent and the caption only", function()
-		-- small drawing needs 9 columns and 14 lines
+		-- small drawing needs 9 columns and 12 lines
 		t.eq(
-			{ text = { "0%", "Installing plugins" }, width = 70, height = 12, marks = 0 },
+			{ text = { "0%", "Installing plugins" }, width = 70, height = 10, marks = 0 },
 			n.exec_lua(function()
-				_G.pg_open({ "art/small.txt" }, 70, 13)
+				_G.pg_open({ "art/small.txt" }, 70, 11)
 				local c = _G.pg_main().config
 				return { text = _G.pg_text(), width = c.width, height = c.height, marks = #_G.pg_marks() }
 			end)
@@ -323,13 +323,13 @@ t.describe("packer install page", function()
 
 	t.it("a resize picks the other drawing and refits the window", function()
 		t.eq(
-			{ { 100, 39, 60 }, { 25, 14, 15 } },
+			{ { 100, 39, 60 }, { 25, 12, 15 } },
 			n.exec_lua(function()
-				-- big 10 x 6 needs 14 x 17, small 5 x 3 needs 9 x 14
+				-- big 10 x 6 needs 14 x 15, small 5 x 3 needs 9 x 12
 				_G.pg_open({ "art/big.txt", "art/small.txt" }, 100, 40)
 				local a = _G.pg_main().config
 				local first = { a.width, a.height, #_G.pg_marks() }
-				vim.o.columns, vim.o.lines = 25, 15
+				vim.o.columns, vim.o.lines = 25, 13
 				vim.api.nvim_exec_autocmds("VimResized", {})
 				local b = _G.pg_main().config
 				return { first, { b.width, b.height, #_G.pg_marks() } }

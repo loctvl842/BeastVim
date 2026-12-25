@@ -16,10 +16,10 @@ local M = {}
 ---@field n integer number of ink cells
 ---@field sorted? Beast.Packer.Logo.Cell[] cache of `order`
 
---- Room `pick` keeps free around the drawing: a small side margin, and 10 rows (3 above, percent, caption,
+--- Room `pick` keeps free around the drawing: a small side margin, and 8 rows (1 above, percent, caption,
 --- wish and hint below) plus the command line.
 local PAD_COLS = 4
-local PAD_ROWS = 11
+local PAD_ROWS = 9
 
 ---@param text string?
 ---@return Beast.Packer.Logo? logo

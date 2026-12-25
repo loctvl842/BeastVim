@@ -54,7 +54,7 @@ At startup `PackChangedPre` opens the dashboard (`ui.open()`), whose install sta
 3. **The update and retry Operations list keeps its timers.** The PM spec removes the list and timers from the install page; the same rendering code serves update and retry (out of scope), so it is not touched.
 4. **Handover waits for the sweep with a bounded wait** (at most 5 s) after `vim.pack.add` returns, so startup is held for the sweep: about 0.6 s with the default smoothing 0.25, longer with a gentle setting.
 5. **The install page floats on the editor background** (changed after review): no backdrop, no border, the window uses `Normal`, so only the logo, percent and caption show. The window is not focusable (no keys).
-6. **Full-screen window** (changed after review): the page covers the screen above the command line and centers the content, so the drawing needs only width + 4 columns and height + 11 rows: 104 x 67 for the exact wolf, 54 x 39 for the compact one.
+6. **Full-screen window** (changed after review): the page covers the screen above the command line and centers the content, so the drawing needs only width + 4 columns and height + 9 rows: 104 x 65 for the exact wolf, 54 x 37 for the compact one.
 7. **A stop at the end** (added after review): after the sweep the page shows "Plugins installed", a wish and "Press Enter to continue" and waits for Enter before the dashboard opens (keys typed during the install are dropped first; with no UI attached it does not wait).
 
 ---
