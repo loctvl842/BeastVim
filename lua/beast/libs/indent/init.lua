@@ -38,9 +38,11 @@ local function on_win(_, win, buf, top, bottom)
 	-- stylua: ignore
 	if sw <= 0 then return end
 
-	local leftcol = vim.api.nvim_buf_call(buf, vim.fn.winsaveview).leftcol --[[@as integer]]
+	-- Run in the window being drawn: `winsaveview()` and `foldclosed()` answer for the current window,
+	-- and `nvim_buf_call` would pick whichever window shows the buffer.
+	vim.api.nvim_win_call(win, function()
+		local leftcol = vim.fn.winsaveview().leftcol --[[@as integer]]
 
-	vim.api.nvim_buf_call(buf, function()
 		if config.guide.enabled then
 			for line = top + 1, bottom + 1 do
 				local indent = guide.get_indent(buf, line, sw)
