@@ -55,20 +55,22 @@ end
 ---@field count integer Total diagnostics on this buffer
 ---@field errors table<integer, integer> Per-severity counts
 
---- Build a diag_by_buf table from a single global vim.diagnostic.get() walk.
+--- Build a diag_by_buf table for the listed buffers from the diagnostic counts (buffers without
+--- diagnostics get no entry). Counting per listed buffer scales with the bar, where walking every
+--- diagnostic of every buffer scales with the whole workspace.
+---@param listed integer[]
 ---@return table<integer, Beast.Tabline.DiagSummary>
-local function build_diag_by_buf()
+local function build_diag_by_buf(listed)
 	local by_buf = {}
-	for _, d in ipairs(vim.diagnostic.get()) do
-		local entry = by_buf[d.bufnr]
-		if not entry then
-			entry = { severity = d.severity, count = 0, errors = {} }
-			by_buf[d.bufnr] = entry
-		end
-		entry.count = entry.count + 1
-		entry.errors[d.severity] = (entry.errors[d.severity] or 0) + 1
-		if d.severity < entry.severity then
-			entry.severity = d.severity
+	for _, bufnr in ipairs(listed) do
+		local errors = vim.diagnostic.count(bufnr)
+		if next(errors) then
+			local severity, count = vim.diagnostic.severity.HINT, 0
+			for sev, n in pairs(errors) do
+				count = count + n
+				severity = math.min(severity, sev)
+			end
+			by_buf[bufnr] = { severity = severity, count = count, errors = errors }
 		end
 	end
 	return by_buf
@@ -190,17 +192,16 @@ function M.build(state)
 		visible_bufs[vim.api.nvim_win_get_buf(w)] = true
 	end
 
-	-- Diagnostics: single global walk with insert-mode skip
-	local diag_by_buf
-	local mode = vim.api.nvim_get_mode().mode
-	local in_insert = mode:find("^[iR]") ~= nil
-	local diag_config = vim.diagnostic.config() or {}
-	if in_insert and diag_config.update_in_insert == false and state.last_diag_by_buf then
-		diag_by_buf = state.last_diag_by_buf
-	else
-		diag_by_buf = build_diag_by_buf()
-		state.last_diag_by_buf = diag_by_buf
+	-- Diagnostics: counted again only when they changed (DiagnosticChanged marks `diag_dirty`) or
+	-- when the listed buffers did; every other rebuild (BufEnter, WinResized, ...) reuses the last
+	-- counts, which also covers insert mode with 'update_in_insert' off.
+	local diag_key = table.concat(listed, ",")
+	if state.diag_dirty ~= false or state.last_diag_key ~= diag_key or not state.last_diag_by_buf then
+		state.last_diag_by_buf = build_diag_by_buf(listed)
+		state.last_diag_key = diag_key
+		state.diag_dirty = false
 	end
+	local diag_by_buf = state.last_diag_by_buf
 
 	-- Tabpages
 	local tabpages = vim.api.nvim_list_tabpages()

@@ -146,4 +146,53 @@ t.describe("tabline render", function()
 			)
 		end)
 	end)
+
+	t.describe("diagnostic counts", function()
+		---Diagnostic count badge of the current cell, as rendered ("" when there is none).
+		local function badge()
+			return n.exec_lua(function()
+				local tabline = require("beast.libs.tabline")
+				return tabline.render():match("BeastTlDiag%w+Selected# (%d+)") or ""
+			end)
+		end
+
+		t.it("shows the count, follows changes and clears when the diagnostics are reset", function()
+			n.exec_lua(function()
+				require("beast.libs.tabline").setup({})
+				vim.cmd.edit(_G.make_file("a.txt"))
+				_G.buf = vim.api.nvim_get_current_buf()
+				_G.ns = vim.api.nvim_create_namespace("render_spec")
+				_G.d = function()
+					return { lnum = 0, col = 0, severity = 1, message = "m" }
+				end
+			end)
+			t.eq("", badge())
+			n.exec_lua("vim.diagnostic.set(_G.ns, _G.buf, { _G.d() })")
+			t.eq("1", badge())
+			n.exec_lua("vim.diagnostic.set(_G.ns, _G.buf, { _G.d(), _G.d() })")
+			t.eq("2", badge())
+			n.exec_lua("vim.diagnostic.reset(_G.ns, _G.buf)")
+			t.eq("", badge())
+		end)
+
+		t.it("counts a buffer that already had diagnostics when it joins the bar", function()
+			t.eq(
+				"1",
+				n.exec_lua(function()
+					local tabline = require("beast.libs.tabline")
+					tabline.setup({})
+					vim.cmd.edit(_G.make_file("a.txt"))
+					local hidden = vim.api.nvim_create_buf(false, false)
+					vim.api.nvim_buf_set_name(hidden, _G.dir .. "/b.txt")
+					vim.diagnostic.set(vim.api.nvim_create_namespace("render_spec"), hidden, {
+						{ lnum = 0, col = 0, severity = 1, message = "m" },
+					})
+					tabline.render()
+					vim.bo[hidden].buflisted = true -- joins the bar: no new diagnostic event
+					vim.api.nvim_set_current_buf(hidden)
+					return tabline.render():match("BeastTlDiag%w+Selected# (%d+)") or ""
+				end)
+			)
+		end)
+	end)
 end)

@@ -177,8 +177,8 @@ local beast_hot_us = bench(function()
 end)
 print(string.format("Beast (hot)  %.2f µs/render  (%d bufs, mean of %d×%d)", beast_hot_us, #test_files, RUNS, RENDERS_PER_RUN))
 
--- Cold render with diagnostics on every buffer (an LSP that just published): the
--- walk over all diagnostics is part of every rebuild.
+-- Cold render right after a DiagnosticChanged event with 100 diagnostics on every buffer (an LSP
+-- that just published): the diagnostics are counted again. Other rebuilds reuse the last counts.
 local ns = vim.api.nvim_create_namespace("bench-tabline")
 for _, buf in ipairs(vim.api.nvim_list_bufs()) do
 	local diags = {}
@@ -188,7 +188,7 @@ for _, buf in ipairs(vim.api.nvim_list_bufs()) do
 	vim.diagnostic.set(ns, buf, diags)
 end
 local beast_cold_diag_us = bench(function()
-	tabline._invalidate()
+	tabline._invalidate(true)
 	tabline.render()
 end)
 print(string.format("Beast (cold, 100 diagnostics per buffer) %.2f µs/render", beast_cold_diag_us))

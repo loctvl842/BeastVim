@@ -18,6 +18,8 @@ M.meta = { name = "tabline", description = "Tabline with buffer list and tabpage
 ---@field last_active_bufnr? integer
 ---@field augroup? integer
 ---@field last_diag_by_buf? table<integer, Beast.Tabline.DiagSummary>
+---@field last_diag_key? string Listed buffers `last_diag_by_buf` was counted for
+---@field diag_dirty boolean Diagnostics changed since `last_diag_by_buf` was counted
 ---@field last_visible_buffers? integer[]
 ---@field last_left_hidden? integer
 ---@field last_right_hidden? integer
@@ -32,6 +34,8 @@ local state = {
 	last_active_bufnr = nil,
 	augroup = nil,
 	last_diag_by_buf = nil,
+	last_diag_key = nil,
+	diag_dirty = true,
 	last_visible_buffers = {},
 	last_left_hidden = 0,
 	last_right_hidden = 0,
@@ -96,7 +100,13 @@ local function ensure_autocmds()
 		request_redraw()
 	end
 
-	vim.api.nvim_create_autocmd("DiagnosticChanged", { group = state.augroup, callback = on_change })
+	vim.api.nvim_create_autocmd("DiagnosticChanged", {
+		group = state.augroup,
+		callback = function()
+			state.diag_dirty = true
+			request_redraw()
+		end,
+	})
 
 	-- The icon colors depend on 'background': drop the cached icons, then rebuild.
 	vim.api.nvim_create_autocmd("OptionSet", {
@@ -350,7 +360,11 @@ function M.get_truncation_counts()
 end
 
 --- Mark the tabline cache as dirty (for benchmarking and external invalidation).
-function M._invalidate()
+---@param diagnostics? boolean Also count the diagnostics again, as after a DiagnosticChanged event
+function M._invalidate(diagnostics)
+	if diagnostics then
+		state.diag_dirty = true
+	end
 	invalidate()
 end
 

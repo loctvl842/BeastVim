@@ -86,3 +86,60 @@ t.describe("tabline buffer list", function()
 		)
 	end)
 end)
+
+-- Diagnostic counts shown on each cell.
+t.describe("tabline diagnostics", function()
+	t.before_each(function()
+		h.clear()
+		n.exec_lua(function()
+			_G.context = require("beast.libs.tabline.context")
+			_G.dir = (function()
+				local d = vim.fn.tempname()
+				vim.fn.mkdir(d, "p")
+				return vim.uv.fs_realpath(d) or d
+			end)()
+			_G.open = function(name)
+				local path = _G.dir .. "/" .. name
+				vim.fn.writefile({ "x" }, path)
+				vim.cmd.edit(path)
+				return vim.api.nvim_get_current_buf()
+			end
+		end)
+	end)
+
+	t.after_each(function()
+		n.exec_lua("vim.fn.delete(_G.dir, 'rf')")
+	end)
+
+	t.it("summarizes severity, total and per-severity counts of the listed buffers", function()
+		-- { a.severity, a.count, a.errors[1], a.errors[3], b.severity, b.count, b.errors[2], unlisted c has no entry }
+		t.eq(
+			{ 1, 3, 1, 2, 2, 1, 1, true },
+			n.exec_lua(function()
+				local a, b, c = _G.open("a.txt"), _G.open("b.txt"), _G.open("c.txt")
+				local ns = vim.api.nvim_create_namespace("diag_spec")
+				local ns2 = vim.api.nvim_create_namespace("diag_spec2")
+				local function d(sev)
+					return { lnum = 0, col = 0, severity = sev, message = "m" }
+				end
+				vim.diagnostic.set(ns, a, { d(3), d(1) })
+				vim.diagnostic.set(ns2, a, { d(3) }) -- a second source on the same buffer adds up
+				vim.diagnostic.set(ns, b, { d(2) })
+				vim.bo[c].buflisted = false
+				vim.diagnostic.set(ns, c, { d(1) }) -- unlisted: not in the bar
+				local by = _G.context.build({}).diag_by_buf
+				return { by[a].severity, by[a].count, by[a].errors[1], by[a].errors[3], by[b].severity, by[b].count, by[b].errors[2], by[c] == nil }
+			end)
+		)
+	end)
+
+	t.it("has no entry for a buffer without diagnostics", function()
+		t.eq(
+			true,
+			n.exec_lua(function()
+				local a = _G.open("a.txt")
+				return _G.context.build({}).diag_by_buf[a] == nil
+			end)
+		)
+	end)
+end)
