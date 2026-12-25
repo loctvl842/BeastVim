@@ -87,7 +87,7 @@ local function on_range(_, win, buf, begin_row, _, end_row, end_col)
 		end
 	end
 
-	scope.draw(buf, ns, win, first, last, v.leftcol, v.sw, v.lines)
+	scope.draw(buf, ns, win, first, last, v.leftcol, v.lines)
 end
 
 local function ensure_autocmds()

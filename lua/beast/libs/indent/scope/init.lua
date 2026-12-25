@@ -126,9 +126,8 @@ end
 ---@param top integer 1-indexed
 ---@param bottom integer 1-indexed
 ---@param leftcol integer
----@param sw integer
 ---@param lines Beast.Indent.Lines the text of the redraw, from `Guide.lines`
-function M.draw(buf, ns, win, top, bottom, leftcol, sw, lines)
+function M.draw(buf, ns, win, top, bottom, leftcol, lines)
 	-- stylua: ignore
 	if not config.scope.enabled then return end
 
