@@ -118,9 +118,12 @@ end
 ---@return integer[]
 function M.list()
 	local bufs = {}
-	for _, info in ipairs(vim.fn.getbufinfo({ buflisted = 1 })) do
-		if info.name ~= "" or info.changed == 1 then
-			bufs[#bufs + 1] = info.bufnr
+	for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+		if
+			vim.api.nvim_get_option_value("buflisted", { buf = bufnr })
+			and (vim.api.nvim_buf_get_name(bufnr) ~= "" or vim.api.nvim_get_option_value("modified", { buf = bufnr }))
+		then
+			bufs[#bufs + 1] = bufnr
 		end
 	end
 
@@ -128,8 +131,7 @@ function M.list()
 	local all_have_order = #bufs > 0
 	if all_have_order then
 		for _, bufnr in ipairs(bufs) do
-			local ok = pcall(vim.api.nvim_buf_get_var, bufnr, "buffer_order")
-			if not ok then
+			if vim.b[bufnr].buffer_order == nil then
 				all_have_order = false
 				break
 			end
@@ -138,7 +140,7 @@ function M.list()
 
 	if all_have_order then
 		table.sort(bufs, function(a, b)
-			return vim.api.nvim_buf_get_var(a, "buffer_order") < vim.api.nvim_buf_get_var(b, "buffer_order")
+			return vim.b[a].buffer_order < vim.b[b].buffer_order
 		end)
 	else
 		table.sort(bufs)

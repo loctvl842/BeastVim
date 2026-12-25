@@ -127,7 +127,7 @@ function M.build(state)
 	-- Pre-compute modified state for all buffers
 	local modified_by_buf = {}
 	for _, bufnr in ipairs(listed) do
-		modified_by_buf[bufnr] = vim.bo[bufnr].modified
+		modified_by_buf[bufnr] = vim.api.nvim_get_option_value("modified", { buf = bufnr })
 	end
 
 	-- Resolve effective active buffer
