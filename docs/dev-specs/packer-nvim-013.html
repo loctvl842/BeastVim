@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: packer Neovim 0.13</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --ok:#2f7d32; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --ok:#6fbf73; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 80px; } section { margin:30px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th,td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; }
+  .muted { color:var(--muted); font-size:14px; } .tag { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; margin-right:4px; }
+  .warn { border-left:3px solid var(--accent); padding-left:10px; } .ok { border-left:3px solid var(--ok); padding-left:10px; }
+  li { margin:4px 0; } h3 { margin:0 0 4px; }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>Dev spec: packer, Neovim 0.13</h1>
+    <p>Seven phases, one per PM change, each a small commit that passes the packer specs before the next starts. Phase 1 adds tests, phases 2 to 5 keep behavior (old-version code, plugin-dir helper, Toast <code>notice</code> helper, names-only <code>vim.pack.get</code>), phase 6 swaps the blocking probe for a cancellable <code>vim.async</code> task, phase 7 is docs and tracker. 0.13 is the floor, no fallback code. PM spec: <code>docs/pm-specs/packer-nvim-013.md</code>.</p>
+  </header>
+
+  <section data-spec="research">
+    <h2>Research: what changed the design</h2>
+    <div class="card warn" data-spec="research-toast"><b>Toast does not exist yet when the first lib init runs.</b> <code>_G.Toast</code> is set at <code>lua/beast/init.lua:89</code>; <code>packer.lazy("beast.theme", { init })</code> runs at <code>:72</code> and its failure is reported by packer. So the 27 sites go through a tiny <code>notice.lua</code> that falls back to <code>vim.notify</code> only while <code>Toast</code> is nil. No other lib needs this guard (they load after line 89).</div>
+    <div class="card warn" data-spec="research-async"><b>After awaiting <code>vim.system</code> the task resumes in a fast event.</b> Probed: <code>nvim_get_current_buf</code> raises E5560 there. Fix: <code>async.await(vim.schedule)</code> after the process await (the pattern <code>vim.async.sleep</code> uses), both variants probed OK. Also: cancel works only if the await callback <b>returns the SystemObj</b> (git went from 1 process to 0 on <code>task:close()</code>); <code>Task:status()</code> says "completed" for a closed task, so closed-versus-finished is tracked by our own token.</div>
+    <div class="card warn" data-spec="research-lockfile"><b>The plugin-dir helper cannot use <code>vim.pack.get</code>.</b> The first <code>vim.pack</code> call runs the lockfile sync (pack.txt), and the early colorscheme runs before the first <code>vim.pack.add</code>. The helper is built on <code>stdpath("data")</code>.</div>
+    <div class="card ok" data-spec="research-reuse"><b>Reuse / Build.</b> Reuse: test helper (<code>h.clear</code>, <code>n.exec_lua</code>), <code>config.lua</code> methods table, <code>Log.get("packer")</code>. Not reused: <code>beast.libs.async</code> (a 10 ms budget executor for CPU work, no process control). Build: <code>notice.lua</code> (about 10 lines) and the specs.</div>
+  </section>
+
+  <section data-spec="files">
+    <h2>Files</h2>
+    <table>
+      <tr><th>Path</th><th>New / modified</th><th>What (phase)</th></tr>
+      <tr><td><code>test/libs/packer/state_spec.lua</code></td><td>new</td><td>deps, unknown dep, cycle, load failures (1)</td></tr>
+      <tr><td><code>test/libs/packer/import_spec.lua</code></td><td>new</td><td>4 import errors, circular import (1)</td></tr>
+      <tr><td><code>test/libs/packer/setup_spec.lua</code></td><td>new</td><td>PackChanged build hook directory (1, 3)</td></tr>
+      <tr><td><code>test/libs/packer/installed_spec.lua</code></td><td>new</td><td>names-only <code>get</code> (5)</td></tr>
+      <tr><td><code>test/libs/packer/notice_spec.lua</code></td><td>new</td><td>Toast, fallback, early init failure (4)</td></tr>
+      <tr><td><code>test/libs/packer/probe_spec.lua</code></td><td>new</td><td>probe result, cancel, replace, fake git (6)</td></tr>
+      <tr><td><code>lua/beast/libs/packer/init.lua</code></td><td>modified</td><td>drop fallback and <code>vim.loop</code> (2); <code>ev.data.path</code>, helper (3); notice (4)</td></tr>
+      <tr><td><code>lua/beast/libs/packer/config.lua</code></td><td>modified</td><td><code>methods.plugin_dir(name)</code> (3)</td></tr>
+      <tr><td><code>lua/beast/libs/packer/failures.lua</code>, <code>health.lua</code></td><td>modified</td><td>use <code>config.plugin_dir</code> (3)</td></tr>
+      <tr><td><code>lua/beast/libs/packer/notice.lua</code></td><td>new</td><td>Toast with <code>vim.notify</code> fallback (4)</td></tr>
+      <tr><td><code>lua/beast/libs/packer/state.lua</code>, <code>import.lua</code>, <code>triggers/cmd.lua</code></td><td>modified</td><td>notice (4); <code>state.prime_installed()</code> (5)</td></tr>
+      <tr><td><code>lua/beast/libs/packer/ui.lua</code></td><td>modified</td><td><code>vim.uv</code> (2); notice (4); caller (5); probe task, cancel in <code>M.close</code> (6)</td></tr>
+      <tr><td><code>docs/CODEMAP/libraries.md</code>, <code>nvim-0.13/TRACKER.md</code></td><td>modified</td><td>codemap via <code>update-codemap</code>, tracker row (7)</td></tr>
+      <tr><td><code>docs/pm-specs/packer-nvim-013.*</code>, <code>docs/dev-specs/packer-nvim-013.*</code></td><td>new</td><td>specs ship in the PR</td></tr>
+    </table>
+  </section>
+
+  <section data-spec="phases">
+    <h2>Phases</h2>
+    <p class="muted">Conventional Commits, no agent co-author. After each phase: <code>make test TEST_FILE=test/libs/packer</code> passes before the next starts.</p>
+
+    <div class="card" data-spec="phase-1"><h3>Phase 1 - Tests first (PM change 1, P8) <span class="tag">risk: medium</span></h3>
+      <ol>
+        <li><b>state_spec</b>: dependency order, unknown dependency reports once, cycle raises <code>a -> b -> a</code>, failing packadd or config marks the operation failed.</li>
+        <li><b>import_spec</b>: the 4 import errors and the circular import notice.</li>
+        <li><b>setup_spec</b>: stub <code>vim.pack.add</code> and the builtin spec list; fire <code>PackChanged</code> with a real path; assert the build function gets that directory and rtp is restored. Heavier fixture: stub <code>profile</code> and <code>ui</code> if it grows.</li>
+        <li>Capture notices by stubbing <code>vim.notify</code>; phase 4 swaps the stub to <code>Toast</code>.</li>
+      </ol>
+      <div class="muted">Verify: specs (14 plus new). Commit: <code>test(packer): cover state, import and the build hook before the 0.13 cleanup</code></div></div>
+
+    <div class="card" data-spec="phase-2"><h3>Phase 2 - Old-version code (PM change 2, P5) <span class="tag">risk: low</span></h3>
+      <ol>
+        <li><code>init.lua:92,119-139</code>: <code>is_win</code> from <code>has("win32")</code>; remove the <code>if vim.system</code> guard and the <code>systemlist</code> + <code>lcd</code> branch.</li>
+        <li><code>ui.lua:1303,1586</code>: <code>vim.uv.new_timer()</code>, <code>vim.uv.hrtime()</code>.</li>
+      </ol>
+      <div class="muted">Verify: <code>rg 'vim\.loop|systemlist'</code> in the lib returns nothing. Commit: <code>refactor(packer): drop the pre-0.10 fallback and the deprecated vim.loop</code></div></div>
+
+    <div class="card" data-spec="phase-3"><h3>Phase 3 - One plugin-dir helper (PM change 3, P2) <span class="tag">risk: low</span></h3>
+      <ol>
+        <li><code>config.lua</code>: <code>methods.plugin_dir(name)</code> = <code>joinpath(stdpath("data"), "site/pack/core/opt", name)</code>.</li>
+        <li>Callers: <code>run_cmd(spec, dir)</code> gets the directory; the PackChanged handler passes <code>ev.data.path</code>; <code>init.lua:182</code>, <code>health.lua:69</code>, <code>failures.lua:49</code> call the helper.</li>
+        <li>Extend <code>setup_spec</code> with a <code>path</code> that differs from the default.</li>
+      </ol>
+      <div class="muted">Verify: the opt path appears only in the helper. Commit: <code>refactor(packer): one plugin-dir helper, build hook uses ev.data.path</code></div></div>
+
+    <div class="card" data-spec="phase-4"><h3>Phase 4 - Toast notices (PM change 4, P3) <span class="tag">risk: low</span></h3>
+      <ol>
+        <li><code>notice.lua</code>: <code>if _G.Toast then Toast(msg, level, { title = "BeastVim" }) else vim.notify(...) end</code>.</li>
+        <li>Replace the 27 sites (init 11, ui 6, state 5, import 4, cmd 1); same text and level; keep every <code>log.*</code> line; leave the 14 existing <code>Toast</code> calls. Check how Toast renders a multi-line stderr tail (<code>init.lua:125,137</code>); split lines if it joins them badly.</li>
+        <li><code>notice_spec</code>: title, level, fallback with Toast nil, a failing <code>packer.lazy</code> init before Toast exists. Switch the phase 1 stubs to <code>Toast</code>.</li>
+      </ol>
+      <div class="muted">Verify: <code>vim.notify</code> only inside <code>notice.lua</code>; PM scenarios 1 to 3 by hand. Commit: <code>refactor(packer): show every message through Toast</code></div></div>
+
+    <div class="card" data-spec="phase-5"><h3>Phase 5 - Names-only installed set (PM change 5, P1) <span class="tag">risk: low</span></h3>
+      <ol>
+        <li>Move <code>prime_installed</code> from <code>ui.lua:61-72</code> to <code>state.prime_installed()</code>, calling <code>vim.pack.get(nil, { info = false })</code> (138.9 ms to 0.1 ms); <code>ui.open</code> calls it. State owns the table, and the function becomes testable without a window.</li>
+        <li><code>installed_spec</code>: stubbed <code>get</code> called once with <code>(nil, { info = false })</code>, names set, second call is a no-op.</li>
+        <li>Update the comments at <code>init.lua:229-234</code>, <code>ui.lua:61-63</code>.</li>
+      </ol>
+      <div class="muted">Verify: first <code>&lt;leader&gt;p</code> opens without the pause; name count equals the old <code>get()</code> count on the real config. Commit: <code>perf(packer): list installed plugins without the per-plugin git queries</code></div></div>
+
+    <div class="card" data-spec="phase-6"><h3>Phase 6 - Cancellable probe (PM changes 6 and 7, P4) <span class="tag">risk: medium</span></h3>
+      <ol>
+        <li><code>ui.lua</code> <code>update_plugin</code>: replace the <code>:wait()</code> probe with a per-plugin <code>vim.async</code> task. Starting one closes the previous. The task awaits <code>vim.system({ "git", "ls-remote", "--exit-code", spec.src }, ...)</code> and <b>returns the SystemObj from the await callback</b>, then <code>await(vim.schedule)</code> (off the fast event), then reports only if its token is still current. No <code>spec</code> behaves as today. Errors inside the task are logged and noticed, silent when closed.</li>
+        <li><code>M.close</code> (<code>ui.lua:1670</code>): close every running probe first; <code>BufLeave</code> and <code>WinEnter</code> already funnel into it.</li>
+        <li><code>probe_spec</code>: a fake <code>git</code> early on <code>PATH</code> (exit 0, exit 128, or sleep), stubbed Toast. Cases: reachable, unreachable, close during a sleeping probe leaves no process and no notice, second press replaces the first, notice arrives off the fast event.</li>
+      </ol>
+      <div class="muted">Verify: specs; PM scenarios 5 to 9 by hand; type during a probe; <code>pgrep -f ls-remote</code> empty after scenario 7. Commit: <code>perf(packer): run the update probe as a cancellable vim.async task</code></div></div>
+
+    <div class="card" data-spec="phase-7"><h3>Phase 7 - Docs and tracker <span class="tag">risk: low</span></h3>
+      <ol>
+        <li>Codemap through the <code>update-codemap</code> skill, not by hand.</li>
+        <li><code>nvim-0.13/TRACKER.md</code> row <code>packer</code>: <code>in progress</code>; scope <code>packer-nvim-013 (#PR)</code>, <code>packer-install-logo</code> pending; Notes: P6 deferred, P7 dropped, the rejected list with reasons, and leads for other rows (<code>get({info=false})</code>, <code>vim.async</code> + <code>Task:close()</code> for blocking <code>vim.system():wait()</code>, <code>Toast</code> missing before <code>lua/beast/init.lua:89</code>). PR number added once known.</li>
+        <li><code>nvim-0.13/proposals/</code> stays until the whole lib is <code>done</code>.</li>
+      </ol>
+      <div class="muted">Commit: <code>docs(packer): codemap and the nvim-0.13 tracker row</code></div></div>
+  </section>
+
+  <section data-spec="testing">
+    <h2>Testing strategy</h2>
+    <ul>
+      <li><b>Specs</b>: after every phase, <code>make test TEST_FILE=test/libs/packer</code> (14 before); lint as configured.</li>
+      <li><b>Bench</b>: <code>scripts/bench-startup.sh 5 warm</code> before and after (baseline 38.45 ms mean, 56.0 ms wall; regression above about 2 ms blocks). Phase 5: one-off <code>hrtime</code> around <code>prime_installed</code> (before about 139 ms).</li>
+      <li><b>Manual</b>: <code>NVIM_APPNAME=BeastVim-nvim013-packer</code>, PM scenarios 1 to 9. Be picky about Toast text and position.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success">
+    <h2>Success criteria</h2>
+    <ul style="list-style:none;padding-left:0">
+      <li>&#9744; Install, load, update, delete, lazy triggers, failed-install memory unchanged.</li>
+      <li>&#9744; First <code>:Pack</code> window opens without the roughly 140 ms git wait.</li>
+      <li>&#9744; <code>u</code> on an up-to-date plugin does not freeze; closing or pressing again stops the probe; no stray git process.</li>
+      <li>&#9744; 27 notices are Toasts, same text and level; an early failing lib init is still reported.</li>
+      <li>&#9744; No <code>vim.loop</code>, no fallback, the opt path only in <code>config.plugin_dir</code>.</li>
+      <li>&#9744; Specs and lint pass; startup within noise of 38.45 ms.</li>
+      <li>&#9744; Codemap via <code>update-codemap</code>; tracker row <code>in progress</code> with the second scope pending.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

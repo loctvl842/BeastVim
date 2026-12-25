@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: packer Neovim 0.13</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --ok:#2f7d32; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --ok:#6fbf73; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; } section { margin:30px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow-x:auto; font:13px/1.45 ui-monospace,monospace; margin:8px 0; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; }
+  .muted { color:var(--muted); font-size:14px; } .tag { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; margin-right:4px; }
+  .same { color:var(--ok); font-weight:600; } .cols { display:grid; grid-template-columns:1fr 1fr; gap:10px; } @media (max-width:640px){ .cols{grid-template-columns:1fr;} }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th,td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  li { margin:4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>packer: Neovim 0.13 review</h1>
+    <p>Plugins install, load and update exactly as today. This makes the Packer window and plugin manager <b>faster and calmer</b>: the first window opens without a git wait, <code>u</code> on an up-to-date plugin no longer freezes the editor, every user message goes through Toast, old-version code goes away, tests are added. From now on the lib needs Neovim 0.13.</p>
+    <p class="muted">Covers P8, P5, P2, P3, P1, P4 (in shipping order). P9 (install page with logo) is its own later spec, <code>packer-install-logo</code>.</p>
+  </header>
+
+  <section data-spec="problem">
+    <h2>Problem</h2>
+    <ul>
+      <li>First Packer window of a session: the editor stops about <b>140 ms</b> (24 plugins) asking git about every plugin, when only the names are needed.</li>
+      <li><code>u</code> on a plugin with no update freezes the whole editor about <b>0.8 s</b>. That is the most common result of <code>u</code>.</li>
+      <li>Problem messages come in two styles (plain message area and Toast); the rest of BeastVim uses Toast.</li>
+      <li>Code for old Neovim versions remains; only one part of the lib has tests.</li>
+    </ul>
+  </section>
+
+  <section data-spec="changes">
+    <h2>Changes, in shipping order</h2>
+    <table>
+      <tr><th>#</th><th>Change</th><th>Visible?</th></tr>
+      <tr><td><a href="#c1">1</a></td><td>Tests before changes (P8)</td><td class="same">unchanged</td></tr>
+      <tr><td><a href="#c2">2</a></td><td>Remove code for old Neovim versions (P5)</td><td class="same">unchanged</td></tr>
+      <tr><td><a href="#c3">3</a></td><td>One place for the plugin folder (P2)</td><td class="same">unchanged</td></tr>
+      <tr><td><a href="#c4">4</a></td><td>Messages through Toast (P3)</td><td>look of 27 messages</td></tr>
+      <tr><td><a href="#c5">5</a></td><td>Quicker first Packer window (P1)</td><td>faster</td></tr>
+      <tr><td><a href="#c6">6</a></td><td>No freeze after "update" (P4)</td><td>no freeze, can be cancelled</td></tr>
+      <tr><td><a href="#c7">7</a></td><td>Neovim 0.13 is the base</td><td class="same">unchanged on 0.13</td></tr>
+    </table>
+
+    <div class="card" id="c1" data-spec="change-1"><b>1 - Tests before changes (P8).</b> Only the failed-installs memory has tests today (14). Cover first what the next changes touch: which plugins the window sees as installed, where a build step runs, the unknown-dependency error, the unreadable-spec error. <span class="same">Behavior unchanged.</span></div>
+    <div class="card" id="c2" data-spec="change-2"><b>2 - Remove code for old Neovim versions (P5).</b> An unreachable fallback for running build commands, and a deprecated alias, go away. <span class="same">Behavior unchanged.</span></div>
+    <div class="card" id="c3" data-spec="change-3"><b>3 - One place for the plugin folder (P2).</b> Five places rebuild the folder where plugins live by joining strings; the build step recomputes it though Neovim reports it. After: the build step uses the reported folder, the rest ask one helper. <span class="same">Behavior unchanged.</span></div>
+
+    <div class="card" id="c4" data-spec="change-4"><b>4 - Messages through Toast (P3).</b> 27 messages use the plain message area today. After: same text, title "BeastVim", same level, as a Toast. A message raised before the editor is drawn must still be seen; everything still goes to the log.
+      <div class="cols">
+        <pre> Error in init for foo.nvim: ...
+ (plain message area, can scroll away)</pre>
+        <pre>┌ BeastVim ───────────────────────┐
+│ Error in init for foo.nvim: ... │
+└─────────────────────────────────┘</pre>
+      </div>
+      <details data-spec="scenarios-4"><summary>Scenarios 1 to 3</summary>
+        <ol>
+          <li data-spec="scenario-1"><b>A plugin's init fails at startup:</b> Toast "Error in init for &lt;plugin&gt;: &lt;error&gt;" (error); startup continues, other plugins load.</li>
+          <li data-spec="scenario-2"><b>A spec file cannot be imported:</b> Toast "Failed to load specs from &lt;module&gt;: &lt;error&gt;" (warning); other plugins still install and load.</li>
+          <li data-spec="scenario-3"><b>A lazy plugin fails to load later:</b> Toast "Failed to load &lt;plugin&gt;: &lt;error&gt;" (error); editing continues.</li>
+        </ol>
+      </details>
+    </div>
+
+    <div class="card" id="c5" data-spec="change-5"><b>5 - Quicker first Packer window (P1).</b> Today the first open waits about 140 ms on git (24 plugins). After: it asks only for names (about 0.1 ms). Same plugins, same state.
+      <details data-spec="scenarios-5"><summary>Scenario 4</summary>
+        <ol start="4"><li data-spec="scenario-4"><b>First open:</b> press <code>&lt;leader&gt;p</code>, the window opens at once, installed plugins show as installed. Close and reopen: no delay either time.</li></ol>
+      </details>
+    </div>
+
+    <div class="card" id="c6" data-spec="change-6"><b>6 - No freeze after "update" (P4).</b> The check runs in the background and can be stopped: closing the window stops it, pressing <code>u</code> again on the same plugin replaces it. One check per plugin, never a report after the window is gone.
+      <div class="cols">
+        <pre> Packer                     u pressed
+   conform.nvim   loaded    ... editor FROZEN ~0.8 s ...
+                            Toast: conform.nvim is
+                            already up to date</pre>
+        <pre> Packer                     u pressed
+   conform.nvim   loaded    keys, scrolling, typing work
+                            Toast (~0.8 s later):
+                            conform.nvim is already up to date</pre>
+      </div>
+      <details data-spec="scenarios-6" open><summary>Scenarios 5 to 9</summary>
+        <ol start="5">
+          <li data-spec="scenario-5"><b>Plugin already current:</b> <code>u</code>, editor stays usable, about a second later Toast "&lt;plugin&gt; is already up to date" (info).</li>
+          <li data-spec="scenario-6"><b>Server unreachable (offline):</b> <code>u</code>, editor stays usable, then Toast "Failed to update &lt;plugin&gt;: remote unreachable" (error).</li>
+          <li data-spec="scenario-7"><b>Close the window while the check runs:</b> press <code>u</code>, then <code>q</code>. The check stops, no Toast, no leftover git process.</li>
+          <li data-spec="scenario-8"><b>Press u twice:</b> only the second check reports, one Toast.</li>
+          <li data-spec="scenario-9"><b>A real update exists:</b> unchanged. The update runs, the Operations section shows it, no "up to date" Toast.</li>
+        </ol>
+      </details>
+    </div>
+
+    <div class="card" id="c7" data-spec="change-7"><b>7 - Neovim 0.13 is the base.</b> The lib requires 0.13 (the task system in change 6 needs it). No fallback for older versions. <span class="same">Nothing changes on 0.13.</span></div>
+  </section>
+
+  <section data-spec="rules">
+    <h2>Behavior rules</h2>
+    <ul>
+      <li>Install, load, update and delete work as today. Lazy triggers, load order and dependencies, the early colorscheme and the failed-install memory are untouched.</li>
+      <li>A plugin's <code>build</code> option still runs after install or update, in the plugin's folder, in its three forms (Ex command, shell command, function).</li>
+      <li>Message wording, title and level do not change; only how they are shown. Every caught problem stays in the log.</li>
+      <li>The update check never blocks the editor, runs at most once per plugin, and never reports after the window is closed.</li>
+      <li>The Packer window's contents and key legend do not change.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success">
+    <h2>Success criteria</h2>
+    <ul style="list-style:none;padding-left:0">
+      <li>&#9744; Install, load, update, delete as before; failed-install memory and lazy triggers unchanged.</li>
+      <li>&#9744; First Packer window opens without the roughly 140 ms git wait.</li>
+      <li>&#9744; <code>u</code> on an up-to-date plugin does not freeze the editor (before: about 0.8 s); same Toast.</li>
+      <li>&#9744; Closing the window or pressing <code>u</code> again stops a running check; no stray git process.</li>
+      <li>&#9744; All 27 notices are Toasts with the same text and level; an early startup error is still seen.</li>
+      <li>&#9744; No old-version fallback and no deprecated alias left in the lib.</li>
+      <li>&#9744; Specs pass: 14 before, plus new tests for changes 1 to 6.</li>
+      <li>&#9744; No startup regression (before: 38.45 ms mean, 56.0 ms wall).</li>
+      <li>&#9744; Tracker row for packer is "in progress" until <code>packer-install-logo</code> merges; deferred, dropped and rejected items in its notes.</li>
+    </ul>
+  </section>
+
+  <section data-spec="out-of-scope">
+    <h2>Out of scope</h2>
+    <table>
+      <tr><th>Item</th><th>Why</th></tr>
+      <tr data-spec="oos-p9"><td>Install page with a logo (P9)</td><td>Own spec <code>packer-install-logo</code>, after this one merges. Look already approved (variant B, damped smoothing). Still needs the logo file and a few window decisions.</td></tr>
+      <tr data-spec="oos-p6"><td>"Update available" marker (P6)</td><td>Deferred: a new feature that costs network time each use. Revisit after the install page.</td></tr>
+      <tr data-spec="oos-p7"><td>"Restore from lockfile" key (P7)</td><td>Dropped: after an update the lockfile already has the new version, so it would do nothing.</td></tr>
+      <tr data-spec="oos-pkg"><td>Plugin manifest files (<code>pkg.json</code>)</td><td>Belongs to each plugin's own repo; none of the 24 installed ships one; <code>build</code> covers post-install steps.</td></tr>
+      <tr data-spec="oos-cmds"><td>Plugin-manager commands and other options</td><td>The lib already calls the Lua functions it needs.</td></tr>
+      <tr data-spec="oos-build"><td>Task system for the build step</td><td>One step, never needs stopping: stays a callback.</td></tr>
+      <tr data-spec="oos-iter"><td>Iterator helper for counting plugins</td><td>About 20x slower than the loop in use (40 ns against 805 ns for 25 entries).</td></tr>
+      <tr data-spec="oos-other"><td>Other libs' notices and old-version code</td><td>Their own runs.</td></tr>
+    </table>
+  </section>
+</main>
+</body>
+</html>
