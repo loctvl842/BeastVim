@@ -127,7 +127,8 @@ end
 ---@param bottom integer 1-indexed
 ---@param leftcol integer
 ---@param sw integer
-function M.draw(buf, ns, win, top, bottom, leftcol, sw)
+---@param lines Beast.Indent.Lines the text of the redraw, from `Guide.lines`
+function M.draw(buf, ns, win, top, bottom, leftcol, sw, lines)
 	-- stylua: ignore
 	if not config.scope.enabled then return end
 
@@ -151,7 +152,13 @@ function M.draw(buf, ns, win, top, bottom, leftcol, sw)
 		-- Underline only on the first segment's border (the declaration line)
 		if idx == 1 then
 			local underline_line = scope.from - 1
-			local on_closed_fold = vim.fn.foldclosed(underline_line) ~= -1
+			-- Folds belong to the window: ask it, and only when the header line is among the redrawn ones.
+			local on_closed_fold = config.scope.underline
+				and underline_line >= top
+				and underline_line <= bottom
+				and vim.api.nvim_win_call(win, function()
+					return vim.fn.foldclosed(underline_line) ~= -1
+				end)
 			if config.scope.underline and not on_closed_fold and underline_line >= top and underline_line <= bottom then
 				local text = vim.api.nvim_buf_get_lines(buf, underline_line - 1, underline_line, false)[1]
 				if text then
@@ -179,7 +186,7 @@ function M.draw(buf, ns, win, top, bottom, leftcol, sw)
 		end
 
 		for line = from, to do
-			local line_indent = guide.get_indent(buf, line, sw)
+			local line_indent = guide.indent(lines, line)
 			if line_indent > scope_col then
 				vim.api.nvim_buf_set_extmark(buf, ns, line - 1, 0, {
 					virt_text = virt_text,

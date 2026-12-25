@@ -51,7 +51,16 @@ t.describe("indent scope in tab-indented code", function()
 				return 0
 			end
 			vim.api.nvim_buf_call(buf, function()
-				scope.draw(buf, 1, vim.api.nvim_get_current_win(), 1, #lines, 0, shiftwidth)
+				scope.draw(
+					buf,
+					1,
+					vim.api.nvim_get_current_win(),
+					1,
+					#lines,
+					0,
+					shiftwidth,
+					require("beast.libs.indent.guide").lines(buf, 1, #lines, shiftwidth)
+				)
 			end)
 			vim.api.nvim_buf_set_extmark = real
 			return res

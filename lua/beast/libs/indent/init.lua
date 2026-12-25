@@ -10,21 +10,20 @@ local M = {}
 ---@type Beast.Lib.Meta
 M.meta = { name = "indent", description = "Indent guides and scope highlighting" }
 
+---Filetypes without guides, as a set (built in `setup` from `config.exclude_filetypes`).
+---@type table<string, true>
+local excluded_filetypes = {}
+
 ---@param buf integer
 ---@return boolean
 local function is_excluded(buf)
 	-- stylua: ignore
 	if require("beast.libs.bigfile").disabled(buf, "indent") then return true end
-	local ft = vim.bo[buf].filetype or ""
-	for _, excluded in ipairs(config.exclude_filetypes) do
-		-- stylua: ignore
-		if ft == excluded then return true end
-	end
-	return vim.bo[buf].buftype ~= ""
+	return excluded_filetypes[vim.bo[buf].filetype or ""] == true or vim.bo[buf].buftype ~= ""
 end
 
 ---What `on_win` works out once per window and redraw, for the `on_range` calls that follow.
----@type table<integer, { sw: integer, leftcol: integer }>
+---@type table<integer, { sw: integer, leftcol: integer, lines: Beast.Indent.Lines }>
 local view = {}
 
 ---Decoration provider callback - called for each window about to be redrawn. Returning `false`
@@ -32,8 +31,10 @@ local view = {}
 ---@param _ any
 ---@param win integer
 ---@param buf integer
+---@param top integer 0-indexed
+---@param bottom integer 0-indexed
 ---@return boolean?
-local function on_win(_, win, buf)
+local function on_win(_, win, buf, top, bottom)
 	if is_excluded(buf) then
 		view[win] = nil
 		return false
@@ -46,12 +47,14 @@ local function on_win(_, win, buf)
 		return false
 	end
 
-	-- Read in the window being drawn: `winsaveview()` answers for the current window.
+	-- Read in the window being drawn: `winsaveview()` answers for the current window. The visible text
+	-- is fetched once; each range then computes the indent of its own lines.
 	view[win] = {
 		sw = sw,
 		leftcol = vim.api.nvim_win_call(win, function()
 			return vim.fn.winsaveview().leftcol
 		end),
+		lines = guide.lines(buf, top + 1, bottom + 1, sw),
 	}
 end
 
@@ -74,20 +77,17 @@ local function on_range(_, win, buf, begin_row, _, end_row, end_col)
 	-- stylua: ignore
 	if last < first then return end
 
-	-- Run in the window being drawn: `foldclosed()` answers for the current window, and
-	-- `nvim_buf_call` would pick whichever window shows the buffer.
-	vim.api.nvim_win_call(win, function()
-		if config.guide.enabled then
-			for line = first, last do
-				local indent = guide.get_indent(buf, line, v.sw)
-				if indent > 0 then
-					guide.draw(buf, ns, line, indent, v.sw, v.leftcol)
-				end
+	-- Nothing here needs the window except the fold check in `scope.draw`.
+	if config.guide.enabled then
+		for line = first, last do
+			local indent = guide.indent(v.lines, line)
+			if indent > 0 then
+				guide.draw(buf, ns, line, indent, v.sw, v.leftcol)
 			end
 		end
+	end
 
-		scope.draw(buf, ns, win, first, last, v.leftcol, v.sw)
-	end)
+	scope.draw(buf, ns, win, first, last, v.leftcol, v.sw, v.lines)
 end
 
 local function ensure_autocmds()
@@ -113,6 +113,10 @@ end
 ---@param opts? Beast.Indent.Config
 function M.setup(opts)
 	config.setup(opts)
+	excluded_filetypes = {}
+	for _, ft in ipairs(config.exclude_filetypes) do
+		excluded_filetypes[ft] = true
+	end
 	require("beast").apply_highlights("beast.libs.indent.highlights")
 	vim.api.nvim_set_decoration_provider(ns, { on_win = on_win, on_range = on_range })
 	ensure_autocmds()
