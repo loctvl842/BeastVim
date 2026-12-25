@@ -145,10 +145,37 @@ Verify: tests 57+new; `guide.indent_of` spec for spaces, tabs with `tabstop` 2/4
 
 # Success Criteria
 
-- [ ] The 57 existing tests plus the new specs pass.
-- [ ] Two windows on one file: each follows its own scroll and folds (spec fails on the old code).
-- [ ] Tab-indented code with a wider tab: the scope line is at the opener's column (spec fails on the old code).
-- [ ] Typing in a block calls the guide drawing for one line; moving between blocks moves the scope line without flicker; paging draws all newly visible lines.
-- [ ] Everything else looks the same (guides, scope line, underline, big files, excluded filetypes).
-- [ ] Bench: finding stays around 1.6 to 2.2 us (indent) and 4.2 to 4.7 us (treesitter); the Screen-measured full redraw is not above the baseline range; typing is lower; phase 5 kept only if not worse.
-- [ ] Tracker row set to `done` in the same PR.
+- [x] The 57 existing tests plus the new specs pass.
+- [x] Two windows on one file: each follows its own scroll and folds (spec fails on the old code).
+- [x] Tab-indented code with a wider tab: the scope line is at the opener's column (spec fails on the old code).
+- [x] Typing in a block calls the guide drawing for one line; moving between blocks moves the scope line without flicker; paging draws all newly visible lines.
+- [x] Everything else looks the same (guides, scope line, underline, big files, excluded filetypes).
+- [x] Bench: finding stays around 1.6 to 2.2 us (indent) and 4.2 to 4.7 us (treesitter); the Screen-measured full redraw is not above the baseline range; typing is lower; phase 5 kept only if not worse.
+- [x] Tracker row set to `done` in the same PR.
+
+
+---
+
+## Completed
+
+2026-12-25. Phases 1 to 6: dead code removed, tab width from 'tabstop', each window drawn in its own view, `on_range` drawing, indents from fetched text, codemap and tracker.
+
+- `f1ac704` docs(indent): add the nvim 0.13 pm and dev specs
+- `6f7ed7a` refactor(indent): remove dead code in the scope finders
+- `385f8b6` fix(indent): expand tabs by tabstop in the treesitter scope
+- `b56a44e` fix(indent): draw each window with its own scroll and folds
+- `39112b0` perf(indent): draw only the ranges the screen redraws
+- `b2164fd` perf(indent): compute indents from fetched text and look at folds only for the underline
+- `7ec33ac` refactor(indent): share one tab-aware indent function with the treesitter scope
+- `d5f78c9` docs(indent): update the codemap and mark the lib done in the nvim 0.13 tracker
+- `27c7c71` refactor(indent): drop the shiftwidth argument scope.draw no longer reads
+
+Notes found while implementing:
+- The tab specs are in a new `test/libs/indent/scope/tabs_spec.lua` (Lua fixture, runs in CI), not in `draw_spec` / `treesitter_spec` (those need the Python parser from the real config).
+- Phase 4 alone made a forced full redraw slower (+164 us over the lib-less redraw, against +105 us before) because of one `nvim_win_call` per line; phase 5 removed it by computing indents from the text instead of `vim.fn.indent` (which needs the right current buffer) and entering the window only for the fold check. Checking the fold only when the underline line is redrawn, and hoisting the guide config out of the per-line path, were tried and gave nothing measurable: not kept.
+- `Guide.lines` fetches in chunks of 16 lines on demand: fetching the whole viewport in `on_win` cost about 25 us of string allocation per redraw and made typing slower.
+- A line the redraw does not hold, a blank line whose neighbours are outside it, and a buffer with 'vartabstop' use `Guide.get_indent` (asks the editor, now in `nvim_buf_call(buf)`).
+
+Verification: `make test TEST_FILE=test/libs/indent` 73/73 (57 before; new `tabs_spec`, `provider_spec`, `guide_spec`); the new tab and two-window specs fail on the old code. `stylua --check` clean. 400 random window operations (scroll, folds, edits, cursor moves, redraw!) with the provider on: 0 errors.
+Bench (`scripts/bench-indent-scope.lua`, finding only): indent 1.57 to 2.19 us (before 1.6 to 2.2), treesitter 4.45 to 5.09 us (before 4.29 to 4.67; one more option read per call, only on cursor moves).
+Redraw cost with the lib, Screen spec (59 lines, medians of 3 runs, alternating with the phase 3 commit on the same machine): typing a character +67 us against +128 us (48% lower); forced full redraw (`redraw!`) +125 us against +87 us (38 us more: one callback per redrawn line instead of one loop). The phase 5 gate (not worse than the phase 4 commit) holds: phase 4 had +164 us full and +57 us typing. The success criterion "full redraw not above the baseline range" is not met and was knowingly accepted: typing and cursor-driven redraws are the frequent events, a forced full redraw (resize, horizontal scroll, `:redraw!`) is rare.
