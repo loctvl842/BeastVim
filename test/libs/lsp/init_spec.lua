@@ -134,6 +134,19 @@ t.describe("lsp infra hardening", function()
 			)
 		end)
 
+		t.it("registering again replaces the earlier config instead of merging", function()
+			t.eq(
+				{ true, true, { "/bin/false" } },
+				n.exec_lua(function()
+					local Lsp = require("beast.libs.lsp")
+					Lsp.register("fake_replace", { cmd = { "/bin/true" }, filetypes = { "x_a" }, settings = { foo = 1 } })
+					Lsp.register("fake_replace", { cmd = { "/bin/false" } })
+					local c = vim.lsp.config.fake_replace
+					return { c.settings == nil, c.filetypes == nil, c.cmd }
+				end)
+			)
+		end)
+
 		t.it("the enabled field is stripped from the native config", function()
 			t.eq(
 				true,

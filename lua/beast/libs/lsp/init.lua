@@ -159,10 +159,9 @@ end
 ---assigns it to the outgoing `initialize` request's params. Any caller-
 ---provided `before_init` is chained, not replaced.
 ---
----Re-registering the same name re-stamps the dispatcher extras and re-runs
----`vim.lsp.config` (which deep-merges into the existing entry — Neovim has no
----public "clear" path, so removed keys from the prior cfg persist; overwritten
----keys are replaced as expected).
+---Re-registering the same name replaces the earlier registration: the
+---dispatcher extras are re-stamped and `vim.lsp.config[name]` is redefined
+---(not merged), so keys only present in the earlier cfg are gone.
 ---@param name string
 ---@param cfg table
 function M.register(name, cfg)
@@ -196,7 +195,7 @@ function M.register(name, cfg)
 		end
 	end
 
-	vim.lsp.config(name, lsp_cfg)
+	vim.lsp.config[name] = lsp_cfg
 	vim.lsp.enable(name)
 
 	disp.register_server(name, extras)
@@ -206,9 +205,9 @@ end
 ---Tear down a previously registered server. Stops the auto-start FileType
 ---autocmd and removes the dispatcher extras. Does NOT stop already-attached
 ---clients — use `:lsp stop <name>` for that. The stored
----`vim.lsp.config[name]` entry is left intact (no public clear in Neovim),
----so re-enabling later with the same name will resume the prior cfg unless
----a fresh `register()` overwrites it.
+---`vim.lsp.config[name]` entry is left intact (assigning `nil` is rejected by
+---Neovim), so re-enabling later with the same name resumes the prior cfg
+---unless a fresh `register()` replaces it.
 ---@param name string
 function M.unregister(name)
 	vim.lsp.enable(name, false)
