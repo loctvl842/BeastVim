@@ -1,6 +1,6 @@
 -- BeastVim LSP infrastructure library.
 --
--- Thin wrapper over Neovim 0.12's `vim.lsp.config` + `vim.lsp.enable` +
+-- Thin wrapper over Neovim 0.13's `vim.lsp.config` + `vim.lsp.enable` +
 -- `LspAttach`. The lib owns POLICY (diagnostics, capabilities, keymap
 -- dispatch); it does NOT own per-server knowledge — server configs are
 -- registered by callers (typically future `BeastVim/<Lang>` extensions)
@@ -9,6 +9,7 @@
 -- See docs/dev-specs/lsp-init.md for the design rationale.
 
 local config = require("beast.libs.lsp.config")
+local log = Log.get("lsp")
 
 ---@class Beast.Lsp
 local M = {}
@@ -87,6 +88,16 @@ local function skip_big_buffers(root_dir)
 	end
 end
 
+local synced = false
+
+---Publish the merged capabilities (base + contributors) as the shared
+---`vim.lsp.config("*")` capabilities. Neovim resolves the config when a client
+---starts, so a contributor added before that is picked up without a hook.
+local function sync_capabilities()
+	vim.lsp.config("*", { capabilities = M.capabilities() })
+	synced = true
+end
+
 ---Build a multi-line summary of LSP state focused on the current buffer.
 ---@return string
 local function build_info()
@@ -129,6 +140,7 @@ function M.setup(opts)
 	M._initialized = true
 
 	config.setup(opts)
+	sync_capabilities()
 	vim.diagnostic.config(config.diagnostics)
 	require("beast.libs.lsp.attach").setup()
 	require("beast").apply_highlights("beast.libs.lsp.highlights")
@@ -151,17 +163,15 @@ end
 ---priority: the ancestor directory containing the most markers wins, ties
 ---go to the nearest (see `scored_root_dir`).
 ---
----Capabilities default to a snapshot of `M.capabilities()` taken at register
----time (Neovim's vim.lsp validator strictly requires a table). To pick up
----contributors registered later (e.g. blink.cmp on InsertEnter), we also
----install a `before_init` hook that re-resolves `M.capabilities()` and
----assigns it to the outgoing `initialize` request's params. Any caller-
----provided `before_init` is chained, not replaced.
+---Capabilities are shared by every server through `vim.lsp.config("*")`,
+---kept current by `M.setup` and `M.add_capabilities`; Neovim deep-merges them
+---with a server's own `capabilities`. A contributor added later reaches every
+---server that starts afterwards. `before_init` and `capabilities` passed by the
+---caller are left untouched.
 ---
----Re-registering the same name re-stamps the dispatcher extras and re-runs
----`vim.lsp.config` (which deep-merges into the existing entry — Neovim has no
----public "clear" path, so removed keys from the prior cfg persist; overwritten
----keys are replaced as expected).
+---Re-registering the same name replaces the earlier registration: the
+---dispatcher extras are re-stamped and `vim.lsp.config[name]` is redefined
+---(not merged), so keys only present in the earlier cfg are gone.
 ---@param name string
 ---@param cfg table
 function M.register(name, cfg)
@@ -171,6 +181,7 @@ function M.register(name, cfg)
 
 	if extras.enabled and extras.enabled() == false then
 		disp.register_server(name, extras)
+		log.debug("server skipped", { name = name })
 		return
 	end
 
@@ -179,37 +190,28 @@ function M.register(name, cfg)
 	end
 	lsp_cfg.root_dir = skip_big_buffers(lsp_cfg.root_dir)
 
-	if lsp_cfg.capabilities == nil then
-		-- Snapshot so vim.lsp.start_client's validator accepts the cfg.
-		lsp_cfg.capabilities = M.capabilities()
-		-- Re-resolve at initialize-request time so late contributors win.
-		local user_before_init = lsp_cfg.before_init
-		lsp_cfg.before_init = function(params, conf)
-			local resolved = M.capabilities()
-			params.capabilities = resolved
-			conf.capabilities = resolved
-			if user_before_init then
-				user_before_init(params, conf)
-			end
-		end
+	if not synced then
+		sync_capabilities()
 	end
 
-	vim.lsp.config(name, lsp_cfg)
+	vim.lsp.config[name] = lsp_cfg
 	vim.lsp.enable(name)
 
 	disp.register_server(name, extras)
+	log.info("server registered", { name = name })
 end
 
 ---Tear down a previously registered server. Stops the auto-start FileType
 ---autocmd and removes the dispatcher extras. Does NOT stop already-attached
----clients — use `:lsp stop <name>` (Neovim 0.12) for that. The stored
----`vim.lsp.config[name]` entry is left intact (no public clear in Neovim),
----so re-enabling later with the same name will resume the prior cfg unless
----a fresh `register()` overwrites it.
+---clients - use `:lsp stop <name>` for that. The stored
+---`vim.lsp.config[name]` entry is left intact (assigning `nil` is rejected by
+---Neovim), so re-enabling later with the same name resumes the prior cfg
+---unless a fresh `register()` replaces it.
 ---@param name string
 function M.unregister(name)
 	vim.lsp.enable(name, false)
 	require("beast.libs.lsp.attach").servers[name] = nil
+	log.info("server unregistered", { name = name })
 end
 
 ---Merged client capabilities (base + all contributors).
@@ -219,10 +221,11 @@ function M.capabilities()
 end
 
 ---Register an additional capabilities contribution. Accepts a table or a
----function returning a table.
+---function returning a table (a function is evaluated now, when it is added).
 ---@param contrib table|fun(): table
 function M.add_capabilities(contrib)
 	require("beast.libs.lsp.capabilities").add(contrib)
+	sync_capabilities()
 end
 
 ---Subscribe to LspAttach. The callback runs after per-server handlers.

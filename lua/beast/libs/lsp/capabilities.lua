@@ -3,7 +3,11 @@
 -- Base capabilities come from `vim.lsp.protocol.make_client_capabilities()`.
 -- Completion plugins (blink.cmp, nvim-cmp, etc.) contribute additional caps
 -- via `M.add(tbl_or_fn)`. Contributors are deep-merged in registration order
--- on every `M.get()` call so runtime additions are picked up.
+-- on every `M.get()` call; the lsp lib republishes the result to
+-- `vim.lsp.config("*")` after each add, so a function contributor is evaluated
+-- when it is added, not when a client starts.
+
+local log = Log.get("lsp")
 
 local M = {}
 
@@ -24,16 +28,19 @@ function M.base()
 end
 
 ---Register a capabilities contribution. Accepts a table or a function
----returning a table. Functions are evaluated each time `get()` runs.
+---returning a table. Functions are evaluated each time `get()` runs (the lsp
+---lib calls it on setup and after each add).
 ---@param contrib Beast.Lsp.CapabilitiesContrib
 function M.add(contrib)
 	table.insert(M.contributors, contrib)
 	if M.first_client_seen then
-		vim.notify(
-			"beast.libs.lsp: capabilities contributor added after a client connected; "
-				.. "already-attached clients won't see it (servers started later still will, via before_init). "
+		log.warn("late capabilities contributor")
+		Toast(
+			"capabilities contributor added after a client connected; "
+				.. "already-attached clients won't see it (servers started later still will). "
 				.. "Register contributors before the first LspAttach (typically in beast/init.lua).",
-			vim.log.levels.WARN
+			"WARN",
+			{ title = "LSP" }
 		)
 	end
 end

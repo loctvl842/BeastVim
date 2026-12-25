@@ -12,6 +12,8 @@
 -- Order matters: per-server runs first so subscribers observe a fully
 -- initialized server state.
 
+local log = Log.get("lsp")
+
 local M = {}
 
 ---@type table<string, Beast.Lsp.Registered>
@@ -162,6 +164,7 @@ function M.setup()
 			-- Backstop for a client started some other way (a server registered outside `register`,
 			-- `:lsp start`): this buffer is big, so let go of it. Other buffers keep the client.
 			if require("beast.libs.bigfile").disabled(ev.buf, "lsp") then
+				log.info("client detached, big buffer", { name = client.name, buf = ev.buf })
 				vim.schedule(function()
 					vim.lsp.buf_detach_client(ev.buf, client.id)
 				end)

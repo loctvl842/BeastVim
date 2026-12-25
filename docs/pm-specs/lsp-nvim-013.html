@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: lsp-nvim-013</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --ok:#2f7d32; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --ok:#6fbf73; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th,td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; overflow-wrap:anywhere; }
+  pre { background:#1c1b19; color:#e6e6e6; padding:8px 10px; border-radius:6px; font-size:12.5px; overflow-x:auto; }
+  .badge { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; margin-right:4px; }
+  .dec { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  .row { margin:6px 0; } .row b { display:inline-block; min-width:110px; color:var(--muted); font-weight:600; vertical-align:top; }
+  .muted { color:var(--muted); font-size:14px; } .rec { border-left:3px solid var(--ok); padding-left:10px; } a { color:var(--accent); }
+  @media (max-width:520px) { .row b { display:block; } }
+</style>
+</head>
+<body><main>
+<header data-spec="summary"><h1>lsp-nvim-013</h1><p>The language-server library moves to Neovim 0.13: health check, log, Toast, replace-on-register and native shared capabilities. <b>Two small visible behavior changes</b> (Changes 4 and 5); everything else is unchanged.</p></header>
+<section data-spec="problem"><h2>Problem</h2><div class="card"><b>The health check is out of date.</b> It still accepts Neovim 0.11 and 0.12 and calls them fine or "recommended", while the rest of the config already needs 0.13.</div><div class="card"><b>The library leaves no trace.</b> When a server does not start, or a big file is let go by the language server, nothing says so. The only message is one warning, shown as a plain notification.</div><div class="card"><b>Registering a server twice mixes the settings.</b> A second registration with the same name keeps leftover settings from the first one, and the library's own comments say Neovim cannot do better. On 0.13 it can.</div><div class="card"><b>Hand-made plumbing for shared capabilities.</b> Every server gets a private copy of the editor's capabilities plus a hook to refresh them. A server that brings its own capabilities does not receive what other plugins contributed (for example completion).</div></section>
+<section data-spec="changes"><h2>Changes (ship in this order)</h2>
+<div class="card" data-spec="change-1"><h3>1 - Health check expects 0.13 (P1)</h3><p>
+**Today**: <code>:checkhealth</code> says "ok" on 0.12, "warning" on 0.11.</p><p>**After**:</p><p>Behavior otherwise unchanged. Comments that mention 0.12 are corrected.
+</p><pre>beast.libs.lsp
+- OK Neovim &gt;= 0.13
+- ERROR Neovim 0.13+ required        (on older versions, checks stop)</pre></div>
+<div class="card" data-spec="change-2"><h3>2 - The warning is a Toast (P4)</h3><p>
+**Today**: adding a capabilities contributor after a server has already connected shows a plain notification.</p><p>**After**: the same words as a Toast titled "LSP".</p><p>Same warning level and wording. <code>:Beast lsp info</code> is unchanged (it stays a multi-line notification).
+</p><pre>┌─ LSP ───────────────────────────────────────┐
+│ capabilities contributor added after a      │
+│ client connected; already-attached clients  │
+│ won&#x27;t see it ...                            │
+└─────────────────────────────────────────────┘</pre></div>
+<div class="card" data-spec="change-3"><h3>3 - The library writes to the log (P5)</h3><p>
+**Today**: nothing is logged.</p><p>**After**: <code>:Beast log lsp</code> shows the lifecycle:</p><p>A server whose "should I start" check says no is a debug line (off by default). Nothing is logged while a file is being opened or while capabilities are being worked out: only once per registration or detach.
+</p><pre>12:04:11 I lsp  server registered      name=lua_ls
+12:04:11 D lsp  server skipped         name=ruff
+12:09:30 I lsp  client detached, big buffer  name=lua_ls buf=12
+12:10:02 W lsp  late capabilities contributor
+12:12:40 I lsp  server unregistered    name=lua_ls</pre></div>
+<div class="card" data-spec="change-4"><h3>4 - Registering a server again replaces its settings (P2) <span class="badge dec">behavior change</span></h3><p>
+**Today**: the second registration is mixed into the first. Settings removed from the second call stay.</p><p>**After**: the second registration replaces the first. Settings only in the first call are gone.</p><p>**This is a behavior change.** A plugin that registers the same server twice and relies on the second call adding to the first will lose the first call's settings. Servers registered once are unaffected.
+</p></div>
+<div class="card" data-spec="change-5"><h3>5 - Shared capabilities the native way (P6) <span class="badge dec">behavior change</span></h3><p>
+**Today**: each server registered without its own capabilities gets a private copy plus a refresh hook. Late contributors reach servers that start afterwards through that hook. A server that brings its own capabilities gets none of the contributions.</p><p>**After**: shared capabilities are set once for all servers and updated when a contributor is added. A server that starts after the contributor was added gets them. A server with its own capabilities now receives the contributions too, merged with its own.</p><p>**Behavior change** (small): a server's own capabilities no longer hide what other plugins contributed. A contributor that is a function is read when it is added, not when the server starts.
+</p></div>
+</section>
+<section data-spec="scenarios"><h2>Scenarios</h2>
+<div class="card" data-spec="scenario-1"><b>1 - Health check on 0.13</b><pre>Step 1: run :checkhealth beast.libs.lsp on Neovim 0.13
+  &quot;OK Neovim &gt;= 0.13&quot;, then the usual list of servers and clients.</pre></div>
+<div class="card" data-spec="scenario-2"><b>2 - Server registered once (nothing changes)</b><pre>Step 1: a language plugin registers a server and opens a file
+  The server starts as before. `:Beast log lsp` has &quot;server registered&quot;.</pre></div>
+<div class="card" data-spec="scenario-3"><b>3 - Server registered twice</b><pre>Step 1: a plugin registers &quot;foo&quot; with filetypes {a, b} and a setting X
+Step 2: the same plugin registers &quot;foo&quot; again with filetypes {c}
+  Before: the server works for a, b and c with setting X.
+  After:  the server works for c only; setting X is gone.</pre></div>
+<div class="card" data-spec="scenario-4"><b>4 - A server with its own capabilities</b><pre>Step 1: the completion plugin contributes capabilities
+Step 2: a server that declares its own capabilities starts
+  Before: the server never hears about completion.
+  After:  it is told about completion and its own capabilities together.</pre></div>
+<div class="card" data-spec="scenario-5"><b>5 - Contributor added after the first server connected</b><pre>Step 1: a server is already running
+Step 2: a plugin adds a contributor
+  A Toast &quot;LSP: capabilities contributor added after a client connected ...&quot;
+  explains that the running server will not see it; servers that start
+  later will. `:Beast log lsp` has &quot;late capabilities contributor&quot;.</pre></div>
+<div class="card" data-spec="scenario-6"><b>6 - Big file</b><pre>Step 1: open a very large file with a server that is already running elsewhere
+  The server lets go of that buffer; others stay attached.
+  `:Beast log lsp` has &quot;client detached, big buffer name=... buf=...&quot;.</pre></div>
+</section>
+<section data-spec="rules"><h2>Behavior rules</h2><ul><li>Wording and warning level of the one warning stay; only its look changes.</li><li>Opening a file never writes to the log from the library, and capabilities are not logged.</li><li>Servers registered once, with no contributors changing later, behave exactly as before.</li><li>The two behavior changes (Changes 4 and 5) are the only visible differences; both can be reviewed on their own in the dev spec, last in the order.</li></ul></section>
+<section data-spec="success"><h2>Success criteria</h2><ul><li>&#9744;  Health check expects 0.13 and errors below it</li><li>&#9744;  The late-contributor warning is a Toast titled "LSP", same words</li><li>&#9744;  <code>:Beast log lsp</code> shows the lines above and nothing on file open</li><li>&#9744;  Registering a server twice leaves only the second call's settings</li><li>&#9744;  A server with its own capabilities also receives contributed capabilities</li><li>&#9744;  A contributor added late still reaches servers that start afterwards</li><li>&#9744;  Existing tests pass, new tests cover Changes 4 and 5</li><li>&#9744;  No bench regression (the capabilities bench stays at about 167 us)</li></ul></section>
+<section data-spec="out-of-scope"><h2>Out of scope</h2><ul><li>How a server's project root is found (own spec: lsp-native-roots).</li><li>The Mason install flow (own spec: mason-nvim-013).</li><li>Folding text, completion, formatting and other 0.13 language-server additions: nothing in this library uses them.</li><li>Removing a server's settings entirely: Neovim still cannot do it.</li></ul></section>
+</main></body></html>
