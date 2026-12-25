@@ -41,34 +41,18 @@ local function split_spec(cfg)
 	return lsp_cfg, extras
 end
 
----Build a `root_dir` function from `root_markers`, replacing Neovim's
----priority-ordered lookup. Each ancestor directory is scored by how many of
----the markers it contains; the highest score wins and ties go to the nearest
----directory. So a repo root with `.git` + `pyproject.toml` beats a nested
----package that only has `pyproject.toml`.
+---Build a `root_dir` function from `root_markers` with `vim.fs.root`: markers
+---are tried in priority order, markers in a nested list are equal, and the
+---nearest directory holding the matching marker wins. A buffer without a name
+---has no root (`vim.fs.root` would fall back to the cwd).
 ---@param markers (string|string[])[]
 ---@return fun(bufnr: integer, on_dir: fun(root_dir?: string))
-local function scored_root_dir(markers)
-	---@diagnostic disable-next-line: undefined-field
-	local flat = vim.iter(markers):flatten():totable()
+local function marker_root_dir(markers)
 	return function(bufnr, on_dir)
-		local name = vim.api.nvim_buf_get_name(bufnr)
-		if name == "" then
+		if vim.api.nvim_buf_get_name(bufnr) == "" then
 			return on_dir(nil)
 		end
-		local best, best_score = nil, 0
-		for dir in vim.fs.parents(name) do
-			local score = 0
-			for _, marker in ipairs(flat) do
-				if vim.uv.fs_stat(dir .. "/" .. marker) then
-					score = score + 1
-				end
-			end
-			if score > best_score then
-				best, best_score = dir, score
-			end
-		end
-		on_dir(best)
+		on_dir(vim.fs.root(bufnr, markers))
 	end
 end
 
@@ -159,9 +143,11 @@ end
 ---                  server is recorded but not enabled (cheap binary checks,
 ---                  project-marker gates, etc.)
 ---
----`root_markers` (when `root_dir` is not given) is resolved by score, not
----priority: the ancestor directory containing the most markers wins, ties
----go to the nearest (see `scored_root_dir`).
+---`root_markers` (when `root_dir` is not given) are resolved with
+---`vim.fs.root` (see `:help lsp-root_markers`): markers are tried in the order
+---listed, markers in a nested list are equal, and the nearest directory
+---holding the matching marker wins. List the outer marker first (or group the
+---markers) to prefer the repository root over a nested package.
 ---
 ---Capabilities are shared by every server through `vim.lsp.config("*")`,
 ---kept current by `M.setup` and `M.add_capabilities`; Neovim deep-merges them
@@ -186,7 +172,7 @@ function M.register(name, cfg)
 	end
 
 	if lsp_cfg.root_markers and lsp_cfg.root_dir == nil then
-		lsp_cfg.root_dir = scored_root_dir(lsp_cfg.root_markers)
+		lsp_cfg.root_dir = marker_root_dir(lsp_cfg.root_markers)
 	end
 	lsp_cfg.root_dir = skip_big_buffers(lsp_cfg.root_dir)
 

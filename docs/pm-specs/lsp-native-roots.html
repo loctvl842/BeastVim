@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: lsp-native-roots</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --ok:#2f7d32; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --ok:#6fbf73; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th,td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; overflow-wrap:anywhere; }
+  pre { background:#1c1b19; color:#e6e6e6; padding:8px 10px; border-radius:6px; font-size:12.5px; overflow-x:auto; }
+  .badge { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; margin-right:4px; }
+  .dec { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  .row { margin:6px 0; } .row b { display:inline-block; min-width:110px; color:var(--muted); font-weight:600; vertical-align:top; }
+  .muted { color:var(--muted); font-size:14px; } .rec { border-left:3px solid var(--ok); padding-left:10px; } a { color:var(--accent); }
+  @media (max-width:520px) { .row b { display:block; } }
+</style>
+</head>
+<body><main>
+<header data-spec="summary"><h1>lsp-native-roots</h1><p>A language server's project root is found with Neovim's own lookup instead of BeastVim's counting rule. Ordinary projects do not change; a package nested in a bigger repo can now get the package as root, depending on marker order. <b>Visible behavior change, own PR.</b></p></header>
+<section data-spec="problem"><h2>Problem</h2><div class="card">BeastVim counts how many marker files each folder holds and picks the highest. Neovim 0.13 has the lookup built in, with order and equal groups. The home-made rule is extra code and differs from Neovim's documented behavior.</div></section>
+<section data-spec="changes"><h2>Change 1 - Native root lookup (P7)</h2><div class="card" data-spec="change-1"><p><b>Today</b>: the folder holding the most marker files wins; ties go to the nearest folder. The order the markers are listed in does not matter.</p><p><b>After</b>: Neovim's lookup. It goes through the markers in the order listed and takes the nearest folder that holds the first marker found. Markers grouped together in a nested list count as equal, and the nearest folder holding any of them wins. If no marker is found there is still no root, as today. A very large file still never starts a server.</p><p><b>This is a visible behavior change</b> for nested packages. A monorepo example:</p><p>Root chosen for each file, by the order the plugin lists its markers:</p><p>A project with a single repository and one marker file per level is unaffected. Only a file in a folder that holds one of the earlier-listed markers while an outer folder holds more of them can change root. To keep today's result, the language plugin lists the outer marker first (for example <code>.git</code> before <code>pyproject.toml</code>).</p><p>The description of how <code>root_markers</code> are resolved (in the registration docs) is updated to the new rule.
+</p><pre>monorepo/                 .git  pyproject.toml
+├── pkg/                  pyproject.toml          ← a nested package
+│   └── src/a.py
+└── other/b.py</pre><pre>markers listed as              file         Today          After
+─────────────────────────────  ───────────  ─────────────  ─────────────
+pyproject.toml, .git           pkg/src/a.py monorepo/      pkg/
+pyproject.toml, .git           other/b.py   monorepo/      monorepo/
+.git, pyproject.toml           pkg/src/a.py monorepo/      monorepo/
+.git                           pkg/src/a.py monorepo/      monorepo/
+{pyproject.toml, .git}         pkg/src/a.py monorepo/      pkg/
+  (one equal group)</pre></div></section>
+<section data-spec="scenarios"><h2>Scenarios</h2><div class="card" data-spec="scenario-1"><b>1 - Ordinary project (no change)</b><pre>Step 1: open a Python file in a repository whose only marker at the top is .git
+  The server starts with the repository as its root, as before.</pre></div><div class="card" data-spec="scenario-2"><b>2 - Nested package, inner marker listed first (changes)</b><pre>Step 1: the plugin lists &quot;pyproject.toml, .git&quot;; open pkg/src/a.py
+  Today:  root is monorepo/ (the folder with both markers).
+  After:  root is pkg/ (the nearest folder with the first-listed marker).
+Step 2: open other/b.py (no nested marker)
+  Root is monorepo/ in both cases.</pre></div><div class="card" data-spec="scenario-3"><b>3 - Nested package, outer marker listed first (no change)</b><pre>Step 1: the plugin lists &quot;.git, pyproject.toml&quot;; open pkg/src/a.py
+  Root is monorepo/ today and after.</pre></div><div class="card" data-spec="scenario-4"><b>4 - No marker anywhere</b><pre>Step 1: open a file in a folder with none of the markers above it
+  No root is chosen, as today (the server&#x27;s own rule decides what happens).</pre></div><div class="card" data-spec="scenario-5"><b>5 - Very large file</b><pre>Step 1: open a huge file
+  No server is started for it, as today.</pre></div></section>
+<section data-spec="rules"><h2>Behavior rules</h2><ul><li>The order of the listed markers now matters; a nested list groups markers as equal.</li><li>No marker found means no root, as today.</li><li>A very large file never starts a server.</li><li>The language plugins live in separate repositories; any that rely on counting must list the outer marker first or group the markers.</li></ul></section>
+<section data-spec="success"><h2>Success criteria</h2><ul><li>☐ Scenarios 1, 3, 4 and 5 give the same root as before</li><li>☐ Scenario 2 gives the nested package as the root</li><li>☐ The registration docs describe the new rule</li><li>☐ Existing language-server and big-file tests pass; new tests cover the monorepo table above</li><li>☐ No bench regression (the capabilities bench is unaffected)</li></ul></section>
+<section data-spec="out-of-scope"><h2>Out of scope</h2><ul><li>Changing the language plugins' marker lists (they live in separate repositories).</li><li>Any other part of the language-server library (done in lsp-nvim-013).</li></ul></section></main></body></html>
