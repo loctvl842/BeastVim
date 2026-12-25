@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798216334779,
+  "lastUpdate": 1798216353791,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5115,6 +5115,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 37.330384,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d63dd97cb2ab22724d0f8db10a065d74aec849e4",
+          "message": "Merge pull request #32 from loctvl842/feat/treesitter-nvim-013\n\nfeat(treesitter): neovim 0.13 upgrade",
+          "timestamp": "2026-12-25T23:31:58+07:00",
+          "tree_id": "ede4b856ea03e4978d7bb6dec73f27ae9d925591",
+          "url": "https://github.com/loctvl842/BeastVim/commit/d63dd97cb2ab22724d0f8db10a065d74aec849e4"
+        },
+        "date": 1798216353082,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 39.770937,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 38.455835,
             "unit": "ms"
           }
         ]
