@@ -10,12 +10,10 @@ function M.check()
 	health.start("beast.libs.lsp")
 
 	-- Neovim version
-	if vim.fn.has("nvim-0.12") == 1 then
-		health.ok("Neovim >= 0.12")
-	elseif vim.fn.has("nvim-0.11") == 1 then
-		health.warn("Neovim 0.11 detected (>= 0.12 recommended for vim.lsp.enable improvements)")
+	if vim.fn.has("nvim-0.13") == 1 then
+		health.ok("Neovim >= 0.13")
 	else
-		health.error("Neovim 0.11+ required for vim.lsp.config / vim.lsp.enable")
+		health.error("Neovim 0.13+ required")
 		return
 	end
 

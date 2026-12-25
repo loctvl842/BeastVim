@@ -1,6 +1,6 @@
 -- BeastVim LSP infrastructure library.
 --
--- Thin wrapper over Neovim 0.12's `vim.lsp.config` + `vim.lsp.enable` +
+-- Thin wrapper over Neovim 0.13's `vim.lsp.config` + `vim.lsp.enable` +
 -- `LspAttach`. The lib owns POLICY (diagnostics, capabilities, keymap
 -- dispatch); it does NOT own per-server knowledge — server configs are
 -- registered by callers (typically future `BeastVim/<Lang>` extensions)
@@ -202,7 +202,7 @@ end
 
 ---Tear down a previously registered server. Stops the auto-start FileType
 ---autocmd and removes the dispatcher extras. Does NOT stop already-attached
----clients — use `:lsp stop <name>` (Neovim 0.12) for that. The stored
+---clients — use `:lsp stop <name>` for that. The stored
 ---`vim.lsp.config[name]` entry is left intact (no public clear in Neovim),
 ---so re-enabling later with the same name will resume the prior cfg unless
 ---a fresh `register()` overwrites it.

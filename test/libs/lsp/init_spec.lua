@@ -257,6 +257,21 @@ t.describe("lsp infra hardening", function()
 			t.eq(1, total)
 		end)
 
+		t.it(":checkhealth expects Neovim 0.13", function()
+			local out = n.exec_lua(function()
+				local oks = {}
+				local health = vim.health
+				local real = health.ok
+				health.ok = function(msg)
+					oks[#oks + 1] = msg
+				end
+				pcall(require("beast.libs.lsp.health").check)
+				health.ok = real
+				return oks
+			end)
+			t.eq("Neovim >= 0.13", out[1])
+		end)
+
 		t.it(":checkhealth runs cleanly", function()
 			t.eq(
 				true,
