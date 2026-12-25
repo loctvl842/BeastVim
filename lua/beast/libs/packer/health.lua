@@ -1,3 +1,5 @@
+local config = require("beast.libs.packer.config")
+
 local M = {}
 
 function M.check()
@@ -66,10 +68,9 @@ function M.check()
 	else
 		-- installed_plugins is populated via vim.schedule, may not be ready yet
 		-- Cross-check with filesystem
-		local opt_dir = vim.fn.stdpath("data") .. "/site/pack/core/opt/"
 		local actually_missing = {}
 		for _, name in ipairs(not_installed) do
-			if vim.uv.fs_stat(opt_dir .. name) == nil then
+			if vim.uv.fs_stat(config.plugin_dir(name)) == nil then
 				actually_missing[#actually_missing + 1] = name
 			end
 		end

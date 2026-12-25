@@ -5,6 +5,7 @@ local failures          = require("beast.libs.packer.failures")
 local import            = require("beast.libs.packer.import")
 local keys_trigger      = require("beast.libs.packer.triggers.keys")
 local module_trigger    = require("beast.libs.packer.triggers.module")
+local notice            = require("beast.libs.packer.notice")
 local profile           = require("beast.libs.packer.profile")
 local state             = require("beast.libs.packer.state")
 -- stylua: ignore end
@@ -81,15 +82,15 @@ function M.install_module_loader()
 end
 
 ---@param spec Beast.Packer.PluginSpec
-local function run_cmd(spec)
+---@param dir string The plugin's folder, as reported by the PackChanged event
+local function run_cmd(spec, dir)
 	local cmd = spec.build
 	local name = spec.name ---@type string
-	local dir = vim.fn.stdpath("data") .. "/site/pack/core/opt/" .. name
 
   -- stylua: ignore
   if cmd == nil then return end
 
-	local is_win = (vim.loop.os_uname().version or ""):match("Windows") ~= nil or vim.fn.has("win32") == 1
+	local is_win = vim.fn.has("win32") == 1
 	-- Helper to ensure plugin is loaded before running Ex commands
 	local function ensure_loaded()
 		if not state.loaded_plugins[name] then
@@ -112,31 +113,19 @@ local function run_cmd(spec)
 			local ok_ex, err_ex = pcall(vim.api.nvim_cmd, vim.api.nvim_parse_cmd(ex, {}), {})
 			if not ok_ex then
 				log.error("plugin build failed", { name = name, cmd = bin, err = err_ex })
-				vim.notify("Build cmd failed for " .. name .. ": " .. tostring(err_ex), vim.log.levels.ERROR, { title = "BeastVim" })
+				notice("Build cmd failed for " .. name .. ": " .. tostring(err_ex), vim.log.levels.ERROR)
 			end
 			return
 		end
-		if vim.system then
-			local sh = is_win and { "cmd", "/C", c } or { "sh", "-lc", c }
-			vim.system(sh, { cwd = dir, text = true }, function(res)
-				if res.code ~= 0 then
-					vim.schedule(function()
-						log.error("plugin build failed", { name = name, cmd = bin, code = res.code, err = res.stderr or res.stdout or "" })
-						vim.notify("Build failed for " .. name .. ": " .. (res.stderr or res.stdout or ""), vim.log.levels.ERROR, { title = "BeastVim" })
-					end)
-				end
-			end)
-		else
-			-- Fallback to systemlist (synchronous)
-			local cwd_save = vim.fn.getcwd()
-			vim.cmd(("lcd %s"):format(dir))
-			local out = vim.fn.systemlist(c)
-			vim.cmd(("lcd %s"):format(cwd_save))
-			if vim.v.shell_error ~= 0 then
-				log.error("plugin build failed", { name = name, cmd = bin, code = vim.v.shell_error, err = table.concat(out, "\n") })
-				vim.notify("Build failed for " .. name .. ": " .. table.concat(out, "\n"), vim.log.levels.ERROR, { title = "BeastVim" })
+		local sh = is_win and { "cmd", "/C", c } or { "sh", "-lc", c }
+		vim.system(sh, { cwd = dir, text = true }, function(res)
+			if res.code ~= 0 then
+				vim.schedule(function()
+					log.error("plugin build failed", { name = name, cmd = bin, code = res.code, err = res.stderr or res.stdout or "" })
+					notice("Build failed for " .. name .. ": " .. (res.stderr or res.stdout or ""), vim.log.levels.ERROR)
+				end)
 			end
-		end
+		end)
 	end
 	if type(cmd) == "string" then
 		run_one(cmd)
@@ -166,7 +155,7 @@ local function apply_early_colorscheme()
 
 	if type(cs) ~= "table" or type(cs.name) ~= "string" or cs.name == "" then
 		log.warn("colorscheme config invalid")
-		vim.notify("packer: invalid `colorscheme` config; expected { name = string, plugin? = string }", vim.log.levels.WARN, { title = "BeastVim" })
+		notice("packer: invalid `colorscheme` config; expected { name = string, plugin? = string }", vim.log.levels.WARN)
 		return nil
 	end
 
@@ -179,9 +168,8 @@ local function apply_early_colorscheme()
 		return nil
 	end
 
-	local opt_dir = vim.fn.stdpath("data") .. "/site/pack/core/opt/"
 	local function is_installed(plugin_name)
-		return vim.uv.fs_stat(opt_dir .. plugin_name) ~= nil
+		return vim.uv.fs_stat(config.plugin_dir(plugin_name)) ~= nil
 	end
 
 	-- stylua: ignore
@@ -208,7 +196,7 @@ local function apply_early_colorscheme()
 		-- path can retry once vim.pack.add finishes.
 		state.loaded_plugins[cs.plugin] = nil
 		log.error("colorscheme load failed", { name = cs.plugin, err = err })
-		vim.notify("packer: early colorscheme load failed for " .. cs.plugin .. ": " .. tostring(err), vim.log.levels.ERROR, { title = "BeastVim" })
+		notice("packer: early colorscheme load failed for " .. cs.plugin .. ": " .. tostring(err), vim.log.levels.ERROR)
 		return nil
 	end
 
@@ -227,11 +215,9 @@ function M.setup(opts)
 	local t_setup = Util.hrtime()
 	config.setup(opts)
 	-- NOTE: state.installed_plugins is primed lazily on first :Pack UI open
-	-- (see ui.M.open). vim.pack.get() shells out to git ~3× per plugin
-	-- (~50 ms wall + ~100 ms total CPU for ~7 plugins on macOS), and the
-	-- only consumer is the UI. PackChanged (below) keeps the table fresh
-	-- within the session after install/update. Health checks fall back to
-	-- a filesystem check when the table is empty.
+	-- (state.prime_installed), since the UI is its only consumer. PackChanged
+	-- (below) keeps the table fresh within the session after install/update.
+	-- Health checks fall back to a filesystem check when the table is empty.
 	local specs = config.spec
 
 	-- Plugins that ship with BeastVim by default (lua/beast/libs/packer/builtin.lua).
@@ -262,12 +248,10 @@ function M.setup(opts)
 	-- Step 2: Run init functions for all plugins
 	for _, spec in ipairs(specs) do
 		if spec.init then
-			local ok, err = pcall(function()
-				profile.measure(spec.name, "config_ms", spec.init)
-			end)
+			local ok, err = profile.measure(spec.name, "config_ms", spec.init)
 			if not ok then
 				log.error("plugin init failed", { name = spec.name, err = err })
-				vim.notify("Error in init for " .. spec.name .. ": " .. tostring(err), vim.log.levels.ERROR, { title = "BeastVim" })
+				notice("Error in init for " .. spec.name .. ": " .. tostring(err), vim.log.levels.ERROR)
 			end
 		end
 	end
@@ -340,7 +324,7 @@ function M.setup(opts)
 				ui().refresh()
 				local spec = state.plugins[name]
 				if spec and spec.build then
-					local dir = vim.fn.stdpath("data") .. "/site/pack/core/opt/" .. name
+					local dir = ev.data.path
 					local ok, err = pcall(function()
 						if type(spec.build) == "function" then
 							-- A freshly installed lazy plugin lives in pack/core/opt and is not
@@ -357,12 +341,12 @@ function M.setup(opts)
 								error(err_fn)
 							end
 						elseif type(spec.build) == "string" or vim.islist(spec.build) then
-							run_cmd(spec)
+							run_cmd(spec, dir)
 						end
 					end)
 					if not ok then
 						log.error("plugin build failed", { name = name, err = err })
-						vim.notify("Build errored for " .. name .. ": " .. tostring(err), vim.log.levels.ERROR, { title = "BeastVim" })
+						notice("Build errored for " .. name .. ": " .. tostring(err), vim.log.levels.ERROR)
 					end
 				end
 			elseif kind == "delete" then
@@ -451,7 +435,7 @@ function M.setup(opts)
 			local ok, err = profile.measure(spec.name, "config_ms", spec.config)
 			if not ok then
 				log.error("plugin config failed", { name = spec.name, err = err })
-				vim.notify("Error in config for " .. spec.name .. ": " .. tostring(err), vim.log.levels.ERROR, { title = "BeastVim" })
+				notice("Error in config for " .. spec.name .. ": " .. tostring(err), vim.log.levels.ERROR)
 			end
 		end
 	end
@@ -542,12 +526,10 @@ function M.lazy(mod, opts)
 	if opts.cond and not opts.cond() then return end
 
 	if opts.init then
-		local ok, err = pcall(function()
-			profile.measure(mod, "config_ms", opts.init)
-		end)
+		local ok, err = profile.measure(mod, "config_ms", opts.init)
 		if not ok then
 			log.error("lib init failed", { name = mod, err = err })
-			vim.notify("Error in init for " .. mod .. ": " .. tostring(err), vim.log.levels.ERROR, { title = "BeastVim" })
+			notice("Error in init for " .. mod .. ": " .. tostring(err), vim.log.levels.ERROR)
 		end
 	end
 
@@ -579,7 +561,7 @@ function M.lazy(mod, opts)
 		end)
 		if not ok_req then
 			log.error("lib load failed", { name = mod, err = err_req })
-			vim.notify("Error loading lib " .. mod .. ": " .. tostring(err_req), vim.log.levels.ERROR, { title = "BeastVim" })
+			notice("Error loading lib " .. mod .. ": " .. tostring(err_req), vim.log.levels.ERROR)
 			return
 		end
 
@@ -589,7 +571,7 @@ function M.lazy(mod, opts)
 			end)
 			if not ok_setup then
 				log.error("lib setup failed", { name = mod, err = err_setup })
-				vim.notify("Error in setup for lib " .. mod .. ": " .. tostring(err_setup), vim.log.levels.ERROR, { title = "BeastVim" })
+				notice("Error in setup for lib " .. mod .. ": " .. tostring(err_setup), vim.log.levels.ERROR)
 				return
 			end
 		end

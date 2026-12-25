@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-22 | Files scanned: 395 | Token estimate: ~270 -->
+<!-- Generated: 2026-12-25 | Files scanned: 395 | Token estimate: ~270 -->
 
 # BeastVim Codemaps
 
@@ -17,4 +17,4 @@ Quick-reference architecture documentation. Regenerate with `/update-codemap`.
 - Core: log/ (`Log` global, set up first; shared beast.log)
 - Shared modules: view/ (instance + .buf + .win submodules, .diff shared diff renderer), animate.lua, async.lua, util/ (incl. gitdir: shared git-dir finder + watcher), theme/, visibility.lua (global hidden/gitignored state)
 - Profiler: lua/beast/profile.lua (per-fn count/total/self stats)
-- Last updated: 2026-12-22
+- Last updated: 2026-12-25

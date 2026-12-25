@@ -1,7 +1,9 @@
 local View = require("beast.libs.view")
 local config = require("beast.libs.packer.config")
 local failures = require("beast.libs.packer.failures")
+local notice = require("beast.libs.packer.notice")
 local operation = require("beast.libs.packer.operation")
+local probe = require("beast.libs.packer.probe")
 local profile = require("beast.libs.packer.profile")
 local state = require("beast.libs.packer.state")
 
@@ -57,20 +59,6 @@ local ActionView = View:extend(
 )
 
 local M = {}
-
--- Prime state.installed_plugins from vim.pack.get(). Called lazily on first
--- UI open because vim.pack.get() shells out to git per plugin (~50 ms wall on
--- macOS) and the UI is the only consumer. PackChanged keeps it fresh after.
-local installed_primed = false
-local function prime_installed()
-	if installed_primed then
-		return
-	end
-	installed_primed = true
-	for _, plugin in ipairs(vim.pack.get()) do
-		state.installed_plugins[plugin.spec.name] = true
-	end
-end
 
 -- =============================================================================
 -- UI STATE
@@ -1300,7 +1288,7 @@ end
 local function start_refresh_timer()
 	-- stylua: ignore
 	if refresh_timer then return end -- already running
-	refresh_timer = (vim.uv or vim.loop).new_timer()
+	refresh_timer = vim.uv.new_timer()
 	---@diagnostic disable-next-line: need-check-nil
 	refresh_timer:start(
 		120,
@@ -1452,7 +1440,7 @@ end
 function _actions_handler.load_plugin()
 	local name, kind = get_plugin_at_cursor()
 	if not name then
-		vim.notify("No plugin or lib under cursor", vim.log.levels.WARN, { title = "BeastVim" })
+		notice("No plugin or lib under cursor", vim.log.levels.WARN)
 		return
 	end
 
@@ -1478,7 +1466,7 @@ end
 function _actions_handler.delete_plugin()
 	local name, kind = get_plugin_at_cursor()
 	if not name then
-		vim.notify("No plugin under cursor", vim.log.levels.WARN, { title = "BeastVim" })
+		notice("No plugin under cursor", vim.log.levels.WARN)
 		return
 	end
 	if kind == "lib" then
@@ -1494,20 +1482,24 @@ function _actions_handler.delete_plugin()
 	local ok, err = pcall(vim.pack.del, { name }, { force = true })
 	if not ok or state.plugins[name] then
 		log.error("delete failed", { name = name, err = err })
-		vim.notify("Failed to delete " .. name .. (err and (": " .. tostring(err)) or ""), vim.log.levels.ERROR, { title = "BeastVim" })
+		notice("Failed to delete " .. name .. (err and (": " .. tostring(err)) or ""), vim.log.levels.ERROR)
 	end
 end
 
 function _actions_handler.update_plugin()
 	local name, kind = get_plugin_at_cursor()
 	if not name then
-		vim.notify("No plugin under cursor", vim.log.levels.WARN, { title = "BeastVim" })
+		notice("No plugin under cursor", vim.log.levels.WARN)
 		return
 	end
 	if kind == "lib" then
 		Toast(name .. " is a library and can't be updated", vim.log.levels.WARN, { title = "BeastVim" })
 		return
 	end
+
+	-- A probe from an earlier press stops now, not when the new one starts: vim.pack.update below waits
+	-- on the network and would let the old probe report first.
+	probe.cancel(name)
 
 	local before = operation.status[name]
 	local before_start = before and before.start_time
@@ -1516,7 +1508,7 @@ function _actions_handler.update_plugin()
 
 	if not ok then
 		log.error("update failed", { name = name, err = err })
-		vim.notify("Failed to update " .. name .. (err and (": " .. tostring(err)) or ""), vim.log.levels.ERROR, { title = "BeastVim" })
+		notice("Failed to update " .. name .. (err and (": " .. tostring(err)) or ""), vim.log.levels.ERROR)
 		return
 	end
 
@@ -1529,15 +1521,27 @@ function _actions_handler.update_plugin()
 	-- vim.pack.update() swallows per-plugin fetch errors internally and fires no
 	-- event when there's nothing to check out, so "up to date" and "fetch failed"
 	-- are indistinguishable from its public API alone. Probe the remote directly
-	-- to tell them apart.
+	-- to tell them apart, in the background (see probe.lua): the editor stays
+	-- usable, and closing the window or pressing `u` again stops the probe.
 	local spec = state.plugins[name]
-	local reachable = not spec or vim.system({ "git", "ls-remote", "--exit-code", spec.src }, { text = true }):wait().code == 0
-	if reachable then
+	local function up_to_date()
 		Toast(name .. " is already up to date", vim.log.levels.INFO, { title = "BeastVim" })
-	else
-		log.error("update failed", { name = name, err = "remote unreachable" })
-		vim.notify("Failed to update " .. name .. ": remote unreachable", vim.log.levels.ERROR, { title = "BeastVim" })
 	end
+	if not spec then
+		up_to_date()
+		return
+	end
+	probe.start(name, spec.src, function(reachable, probe_err)
+		if probe_err ~= nil then
+			log.error("update probe failed", { name = name, err = probe_err })
+			notice("Failed to update " .. name .. ": " .. tostring(probe_err), vim.log.levels.ERROR)
+		elseif reachable then
+			up_to_date()
+		else
+			log.error("update failed", { name = name, err = "remote unreachable" })
+			notice("Failed to update " .. name .. ": remote unreachable", vim.log.levels.ERROR)
+		end
+	end)
 end
 
 function _actions_handler.retry_install()
@@ -1583,7 +1587,7 @@ local function mount_keymaps()
 end
 
 local function mount_autocmds()
-	state_data.augroup = vim.api.nvim_create_augroup("BeastPackerUI_" .. tostring(vim.loop.hrtime()), { clear = true })
+	state_data.augroup = vim.api.nvim_create_augroup("BeastPackerUI_" .. tostring(vim.uv.hrtime()), { clear = true })
 
 	vim.api.nvim_create_autocmd("BufLeave", {
 		group = state_data.augroup,
@@ -1619,7 +1623,7 @@ end
 -- PUBLIC API
 -- =============================================================================
 function M.open()
-	prime_installed()
+	state.prime_installed()
 	if state_data:is_valid() then
 		render_state()
 		vim.api.nvim_set_current_win(state_data.main.win)
@@ -1668,6 +1672,8 @@ function M.refresh()
 end
 
 function M.close()
+	-- A probe started from this window must not outlive it (nor report after it).
+	probe.cancel_all()
   -- stylua: ignore
   if state_data.main == nil then return end
 	stop_refresh_timer()

@@ -542,8 +542,10 @@ Tests: `tests/test-autopairs-engine.lua` (53), `tests/test-autopairs-skip.lua` (
 packer/
 ├── init.lua         ← setup(specs), normalize, load pipeline, packer.lazy()
 ├── builtin.lua      ← full specs of plugins shipped with BeastVim by default (blink.cmp)
-├── config.lua       ← pack_dir, auto_install, ui options
-├── state.lua        ← plugins registry, loaded status
+├── config.lua       ← auto_install, ui options; plugin_dir(name) = the one owner of the vim.pack folder layout
+├── state.lua        ← plugins registry, loaded status, prime_installed() (names only, vim.pack.get info=false)
+├── notice.lua       ← notice(msg, level): Toast with title BeastVim, vim.notify fallback until the Toast global exists
+├── probe.lua        ← cancellable background `git ls-remote` per plugin (vim.async task); start / cancel / cancel_all
 ├── import.lua       ← spec importer (handles { import = "..." })
 ├── operation.lua    ← git clone, pull, install operations
 ├── failures.lua     ← persisted install failures (stdpath state/beast/packer-failures.json), retry window
@@ -561,6 +563,19 @@ and `defer` (vim.schedule). The `module` trigger registers a `package.searchers`
 hook so a direct `require("beast.libs.X")` from a keymap body triggers
 `setup(lib)` before returning — closes the half-init hole when keys aren't
 the only entry point.
+
+Needs Neovim 0.13 (`vim.async`). Every message to the user goes through `notice.lua`
+(Toast; `Toast` is published after the first `packer.lazy` init has run, hence the fallback).
+The PackChanged `build` step runs in `ev.data.path`. A failing plugin or lib `init` is reported
+(`profile.measure` returns `ok, err`; it does not raise).
+
+### Update probe (`u` in the dashboard)
+
+`vim.pack.update` fires no event when there is nothing to update, so `ui.lua` asks the remote itself
+through `probe.start(name, src, on_done)`: an `async.await` of `vim.system` that returns the process (so
+`Task:close()` stops git), then `await(vim.schedule)` because the process callback runs in a fast event.
+One probe per plugin; `ui.M.close` calls `probe.cancel_all()`, so a probe never outlives the window.
+Design: `docs/dev-specs/packer-nvim-013.md`.
 
 ### Logging
 
