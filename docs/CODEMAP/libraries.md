@@ -542,7 +542,7 @@ Tests: `tests/test-autopairs-engine.lua` (53), `tests/test-autopairs-skip.lua` (
 packer/
 ├── init.lua         ← setup(specs), normalize, load pipeline, packer.lazy()
 ├── builtin.lua      ← full specs of plugins shipped with BeastVim by default (blink.cmp)
-├── config.lua       ← auto_install, ui options; plugin_dir(name) = the one owner of the vim.pack folder layout
+├── config.lua       ← auto_install, ui options, install.smoothing / install.logos (install_smoothing() clamps 0.05..1.0); plugin_dir(name) = the one owner of the vim.pack folder layout
 ├── state.lua        ← plugins registry, loaded status, prime_installed() (names only, vim.pack.get info=false)
 ├── notice.lua       ← notice(msg, level): Toast with title BeastVim, vim.notify fallback until the Toast global exists
 ├── probe.lua        ← cancellable background `git ls-remote` per plugin (vim.async task); start / cancel / cancel_all
@@ -550,6 +550,9 @@ packer/
 ├── operation.lua    ← git clone, pull, install operations
 ├── failures.lua     ← persisted install failures (stdpath state/beast/packer-failures.json), retry window
 ├── ui.lua           ← floating dashboard (loaded/not loaded/ops)
+├── install.lua      ← first-start install page: logo window, 30 ms ticks, load_logos/choose, set_target/finish/close
+├── logo.lua         ← pure: parse a text drawing, center, fill order, lit_count, pick by terminal size
+├── ease.lua         ← pure: step(shown, target, smoothing), damped follower with a 0.5 floor
 ├── highlights.lua   ← BeastPacker* groups
 ├── profile.lua      ← per-plugin + per-phase timing
 └── triggers/        ← lazy-load trigger handlers
@@ -576,6 +579,16 @@ through `probe.start(name, src, on_done)`: an `async.await` of `vim.system` that
 `Task:close()` stops git), then `await(vim.schedule)` because the process callback runs in a fast event.
 One probe per plugin; `ui.M.close` calls `probe.cancel_all()`, so a probe never outlives the window.
 Design: `docs/dev-specs/packer-nvim-013.md`.
+
+### Install page (first start)
+
+`init.lua` opens `install.lua` (not the dashboard) at the first `PackChangedPre` of an install while
+`vim.v.vim_did_enter == 0`; the `Progress` event (pattern `vim.pack`) feeds `install.set_target(percent)`;
+after `vim.pack.add` returns, `install.finish()` waits for the sweep (max 5 s), closes it and `ui.open()` runs.
+The logo is data (`assets/logo.txt` exact, `assets/logo-compact.txt`, any non-space char is ink); the fill
+starts at the middle of the ink and lights `round(N * shown / 100)` cells, nearest first (a row counts double).
+Size is chosen by terminal (needs width+18 and height+12). Update and retry keep the dashboard path.
+Design: `docs/dev-specs/packer-install-logo.md`.
 
 ### Logging
 
