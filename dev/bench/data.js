@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798216353791,
+  "lastUpdate": 1798216367943,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5149,6 +5149,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 38.455835,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4372cd7a236d12e8e94c802599818cd41e76ff18",
+          "message": "Merge pull request #37 from loctvl842/feat/indent-nvim-013\n\nfeat(indent): neovim 0.13 upgrade",
+          "timestamp": "2026-12-25T23:32:22+07:00",
+          "tree_id": "962e90d995500913bd84053390509b55bc081569",
+          "url": "https://github.com/loctvl842/BeastVim/commit/4372cd7a236d12e8e94c802599818cd41e76ff18"
+        },
+        "date": 1798216367534,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 53.852853999999994,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 51.303674,
             "unit": "ms"
           }
         ]
