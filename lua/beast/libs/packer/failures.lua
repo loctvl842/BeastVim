@@ -3,6 +3,8 @@
 ---@field reason string Short reason shown to the user
 ---@field at integer os.time() of the failed attempt
 
+local config = require("beast.libs.packer.config")
+
 local log = Log.get("packer")
 
 local M = {}
@@ -46,7 +48,7 @@ end
 ---@param name string
 ---@return boolean
 function M.is_installed(name)
-	return vim.uv.fs_stat(vim.fn.stdpath("data") .. "/site/pack/core/opt/" .. name) ~= nil
+	return vim.uv.fs_stat(config.plugin_dir(name)) ~= nil
 end
 
 --- Pull one plugin's reason out of the combined error `vim.pack.add` throws.

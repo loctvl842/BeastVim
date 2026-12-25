@@ -81,10 +81,10 @@ function M.install_module_loader()
 end
 
 ---@param spec Beast.Packer.PluginSpec
-local function run_cmd(spec)
+---@param dir string The plugin's folder, as reported by the PackChanged event
+local function run_cmd(spec, dir)
 	local cmd = spec.build
 	local name = spec.name ---@type string
-	local dir = vim.fn.stdpath("data") .. "/site/pack/core/opt/" .. name
 
   -- stylua: ignore
   if cmd == nil then return end
@@ -167,9 +167,8 @@ local function apply_early_colorscheme()
 		return nil
 	end
 
-	local opt_dir = vim.fn.stdpath("data") .. "/site/pack/core/opt/"
 	local function is_installed(plugin_name)
-		return vim.uv.fs_stat(opt_dir .. plugin_name) ~= nil
+		return vim.uv.fs_stat(config.plugin_dir(plugin_name)) ~= nil
 	end
 
 	-- stylua: ignore
@@ -328,7 +327,7 @@ function M.setup(opts)
 				ui().refresh()
 				local spec = state.plugins[name]
 				if spec and spec.build then
-					local dir = vim.fn.stdpath("data") .. "/site/pack/core/opt/" .. name
+					local dir = ev.data.path
 					local ok, err = pcall(function()
 						if type(spec.build) == "function" then
 							-- A freshly installed lazy plugin lives in pack/core/opt and is not
@@ -345,7 +344,7 @@ function M.setup(opts)
 								error(err_fn)
 							end
 						elseif type(spec.build) == "string" or vim.islist(spec.build) then
-							run_cmd(spec)
+							run_cmd(spec, dir)
 						end
 					end)
 					if not ok then

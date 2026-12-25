@@ -85,6 +85,54 @@ t.describe("packer setup", function()
 			)
 		end)
 
+		t.it("runs a function build in the folder the event reports, not a rebuilt default", function()
+			t.eq(
+				{ dir_ok = true, first_rtp_ok = true },
+				n.exec_lua(function()
+					local elsewhere = vim.fn.tempname() .. "/elsewhere"
+					vim.fn.mkdir(elsewhere, "p")
+					local seen = {}
+					_G.setup({
+						{
+							name = "x",
+							build = function(_, d)
+								seen = { dir = d, rtp = vim.o.runtimepath }
+							end,
+						},
+					})
+					_G.fire("PackChanged", "install", "x", elsewhere)
+					return {
+						dir_ok = seen.dir == elsewhere,
+						first_rtp_ok = vim.split(seen.rtp, ",", { plain = true })[1] == elsewhere,
+					}
+				end)
+			)
+		end)
+
+		t.it("runs a shell build in the folder the event reports", function()
+			t.eq(
+				"built",
+				n.exec_lua(function()
+					local elsewhere = vim.fn.tempname() .. "/elsewhere"
+					vim.fn.mkdir(elsewhere, "p")
+					_G.setup({ { name = "x", build = "printf built > out.txt" } })
+					_G.fire("PackChanged", "install", "x", elsewhere)
+					local function read()
+						local f = io.open(elsewhere .. "/out.txt")
+						local s = f and f:read("*a")
+						if f then
+							f:close()
+						end
+						return s
+					end
+					vim.wait(5000, function()
+						return read() == "built"
+					end, 20)
+					return read()
+				end)
+			)
+		end)
+
 		t.it("runs the build after an update as well", function()
 			t.eq(
 				1,
