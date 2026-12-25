@@ -89,6 +89,18 @@ t.describe("bigfile", function()
 			)
 		end)
 
+		t.it("is false for a named non-file buffer", function()
+			t.eq(
+				false,
+				n.exec_lua(function()
+					local buf = vim.api.nvim_create_buf(false, true)
+					vim.api.nvim_buf_set_name(buf, "scratch://big")
+					vim.api.nvim_buf_set_lines(buf, 0, -1, false, { string.rep("x", 5000) })
+					return Bigfile.is(buf)
+				end)
+			)
+		end)
+
 		t.it("does not call a read-in-progress buffer minified (BufReadPre)", function()
 			t.eq(
 				{ false, false },
