@@ -39,19 +39,20 @@ function M.start(name, src, on_done)
 	M.cancel(name)
 	local entry = {} ---@type Beast.Packer.Probe
 	running[name] = entry
-	entry.task = async.run(function()
+	---@async
+	---@return nil
+	local function check()
 		local res = async.await(function(done)
 			-- Returning the process lets Task:close() stop it: without it a cancel kills nothing.
 			return vim.system({ "git", "ls-remote", "--exit-code", src }, { text = true }, done)
-		end)
+		end) --[[@as vim.SystemCompleted]]
 		-- The process callback runs in a fast event, where most of the API (and Toast) is not allowed.
 		async.await(vim.schedule)
-		if running[name] ~= entry then
-			return
-		end
+		-- A cancelled or replaced task never gets here: vim.async drops the result a closing task is awaiting.
 		running[name] = nil
 		on_done(res.code == 0)
-	end)
+	end
+	entry.task = async.run(check)
 	entry.task:on_complete(function(err)
 		-- A failure of the task itself (git missing, ...). A task closed by M.cancel is no longer in `running`.
 		if err ~= nil and running[name] == entry then
