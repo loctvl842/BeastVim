@@ -109,6 +109,7 @@ local function ensure_autocmds()
 		"BufFilePost",
 		"VimResized",
 		"TabEnter",
+		"TabMoved",
 		"ColorScheme",
 	}, {
 		group = state.augroup,

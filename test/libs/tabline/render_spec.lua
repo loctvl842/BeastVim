@@ -107,4 +107,43 @@ t.describe("tabline render", function()
 			)
 		end)
 	end)
+
+	t.describe("tab labels", function()
+		t.it("the selected tab label follows a moved tab", function()
+			t.eq(
+				{ "3", "1" },
+				n.exec_lua(function()
+					local tabline = require("beast.libs.tabline")
+					tabline.setup({})
+					vim.cmd.edit(_G.make_file("a.txt"))
+					vim.cmd.tabnew(_G.make_file("b.txt"))
+					vim.cmd.tabnew(_G.make_file("c.txt"))
+					local function selected()
+						return tabline.render():match("%%(%d+)T%%#BeastTlTabSelected#")
+					end
+					local before = selected()
+					vim.cmd("tabmove 0")
+					vim.wait(50) -- TabMoved is deferred: it fires on the next event loop tick
+					return { before, selected() }
+				end)
+			)
+		end)
+
+		t.it("closing a tab you are not on keeps the labels right", function()
+			t.eq(
+				{ "2", 2 },
+				n.exec_lua(function()
+					local tabline = require("beast.libs.tabline")
+					tabline.setup({})
+					vim.cmd.edit(_G.make_file("a.txt"))
+					vim.cmd.tabnew(_G.make_file("b.txt"))
+					vim.cmd.tabnew(_G.make_file("c.txt"))
+					vim.cmd("tabclose 1")
+					vim.wait(50)
+					local _, count = tabline.render():gsub("T%%#BeastTlTab", "")
+					return { tabline.render():match("%%(%d+)T%%#BeastTlTabSelected#"), count }
+				end)
+			)
+		end)
+	end)
 end)
