@@ -81,23 +81,20 @@ local function find_delimiter(bufnr, node, delimiter)
 	end
 end
 
--- Per-buffer single-slot cache of the compiled `indents` capture map, keyed
--- by the tree's root node id so a reparse invalidates it naturally.
----@type table<integer, { root_id: string, lang: string, map: table<string, table<string, table>> }>
-local capture_cache = {}
-
---- Capture map for `root`'s tree: capture name -> node id -> `#set!` metadata.
+--- Capture map for the rows `lnum` depends on: capture name -> node id -> `#set!` metadata.
+---
+--- Only the rows from the nearest non-blank line up to `lnum` are scanned (the whole top-level
+--- node when the tree has errors). The walk in
+--- `get_indent` reads captures of the line's first or last node and of its ancestors, and
+--- `iter_captures` also yields the nodes that merely overlap the rows, so every ancestor is
+--- included. Scanning the whole tree on each call made the first indent after every edit cost
+--- time proportional to the file size.
 ---@param bufnr integer
 ---@param root TSNode
 ---@param lang string
+---@param lnum integer 1-indexed
 ---@return table<string, table<string, table>>
-local function get_captures(bufnr, root, lang)
-	local root_id = root:id()
-	local cached = capture_cache[bufnr]
-	if cached and cached.root_id == root_id and cached.lang == lang then
-		return cached.map
-	end
-
+local function get_captures(bufnr, root, lang, lnum)
 	local map = {
 		["indent.auto"] = {},
 		["indent.begin"] = {},
@@ -111,7 +108,23 @@ local function get_captures(bufnr, root, lang)
 
 	local query = ts.query.get(lang, "indents")
 	if query then
-		for id, node, metadata in query:iter_captures(root, bufnr) do
+		local prev = vim.fn.prevnonblank(lnum)
+		local first_row = math.min(lnum, prev == 0 and lnum or prev) - 1
+		local stop_row = lnum + 1
+		if root:has_error() then
+			-- In a tree with errors the walk also reads captures of the children of each ancestor
+			-- (`@indent.align` promotion), and those can sit above the line: scan the whole
+			-- top-level node the line is in.
+			local top = root:descendant_for_range(first_row, 0, lnum - 1, 0)
+			while top and top:parent() and top:parent():id() ~= root:id() do
+				top = top:parent()
+			end
+			if top and top:id() ~= root:id() then
+				local srow, _, erow = top:range()
+				first_row, stop_row = math.min(first_row, srow), math.max(stop_row, erow + 1)
+			end
+		end
+		for id, node, metadata in query:iter_captures(root, bufnr, first_row, stop_row) do
 			local name = query.captures[id]
 			if map[name] then
 				map[name][node:id()] = metadata or {}
@@ -119,7 +132,6 @@ local function get_captures(bufnr, root, lang)
 		end
 	end
 
-	capture_cache[bufnr] = { root_id = root_id, lang = lang, map = map }
 	return map
 end
 
@@ -229,7 +241,7 @@ function M.get_indent(lnum)
 		return -1
 	end
 
-	local captures = get_captures(bufnr, root, lang)
+	local captures = get_captures(bufnr, root, lang, lnum)
 
 	local node
 	if get_line(lnum):match("^%s*$") then
