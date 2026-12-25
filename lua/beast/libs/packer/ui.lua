@@ -1497,6 +1497,10 @@ function _actions_handler.update_plugin()
 		return
 	end
 
+	-- A probe from an earlier press stops now, not when the new one starts: vim.pack.update below waits
+	-- on the network and would let the old probe report first.
+	probe.cancel(name)
+
 	local before = operation.status[name]
 	local before_start = before and before.start_time
 	local ok, err = pcall(vim.pack.update, { name }, { force = true })
