@@ -1,6 +1,7 @@
 local View = require("beast.libs.view")
 local config = require("beast.libs.packer.config")
 local failures = require("beast.libs.packer.failures")
+local notice = require("beast.libs.packer.notice")
 local operation = require("beast.libs.packer.operation")
 local profile = require("beast.libs.packer.profile")
 local state = require("beast.libs.packer.state")
@@ -1452,7 +1453,7 @@ end
 function _actions_handler.load_plugin()
 	local name, kind = get_plugin_at_cursor()
 	if not name then
-		vim.notify("No plugin or lib under cursor", vim.log.levels.WARN, { title = "BeastVim" })
+		notice("No plugin or lib under cursor", vim.log.levels.WARN)
 		return
 	end
 
@@ -1478,7 +1479,7 @@ end
 function _actions_handler.delete_plugin()
 	local name, kind = get_plugin_at_cursor()
 	if not name then
-		vim.notify("No plugin under cursor", vim.log.levels.WARN, { title = "BeastVim" })
+		notice("No plugin under cursor", vim.log.levels.WARN)
 		return
 	end
 	if kind == "lib" then
@@ -1494,14 +1495,14 @@ function _actions_handler.delete_plugin()
 	local ok, err = pcall(vim.pack.del, { name }, { force = true })
 	if not ok or state.plugins[name] then
 		log.error("delete failed", { name = name, err = err })
-		vim.notify("Failed to delete " .. name .. (err and (": " .. tostring(err)) or ""), vim.log.levels.ERROR, { title = "BeastVim" })
+		notice("Failed to delete " .. name .. (err and (": " .. tostring(err)) or ""), vim.log.levels.ERROR)
 	end
 end
 
 function _actions_handler.update_plugin()
 	local name, kind = get_plugin_at_cursor()
 	if not name then
-		vim.notify("No plugin under cursor", vim.log.levels.WARN, { title = "BeastVim" })
+		notice("No plugin under cursor", vim.log.levels.WARN)
 		return
 	end
 	if kind == "lib" then
@@ -1516,7 +1517,7 @@ function _actions_handler.update_plugin()
 
 	if not ok then
 		log.error("update failed", { name = name, err = err })
-		vim.notify("Failed to update " .. name .. (err and (": " .. tostring(err)) or ""), vim.log.levels.ERROR, { title = "BeastVim" })
+		notice("Failed to update " .. name .. (err and (": " .. tostring(err)) or ""), vim.log.levels.ERROR)
 		return
 	end
 
@@ -1536,7 +1537,7 @@ function _actions_handler.update_plugin()
 		Toast(name .. " is already up to date", vim.log.levels.INFO, { title = "BeastVim" })
 	else
 		log.error("update failed", { name = name, err = "remote unreachable" })
-		vim.notify("Failed to update " .. name .. ": remote unreachable", vim.log.levels.ERROR, { title = "BeastVim" })
+		notice("Failed to update " .. name .. ": remote unreachable", vim.log.levels.ERROR)
 	end
 end
 
