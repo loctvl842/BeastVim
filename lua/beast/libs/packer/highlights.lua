@@ -36,6 +36,10 @@ function M.get()
 
 		Progress = { fg = p.accent3 },
 
+		-- Install page logo: not yet filled / filled
+		LogoDim = { fg = p.dimmed3 },
+		LogoFill = { fg = p.accent3 },
+
 		-- Profile page
 		TableHeader = { fg = p.dimmed2, bold = true },
 		Bar = { fg = p.accent3 },

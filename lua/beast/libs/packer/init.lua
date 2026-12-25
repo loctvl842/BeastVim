@@ -25,6 +25,7 @@ end
 
 local operation = _lazy("beast.libs.packer.operation")
 local ui = _lazy("beast.libs.packer.ui")
+local install = _lazy("beast.libs.packer.install")
 local cmd_trigger = _lazy("beast.libs.packer.triggers.cmd")
 local filetype_trigger = _lazy("beast.libs.packer.triggers.filetype")
 local path_trigger = _lazy("beast.libs.packer.triggers.path")
@@ -292,6 +293,11 @@ function M.setup(opts)
 	-- on state.loaded_plugins[name].
 	profile.measure("early_cs", "phase_ms", apply_early_colorscheme)
 
+	-- The first-start install shows the install page (a logo that fills with the overall progress) instead of
+	-- the dashboard; `install_page` is true from its opening until the dashboard replaces it.
+	-- vim.pack fires every PackChangedPre first, then Progress (0..100), then every PackChanged.
+	local install_page = false
+
 	-- Setup autocmd to track vim.pack operations and show UI
 	vim.api.nvim_create_autocmd("PackChangedPre", {
 		callback = function(ev)
@@ -301,6 +307,13 @@ function M.setup(opts)
 			-- Start tracking operation AFTER user confirms
 			if kind == "install" or kind == "update" then
 				operation().start(name, kind)
+				if kind == "install" and (install_page or install().is_startup()) then
+					if not install_page then
+						install_page = true
+						install().open()
+					end
+					return
+				end
 				-- Open UI once on first operation; refresh for subsequent ones
 				local _ui = ui()
 				if not _ui.is_open() then
@@ -308,6 +321,14 @@ function M.setup(opts)
 				else
 					_ui.refresh()
 				end
+			end
+		end,
+	})
+	vim.api.nvim_create_autocmd("Progress", {
+		pattern = "vim.pack",
+		callback = function(ev)
+			if install_page and ev.data.percent then
+				install().set_target(ev.data.percent)
 			end
 		end,
 	})
@@ -321,7 +342,9 @@ function M.setup(opts)
 				log.info(kind == "install" and "plugin installed" or "plugin updated", { name = name })
 				state.installed_plugins[name] = true
 				operation().complete(name, true, kind == "install" and "installed" or "updated")
-				ui().refresh()
+				if not install_page then
+					ui().refresh()
+				end
 				local spec = state.plugins[name]
 				if spec and spec.build then
 					local dir = ev.data.path
@@ -427,6 +450,13 @@ function M.setup(opts)
 		end
 	else
 		operation().clear_completed()
+	end
+	if install_page then
+		install_page = false
+		-- the page stays up (startup goes on) until Enter; the dashboard opens then
+		install().finish(function()
+			ui().open()
+		end)
 	end
 
 	-- Step 5: Load eager plugins and run their config
