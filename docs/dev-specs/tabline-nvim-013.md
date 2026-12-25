@@ -144,11 +144,33 @@ Worktree, before phase 1 (per AGENTS.md section 6): `git worktree add ~/.config/
 
 # Success Criteria
 
-- [ ] Moving a tab by command or mouse updates the highlighted number at once (scenarios 1, 2, 3).
-- [ ] An outside delete or rename shows in the bar within a couple of seconds without focus (scenarios 4, 5).
-- [ ] A deleted file with unsaved changes stays (scenario 6); other outside changes keep Neovim's prompts (scenario 7); icons right after rename or retype (scenario 8).
-- [ ] The bar is pixel-identical to today in every other situation.
-- [ ] Bench includes icons and diagnostics; cold 16-buffer rebuild about 319 us down to about 67 us (re-measured, numbers in the PR); cached case not slower.
-- [ ] All existing tests pass, plus the new tests, with no flakiness over 20 runs of the live-sync specs.
-- [ ] Health report says Neovim 0.13; tracker row `done`.
-- [ ] No hot-path logging; stylua and type check clean.
+- [x] Moving a tab by command or mouse updates the highlighted number at once (scenarios 1, 2, 3).
+- [x] An outside delete or rename shows in the bar within a couple of seconds without focus (scenarios 4, 5).
+- [x] A deleted file with unsaved changes stays (scenario 6); other outside changes keep Neovim's prompts (scenario 7); icons right after rename or retype (scenario 8).
+- [x] The bar is pixel-identical to today in every other situation.
+- [x] Bench includes icons and diagnostics; cold 16-buffer rebuild about 319 us down to about 67 us (re-measured, numbers in the PR); cached case not slower.
+- [x] All existing tests pass, plus the new tests, with no flakiness over 20 runs of the live-sync specs.
+- [x] Health report says Neovim 0.13; tracker row `done`.
+- [x] No hot-path logging; stylua and type check clean.
+
+---
+
+## Completed
+
+2026-12-25. All 12 phases done (bench, redraw helper, TabMoved, cheaper reads, basename, strwidth, names memo, icon memo, diagnostics count, health floor, live sync, docs).
+
+- `0366fd7` perf(tabline): bench with devicons, 16 buffers and a diagnostics case
+- `05ab84b` refactor(tabline): one coalesced redraw request for every handler
+- `e4237c8` fix(tabline): redraw when a tab is moved (TabMoved is deferred in 0.13: it fires on the next loop turn, so the spec waits after :tabmove)
+- `9b04b49` perf(tabline): cheaper buffer list, order and modified reads
+- `8c11e7c` perf(tabline): vim.fs.basename for the buffer name tail
+- `270ee84` perf(tabline): nvim_strwidth instead of vim.fn.strdisplaywidth
+- `5d917fc` perf(tabline): reuse the disambiguated names between rebuilds
+- `af552b6` perf(tabline): reuse file icons between rebuilds
+- `ef39f73` perf(tabline): count diagnostics per listed buffer, only when they changed (deviation from phase 9: the plain per-buffer count cost 10 us on every rebuild with no diagnostics, so the counts are cached and recounted only after DiagnosticChanged or a change of the listed buffers)
+- `7b24c6a` chore(tabline): health check names the 0.13 floor
+- `ac4228a` feat(tabline): clean up deleted and renamed files as soon as they change (the watcher is the runtime plugin plugin/autoread.lua and only watches loaded buffers; specs enable it explicitly because the harness runs with -u NONE)
+- `14ae733` fix(tabline): keep the insert-mode diagnostic freeze and another handler's fcs_choice (code review: insert-mode freeze restored, fcs_choice kept when another handler chose)
+- `2c32d9d` docs(tabline): codemap, bench target and tracker row for the 0.13 upgrade
+
+Verification: `make test-parallel` 2415 tests in 122 files pass (tabline 95), stylua and lua-language-server `--check` clean, live-sync spec 0 failures in 20 runs. Bench on 0.13.0, 16 buffers, devicons on: cold render 356 us before (baseline of the new bench; the old bench said 49 us without icons) to 23 us after; 1600 diagnostics right after a DiagnosticChanged: 1720 to 79 us; cached render 0.08 us unchanged. The rendered bar is byte-identical to main at three widths in a headless diff, and pixel-identical (colors included) to the main config in tmux at 140 and 70 columns. In a real terminal: `:tabmove` moves the selected highlight at once, and an outside `rm` and `mv` of loaded buffers update the bar within 3 seconds.
