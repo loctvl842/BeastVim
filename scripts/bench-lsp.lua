@@ -38,6 +38,15 @@ local WARMUP_RUNS = 2
 vim.opt.runtimepath:prepend(vim.fn.getcwd())
 package.path = "./lua/?.lua;./lua/?/init.lua;" .. package.path
 
+-- The capabilities module takes its logger at load (`Log` is published by `beast.setup` in the editor).
+local function noop() end
+local logger = { trace = noop, debug = noop, info = noop, warn = noop, error = noop }
+_G.Log = {
+	get = function()
+		return logger
+	end,
+}
+
 local ok_caps, caps = pcall(require, "beast.libs.lsp.capabilities")
 if not ok_caps then
 	io.stderr:write("BENCH ERROR could not load beast.libs.lsp.capabilities: " .. tostring(caps) .. "\n")

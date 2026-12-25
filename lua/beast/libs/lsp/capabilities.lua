@@ -5,6 +5,8 @@
 -- via `M.add(tbl_or_fn)`. Contributors are deep-merged in registration order
 -- on every `M.get()` call so runtime additions are picked up.
 
+local log = Log.get("lsp")
+
 local M = {}
 
 ---@alias Beast.Lsp.CapabilitiesContrib table|fun(): table
@@ -29,6 +31,7 @@ end
 function M.add(contrib)
 	table.insert(M.contributors, contrib)
 	if M.first_client_seen then
+		log.warn("late capabilities contributor")
 		Toast(
 			"capabilities contributor added after a client connected; "
 				.. "already-attached clients won't see it (servers started later still will, via before_init). "

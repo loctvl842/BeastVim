@@ -9,6 +9,7 @@
 -- See docs/dev-specs/lsp-init.md for the design rationale.
 
 local config = require("beast.libs.lsp.config")
+local log = Log.get("lsp")
 
 ---@class Beast.Lsp
 local M = {}
@@ -171,6 +172,7 @@ function M.register(name, cfg)
 
 	if extras.enabled and extras.enabled() == false then
 		disp.register_server(name, extras)
+		log.debug("server skipped", { name = name })
 		return
 	end
 
@@ -198,6 +200,7 @@ function M.register(name, cfg)
 	vim.lsp.enable(name)
 
 	disp.register_server(name, extras)
+	log.info("server registered", { name = name })
 end
 
 ---Tear down a previously registered server. Stops the auto-start FileType
@@ -210,6 +213,7 @@ end
 function M.unregister(name)
 	vim.lsp.enable(name, false)
 	require("beast.libs.lsp.attach").servers[name] = nil
+	log.info("server unregistered", { name = name })
 end
 
 ---Merged client capabilities (base + all contributors).

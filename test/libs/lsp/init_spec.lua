@@ -298,3 +298,74 @@ t.describe("lsp infra hardening", function()
 		end)
 	end)
 end)
+
+t.describe("lsp log", function()
+	-- `Log.get` is replaced by a recorder BEFORE the modules load (each takes its logger at load).
+	t.before_each(function()
+		h.clear()
+		n.exec_lua(function()
+			_G.logs = {}
+			local function rec(level)
+				return function(msg, ctx)
+					_G.logs[#_G.logs + 1] = { level = level, msg = msg, ctx = ctx }
+				end
+			end
+			local logger = { trace = rec("trace"), debug = rec("debug"), info = rec("info"), warn = rec("warn"), error = rec("error") }
+			_G.Log.get = function()
+				return logger
+			end
+			_G.Toast = function() end
+			_G.Icon = require("beast.icon")
+			_G.Key = Util.mod("beast.libs.key")
+			require("beast.libs.lsp").setup({})
+		end)
+	end)
+
+	---@return table[]
+	local function logs()
+		return n.exec_lua(function()
+			return _G.logs
+		end)
+	end
+
+	t.it("logs register and unregister with the server name", function()
+		n.exec_lua(function()
+			local Lsp = require("beast.libs.lsp")
+			Lsp.register("fake_log", { cmd = { "/bin/true" }, filetypes = { "x_log" } })
+			Lsp.unregister("fake_log")
+		end)
+		local e = logs()
+		t.eq({ "info", "server registered", { name = "fake_log" } }, { e[1].level, e[1].msg, e[1].ctx })
+		t.eq({ "info", "server unregistered", { name = "fake_log" } }, { e[2].level, e[2].msg, e[2].ctx })
+	end)
+
+	t.it("logs a skipped server at debug level", function()
+		n.exec_lua(function()
+			require("beast.libs.lsp").register("fake_skip", {
+				cmd = { "/nonexistent" },
+				filetypes = { "x_skip" },
+				enabled = function()
+					return false
+				end,
+			})
+		end)
+		local e = logs()[1]
+		t.eq({ "debug", "server skipped", { name = "fake_skip" } }, { e.level, e.msg, e.ctx })
+	end)
+
+	t.it("logs a late capabilities contributor", function()
+		n.exec_lua(function()
+			require("beast.libs.lsp.capabilities").first_client_seen = true
+			require("beast.libs.lsp").add_capabilities({ _late = true })
+		end)
+		local e = logs()[1]
+		t.eq({ "warn", "late capabilities contributor" }, { e.level, e.msg })
+	end)
+
+	t.it("logs nothing while capabilities are resolved", function()
+		n.exec_lua(function()
+			require("beast.libs.lsp").capabilities()
+		end)
+		t.eq({}, logs())
+	end)
+end)
