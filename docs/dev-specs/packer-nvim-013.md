@@ -221,6 +221,14 @@ Commit: `docs(packer): codemap and the nvim-0.13 tracker row`.
 - `3c8e9ca` refactor(packer): the dashboard primes the installed set through state
 - `f191e04` feat(packer): probe, a cancellable background check that a plugin remote is reachable
 - `7051cd0` perf(packer): the update probe no longer blocks the editor
+- `0a7cec3` docs(packer): codemap for notice, probe, plugin_dir and prime_installed
+- `1f8ee83` docs(nvim-0.13): packer row, first scope done and the install page pending
+- `45f25d8` docs(packer): PM and dev spec for the 0.13 review
+- `a4837cd` docs(nvim-0.13): packer tracker row gets the PR number
+- `083f7ca` test(packer): do not share the _G.state name with the toast specs
+- `aa06f87` test(packer): cancel_all spec tracks pids instead of counting with pgrep -f
+- `017d030` fix(packer): type the probe for lua-language-server and drop an unreachable guard
+- `ca4380e` fix(packer): u cancels the previous probe before it updates
 
 Differences from the plan, all small:
 - **26 notices, not 27.** Phase 2 deleted the `systemlist` fallback, which held one `vim.notify`, so phase 4 replaced 26.
@@ -228,9 +236,12 @@ Differences from the plan, all small:
 - **One fix outside the plan:** a failing plugin or lib `init` was swallowed silently, because `profile.measure` already returns `ok, err` and the `pcall` around it never failed. PM scenario 1 ("an init fails, a Toast appears") described behavior that did not exist. Fixed in its own commit with two specs that fail without it. The real config logs no init failure before or after, so nothing new appears at startup.
 - **A phase 1 spec was wrong and fixed:** a list build starts its commands together, so "in order" was never true.
 - The shared `test/libs/packer/helpers/notices.lua` replaced three copies of the recorder.
+- **Found by CI, then fixed:** (1) my specs assigned `_G.state`, and lua-language-server merges global field types across files, so the toast specs got "undefined field views" warnings: renamed. (2) The `cancel_all` spec counted sleepers with `pgrep -f`, which on Linux also matches its own `sh -c` wrapper, so it never reached zero: it now tracks the pids the fake `git` writes. (3) `probe.lua` needed type annotations for the checker.
+- **Found by the real-UI E2E, then fixed:** pressing `u` twice could show two Toasts, because `vim.pack.update` waits on the network before the second probe starts and the first probe finished in that wait. `u` now cancels the previous probe before it updates.
+- **Removed as dead code:** a "stale probe" guard in the task body. `vim.async` drops the result a closing task is awaiting (`_core.lua` `complete_await`), so a cancelled or replaced probe never resumes its body.
 
 Verification:
-- Packer specs: 14 before, 58 after. Whole repo `make test-parallel`: 2425 tests in 125 spec files pass. `stylua --check lua test` clean.
+- Packer specs: 14 before, 58 after (repeated runs stable). Whole repo `make test-parallel`: 2425 tests in 125 spec files pass. `stylua --check lua test` clean.
 - Mutation checks: changing a message, the build directory, the deleted-plugin order, or any line of `probe.lua` that matters (the returned process, the hop to the main loop, the staleness guard, the cancel bookkeeping) makes a spec fail.
 - First `:Pack` open, real config (24 plugins): `vim.pack.get()` 138.3 ms against `state.prime_installed()` 0.14 ms, same 24 names.
 - E2E in tmux with the worktree config, a key typed 0.3 s after `u` on an up-to-date plugin is handled at +0.67 s (old code +1.42 s); the Toast arrives at the same time. PM scenarios 5 to 9: closing mid-probe leaves no Toast and no `git ls-remote` process; `u` twice gives one Toast; offline gives "Failed to update conform.nvim: remote unreachable".
