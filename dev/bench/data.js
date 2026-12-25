@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798093510365,
+  "lastUpdate": 1798177306272,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -4979,6 +4979,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 45.697108,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "702ffe9689e326a266989ab129e9043e0d34d7cc",
+          "message": "Merge pull request #33 from loctvl842/feat/bigfile-nvim-013\n\nperf(bigfile): cheaper check for special buffers and a truthful health check",
+          "timestamp": "2026-12-25T12:41:21+07:00",
+          "tree_id": "b125d60ce6f199a8f1dacb3f6a5d35aa0f57351d",
+          "url": "https://github.com/loctvl842/BeastVim/commit/702ffe9689e326a266989ab129e9043e0d34d7cc"
+        },
+        "date": 1798177305851,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 52.035856750000015,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 49.111068,
             "unit": "ms"
           }
         ]
