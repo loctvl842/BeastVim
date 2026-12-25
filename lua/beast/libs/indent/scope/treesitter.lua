@@ -1,4 +1,5 @@
 local config = require("beast.libs.indent.config")
+local indent_of = require("beast.libs.indent.guide").indent_of
 
 local M = {}
 
@@ -39,25 +40,6 @@ local function get_lang_set(lang)
 end
 
 -- ── Helpers ────────────────────────────────────────────────────────
-
----Compute leading indent of a line string (pure Lua, no vim.fn).
----@param s string
----@param tabwidth integer 'tabstop' (the width a tab expands to, as `vim.fn.indent` uses it)
----@return integer
-local function str_indent(s, tabwidth)
-	local col = 0
-	for i = 1, #s do
-		local c = s:byte(i)
-		if c == 9 then -- tab
-			col = col + tabwidth - (col % tabwidth)
-		elseif c == 32 then -- space
-			col = col + 1
-		else
-			break
-		end
-	end
-	return col
-end
 
 -- ── Detection ──────────────────────────────────────────────────────
 
@@ -103,7 +85,7 @@ local function collect_segments(buf, lines, body_from, body_indent, col, tabwidt
 	for i = 1, #lines do
 		local s = lines[i]
 		local is_blank = s:find("%S") == nil
-		local indent = is_blank and body_indent or str_indent(s, tabwidth)
+		local indent = is_blank and body_indent or indent_of(s, tabwidth)
 
 		if indent >= body_indent then
 			if not seg_from then
@@ -213,8 +195,9 @@ function M.find(buf, pos)
 	-- stylua: ignore
 	if body_from > body_to then return nil end
 
-	local ts = vim.bo[buf].tabstop
-	local sw = vim.bo[buf].shiftwidth
+	local bo = vim.bo[buf]
+	local ts = bo.tabstop
+	local sw = bo.shiftwidth
 	if sw == 0 then
 		sw = ts
 	end
@@ -224,7 +207,7 @@ function M.find(buf, pos)
 	-- must not move the line, and with a wrapped header the line directly above
 	-- the body is a continuation line whose indent is deeper than the opener's.
 	local header_text = vim.api.nvim_buf_get_lines(buf, node_from, node_from + 1, false)[1]
-	local col = header_text and str_indent(header_text, ts) or 0
+	local col = header_text and indent_of(header_text, ts) or 0
 
 	-- Batch-fetch only body lines (single API call)
 	local body_lines = vim.api.nvim_buf_get_lines(buf, body_from - 1, body_to, false)
@@ -233,7 +216,7 @@ function M.find(buf, pos)
 	local first_body_indent = nil
 	for i = 1, #body_lines do
 		if body_lines[i]:find("%S") then
-			first_body_indent = str_indent(body_lines[i], ts)
+			first_body_indent = indent_of(body_lines[i], ts)
 			break
 		end
 	end
