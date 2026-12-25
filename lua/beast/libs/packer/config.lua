@@ -10,15 +10,24 @@
 ---@field name string Colorscheme name passed to `:colorscheme <name>`
 ---@field plugin? string Plugin directory name (matches spec.name). Omit for builtin colorschemes.
 
+---@class Beast.Packer.InstallConfig
+---@field smoothing? number How fast the install page follows the real percent: 0.05 (slow) to 1.0 (no animation), default 0.25
+---@field logos? string[] Text drawings (paths on the runtimepath) the install page picks from by terminal size; any character that is not a space is ink
+
 ---@class Beast.Packer.Config
 ---@field spec? Beast.Packer.PluginSpec[] List of plugin specs
 ---@field colorscheme? Beast.Packer.Colorscheme Eagerly load this colorscheme at start of setup() if its plugin is already installed
 ---@field install_retry_hours? number Hours before a plugin that failed to install is cloned again on startup (default 24)
+---@field install? Beast.Packer.InstallConfig First-start install page
 ---@field ui table
 local defaults = {
 	spec = {},
 	colorscheme = nil,
 	install_retry_hours = 24,
+	install = {
+		smoothing = 0.25,
+		logos = { "assets/logo.txt", "assets/logo-compact.txt" },
+	},
 	ui = {
 		width = 0.7,
 		height = 0.7,
@@ -142,6 +151,28 @@ local methods = {}
 ---@return string
 function methods.plugin_dir(name)
 	return vim.fs.joinpath(vim.fn.stdpath("data"), "site", "pack", "core", "opt", name)
+end
+
+local SMOOTHING_MIN, SMOOTHING_MAX, SMOOTHING_DEFAULT = 0.05, 1.0, defaults.install.smoothing
+local warned_smoothing = false
+
+---The `install.smoothing` setting, kept inside 0.05..1.0. A bad value is logged once and replaced
+---(a number outside the range is clamped, anything else becomes the default).
+---@return number
+function methods.install_smoothing()
+	local value = cfg.install and cfg.install.smoothing
+	if type(value) == "number" and value >= SMOOTHING_MIN and value <= SMOOTHING_MAX then
+		return value
+	end
+	local fixed = SMOOTHING_DEFAULT
+	if type(value) == "number" and value == value then
+		fixed = math.max(SMOOTHING_MIN, math.min(SMOOTHING_MAX, value))
+	end
+	if not warned_smoothing then
+		warned_smoothing = true
+		Log.get("packer").warn("install.smoothing out of range, using a safe value", { value = tostring(value), using = fixed })
+	end
+	return fixed
 end
 
 ---@param opts? Beast.Packer.Config
