@@ -3,6 +3,7 @@ local config = require("beast.libs.packer.config")
 local failures = require("beast.libs.packer.failures")
 local notice = require("beast.libs.packer.notice")
 local operation = require("beast.libs.packer.operation")
+local probe = require("beast.libs.packer.probe")
 local profile = require("beast.libs.packer.profile")
 local state = require("beast.libs.packer.state")
 
@@ -1516,15 +1517,27 @@ function _actions_handler.update_plugin()
 	-- vim.pack.update() swallows per-plugin fetch errors internally and fires no
 	-- event when there's nothing to check out, so "up to date" and "fetch failed"
 	-- are indistinguishable from its public API alone. Probe the remote directly
-	-- to tell them apart.
+	-- to tell them apart, in the background (see probe.lua): the editor stays
+	-- usable, and closing the window or pressing `u` again stops the probe.
 	local spec = state.plugins[name]
-	local reachable = not spec or vim.system({ "git", "ls-remote", "--exit-code", spec.src }, { text = true }):wait().code == 0
-	if reachable then
+	local function up_to_date()
 		Toast(name .. " is already up to date", vim.log.levels.INFO, { title = "BeastVim" })
-	else
-		log.error("update failed", { name = name, err = "remote unreachable" })
-		notice("Failed to update " .. name .. ": remote unreachable", vim.log.levels.ERROR)
 	end
+	if not spec then
+		up_to_date()
+		return
+	end
+	probe.start(name, spec.src, function(reachable, probe_err)
+		if probe_err ~= nil then
+			log.error("update probe failed", { name = name, err = probe_err })
+			notice("Failed to update " .. name .. ": " .. tostring(probe_err), vim.log.levels.ERROR)
+		elseif reachable then
+			up_to_date()
+		else
+			log.error("update failed", { name = name, err = "remote unreachable" })
+			notice("Failed to update " .. name .. ": remote unreachable", vim.log.levels.ERROR)
+		end
+	end)
 end
 
 function _actions_handler.retry_install()
@@ -1655,6 +1668,8 @@ function M.refresh()
 end
 
 function M.close()
+	-- A probe started from this window must not outlive it (nor report after it).
+	probe.cancel_all()
   -- stylua: ignore
   if state_data.main == nil then return end
 	stop_refresh_timer()
