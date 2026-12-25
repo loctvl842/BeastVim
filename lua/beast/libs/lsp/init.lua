@@ -203,7 +203,7 @@ end
 
 ---Tear down a previously registered server. Stops the auto-start FileType
 ---autocmd and removes the dispatcher extras. Does NOT stop already-attached
----clients — use `:lsp stop <name>` for that. The stored
+---clients - use `:lsp stop <name>` for that. The stored
 ---`vim.lsp.config[name]` entry is left intact (assigning `nil` is rejected by
 ---Neovim), so re-enabling later with the same name resumes the prior cfg
 ---unless a fresh `register()` replaces it.
