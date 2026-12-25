@@ -83,7 +83,7 @@ function M.ensure_package(names, callback)
 		for _, name in ipairs(names) do
 			local ok, pkg = pcall(registry.get_package, name)
 			if not ok then
-				vim.notify(string.format("[beast.mason] Unknown package '%s'", name), vim.log.levels.WARN)
+				Toast(string.format("Unknown package '%s'", name), "WARN", { title = "Mason" })
 				one_done()
 			elseif pkg:is_installed() then
 				one_done()
@@ -97,7 +97,7 @@ function M.ensure_package(names, callback)
 						local waiters = installing[name]
 						installing[name] = nil
 						if not success then
-							vim.notify(string.format("[beast.mason] Failed to install '%s': %s", name, tostring(err)), vim.log.levels.WARN)
+							Toast(string.format("Failed to install '%s': %s", name, tostring(err)), "WARN", { title = "Mason" })
 						end
 						for _, waiter in ipairs(waiters) do
 							waiter()
