@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: bigfile for Neovim 0.13</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; } section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  pre { background:#1c1b19; color:#e6e6e6; padding:10px 12px; border-radius:8px; font:12.5px/1.4 ui-monospace,Menlo,monospace; overflow-x:auto; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; }
+  .tag { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; color:var(--muted); margin-right:4px; }
+  .muted { color:var(--muted); font-size:14px; } li { margin:4px 0; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:12px; } @media (max-width:640px){ .cols{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>bigfile for Neovim 0.13</h1>
+    <p>Big files are still detected, announced and handled exactly as today. Two small improvements: the "is this big?" check does less work on buffers that can never be big (empty buffers, plugin windows), and <code>:checkhealth</code> reports the right buffer and the same size unit as the "is large" notice. <b>Nothing changes in day-to-day editing.</b> Covers P3, then P1; P2 is deferred.</p>
+  </header>
+
+  <section data-spec="problem">
+    <h2>Problem</h2>
+    <ul>
+      <li>Parts of BeastVim ask "is this big?" many times per redraw. For normal files the answer is remembered; for empty buffers and plugin windows it is not, and one of the checks is slow compared with the rest.</li>
+      <li>Health always says "current buffer: normal", even with a big file open, because the health report is itself a buffer.</li>
+      <li>The notice uses decimal MB, health uses binary MB: a 1.6 MB file is announced as large while health says the limit is 1.5 MB.</li>
+    </ul>
+  </section>
+
+  <section data-spec="changes">
+    <h2>Changes</h2>
+    <div class="card" data-spec="change-1">
+      <h3>1. Cheaper check for buffers that are never big <span class="tag">P3</span> <span class="tag">behavior unchanged</span></h3>
+      <p>Today every question about an empty buffer or plugin window repeats the full check (about 390 ns). After: ruled out after a quick look at the name (about 60 ns for an empty buffer, about 200 ns for a named plugin window). Same answer for every buffer.</p>
+    </div>
+    <div class="card" data-spec="change-2">
+      <h3>2. A truthful health check <span class="tag">P1</span></h3>
+      <div class="cols">
+        <div><b class="muted">Today</b><pre>- OK big when over 1.5 MB, ...
+- OK Toast available
+- switched off: breadcrumb, ...
+- current buffer: normal
+  (always, even with a big file)</pre></div>
+        <div><b>After</b><pre>- OK big when over 1.6 MB, ...
+- OK Toast available
+- switched off: breadcrumb, ...
+- big buffers: big.txt (1.6 MB)
+  (or: big buffers: none)</pre></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- termcast:begin --><style>
+  .tc-term { background:#1c1b19; color:#e6e6e6; font:12px/1.25 ui-monospace,Menlo,monospace; padding:10px; border-radius:8px; white-space:pre; overflow-x:auto; min-height:20em; }
+  .tc-cap { margin:6px 0; font-size:14px; } .tc-ctl button { font:inherit; margin-right:6px; }
+  .tc-card { border:1px solid rgba(128,128,128,.35); border-radius:10px; padding:12px 14px; margin:12px 0; }
+</style>
+<section data-spec="live-demo"><h2>Today&#x27;s behavior, recorded in a real terminal</h2><p class="tc-note" style="opacity:.7;font-size:14px">Captured from the real program in tmux, frame by frame. Not a mockup.</p><div id="termcast-players"></div></section>
+<script>
+const TC_CLIPS={"health": {"title": "health: today (P1)", "frames": [{"caption": "Open a 1.6 MB file (over the threshold): the toast says (1.6 MB) is large", "html": "<span style=\"color:rgb(137,135,137);background:rgb(60,57,61);\">  <\/span><span style=\"color:rgb(137,224,81);background:rgb(60,57,61);\">\udb80\ude19 <\/span><span style=\"color:rgb(137,135,137);background:rgb(60,57,61);\">sample.txt   <\/span><span style=\"color:rgb(114,112,114);background:rgb(60,57,61);\">\u2595<\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);font-weight:bold;\">    <\/span><span style=\"color:rgb(137,224,81);background:rgb(45,42,46);\">\udb80\ude19 <\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);font-weight:bold;\">big.txt   \udb80\udd56<\/span><span style=\"color:rgb(128,126,128);background:rgb(45,42,46);font-weight:bold;\">\u2595<\/span><span style=\"color:rgb(114,112,114);background:rgb(34,31,34);\">                          \uf06e   \ue65d  <\/span><span style=\"color:rgb(252,252,250);background:rgb(34,31,34);\"> \uf205  <\/span><span style=\"color:rgb(147,146,147);background:rgb(34,31,34);\"> PID 55017<\/span>\n<span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\"> <\/span><span style=\"color:rgb(137,224,81);background:rgb(45,42,46);\">\udb80\ude19<\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\"> <\/span><span style=\"color:rgb(147,146,147);background:rgb(45,42,46);\">big.txt<\/span>\n<span style=\"color:rgb(193,192,192);font-weight:bold;\">  1    <\/span><span style=\"color:rgb(252,252,250);background:rgb(55,53,56);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span>\n<span style=\"color:rgb(91,89,92);background:rgb(45,42,46);\">  2    <\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span>\n<span style=\"color:rgb(91,89,92);\">  3    <\/span><span style=\"color:rgb(252,252,250);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span>\n<span style=\"color:rgb(91,89,92);\">  4    <\/span><span style=\"color:rgb(252,252,250);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span>\n<span style=\"color:rgb(91,89,92);\">  5    <\/span><span style=\"color:rgb(252,252,250);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span>\n<span style=\"color:rgb(91,89,92);\">  6    <\/span><span style=\"color:rgb(252,252,250);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span>\n<span style=\"color:rgb(91,89,92);\">  7    <\/span><span style=\"color:rgb(252,252,250);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span>\n<span style=\"color:rgb(91,89,92);\">  8    <\/span><span style=\"color:rgb(252,252,250);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span>\n<span style=\"color:rgb(91,89,92);\">  9    <\/span><span style=\"color:rgb(252,252,250);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span>\n<span style=\"color:rgb(91,89,92);\"> 10    <\/span><span style=\"color:rgb(252,252,250);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span>\n<span style=\"color:rgb(91,89,92);\"> 11    <\/span><span style=\"color:rgb(252,252,250);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span>\n<span style=\"color:rgb(91,89,92);\"> 12    <\/span><span style=\"color:rgb(252,252,250);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span>\n<span style=\"color:rgb(91,89,92);\"> 13    <\/span><span style=\"color:rgb(252,252,250);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span>\n<span style=\"color:rgb(91,89,92);\"> 14    <\/span><span style=\"color:rgb(252,252,250);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span>\n<span style=\"color:rgb(91,89,92);\"> 15    <\/span><span style=\"color:rgb(252,252,250);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span><span style=\"color:rgb(147,146,147);\">Loading friendly-snippets<\/span><span style=\"color:rgb(120,220,232);\"> BeastVim \uf05a<\/span><span style=\"color:rgb(252,252,250);\">x<\/span>\n<span style=\"color:rgb(91,89,92);\"> 16    <\/span><span style=\"color:rgb(252,252,250);\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx<\/span><span style=\"color:rgb(147,146,147);\">Loading blink.cmp<\/span><span style=\"color:rgb(120,220,232);\"> BeastVim \uf05a<\/span><span style=\"color:rgb(252,252,250);\">x<\/span>\n<span style=\"color:rgb(91,89,92);\"> 17    <\/span><span style=\"color:rgb(252,252,250);\">xxxxxxxxxxxxxxxxxxxxxxxxxx<\/span><span style=\"color:rgb(147,146,147);\">big.txt (1.6 MB) is large. Some featur\u2026<\/span><span style=\"color:rgb(255,216,102);\"> Big File \uf071<\/span><span style=\"color:rgb(252,252,250);\">x<\/span>\n<span style=\"background:rgb(25,24,26);\"> \ueba1  <\/span><span style=\"color:rgb(169,220,118);background:rgb(25,24,26);font-weight:bold;\">!=vcs<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">                           <\/span><span style=\"color:rgb(171,157,242);background:rgb(25,24,26);\">Ln 1, Col 1<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(120,220,232);background:rgb(25,24,26);\">Text<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(255,216,102);background:rgb(25,24,26);\">Spaces: 2<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(169,220,118);background:rgb(25,24,26);\">UTF-8<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(255,97,136);background:rgb(25,24,26);font-weight:bold;\">NORMAL<\/span>"}, {"caption": ":checkhealth says 'big when over 1.5 MB' (binary MB: the real limit is 1.57 MB) and 'current buffer: normal' (it checks the health buffer, not big.txt)", "html": "<span style=\"color:rgb(137,135,137);background:rgb(60,57,61);\">  <\/span><span style=\"color:rgb(137,224,81);background:rgb(60,57,61);\">\udb80\ude19 <\/span><span style=\"color:rgb(137,135,137);background:rgb(60,57,61);\">sample.txt   <\/span><span style=\"color:rgb(114,112,114);background:rgb(60,57,61);\">\u2595<\/span><span style=\"color:rgb(137,135,137);background:rgb(60,57,61);\">    <\/span><span style=\"color:rgb(137,224,81);background:rgb(60,57,61);\">\udb80\ude19 <\/span><span style=\"color:rgb(137,135,137);background:rgb(60,57,61);\">big.txt    <\/span><span style=\"color:rgb(114,112,114);background:rgb(60,57,61);\">\u2595<\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);font-weight:bold;\">    <\/span><span style=\"color:rgb(163,190,140);background:rgb(45,42,46);\">\udb81\udcd9 <\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);font-weight:bold;\">health    \udb80\udd56<\/span><span style=\"color:rgb(128,126,128);background:rgb(45,42,46);font-weight:bold;\">\u2595<\/span><span style=\"color:rgb(114,112,114);background:rgb(34,31,34);\"> <\/span><span style=\"color:rgb(128,126,128);background:rgb(60,57,61);font-weight:bold;\"> 1 <\/span><span style=\"color:rgb(252,252,250);background:rgb(45,42,46);font-weight:bold;\"> 2 <\/span><span style=\"color:rgb(114,112,114);background:rgb(34,31,34);\"> \uf06e   \ue65d  <\/span><span style=\"color:rgb(252,252,250);background:rgb(34,31,34);\"> \uf205  <\/span><span style=\"color:rgb(147,146,147);background:rgb(34,31,34);\"> PID 55017<\/span>\n<span style=\"color:rgb(193,192,192);background:rgb(45,42,46);font-weight:bold;\">       <\/span><span style=\"color:rgb(169,220,118);background:rgb(55,53,56);font-weight:bold;\">=============================================================================<\/span>\n<span style=\"color:rgb(193,192,192);background:rgb(45,42,46);\">       <\/span><span style=\"color:rgb(169,220,118);background:rgb(55,53,56);\">=<\/span>\n<span style=\"color:rgb(91,89,92);background:rgb(45,42,46);\">       <\/span><span style=\"color:rgb(169,220,118);background:rgb(45,42,46);font-weight:bold;\">beast.libs.bigfile:                                                         <\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span><span style=\"color:rgb(169,220,118);font-weight:bold;\">\u2705<\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span><span style=\"color:rgb(169,220,118);font-weight:bold;\">beast.libs.bigfile<\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span><span style=\"color:rgb(252,252,250);\">- \u2705 OK big when over 1.5 MB, or average line over 1000 characters<\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span><span style=\"color:rgb(252,252,250);\">- \u2705 OK Toast available<\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span><span style=\"color:rgb(252,252,250);\">- switched off for a big buffer: breadcrumb, conceal, fold, git, lsp,<\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span><span style=\"color:rgb(252,252,250);\">matchparen, scroll, signs, treesitter<\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span><span style=\"color:rgb(252,252,250);\">- current buffer: normal<\/span>\n<span style=\"color:rgb(91,89,92);\">       <\/span>\n\n\n\n\n\n                                                            <span style=\"color:rgb(179,246,192);\">checkhealth<\/span><span style=\"color:rgb(147,146,147);\">: checks done<\/span>\n<span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\"> \ueba1  <\/span><span style=\"color:rgb(169,220,118);background:rgb(25,24,26);font-weight:bold;\">docs/nvim-013-explorer-done<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">            <\/span><span style=\"color:rgb(171,157,242);background:rgb(25,24,26);\">Ln 1, Col 1<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(255,216,102);background:rgb(25,24,26);\">Spaces: 2<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(169,220,118);background:rgb(25,24,26);\">UTF-8<\/span><span style=\"color:rgb(252,252,250);background:rgb(25,24,26);\">   <\/span><span style=\"color:rgb(255,97,136);background:rgb(25,24,26);font-weight:bold;\">NORMAL<\/span>"}]}};
+const tcRoot=document.getElementById('termcast-players');
+for (const [name,clip] of Object.entries(TC_CLIPS)) {
+  const frames=clip.frames, box=document.createElement('div'); box.className='tc-card'; box.dataset.spec='demo-'+name;
+  box.innerHTML='<b></b><div class="tc-cap"></div><div class="tc-term"></div><div class="tc-ctl"><button class="prev">Prev</button><button class="play">Pause</button><button class="next">Next</button></div>';
+  box.querySelector('b').textContent=clip.title; tcRoot.appendChild(box);
+  let i=0, timer=null;
+  const show=()=>{box.querySelector('.tc-cap').textContent=(i+1)+'/'+frames.length+': '+frames[i].caption;box.querySelector('.tc-term').innerHTML=frames[i].html;};
+  const start=()=>{timer=setInterval(()=>{i=(i+1)%frames.length;show();},2200);box.querySelector('.play').textContent='Pause';};
+  const stop=()=>{clearInterval(timer);timer=null;box.querySelector('.play').textContent='Play';};
+  box.querySelector('.play').onclick=()=>timer?stop():start();
+  box.querySelector('.next').onclick=()=>{stop();i=(i+1)%frames.length;show();};
+  box.querySelector('.prev').onclick=()=>{stop();i=(i-1+frames.length)%frames.length;show();};
+  show(); start();
+}
+</script><!-- termcast:end -->
+<section data-spec="scenarios">
+    <h2>Scenarios</h2>
+    <div class="card" data-spec="scenario-1"><h3>1 - A big file is open</h3><ol><li>Open a 1.6 MB file: notice "big.txt (1.6 MB) is large. Some features are disabled."</li><li><code>:checkhealth beast.libs.bigfile</code>: "big when over 1.6 MB" and "big buffers: big.txt (1.6 MB)", same unit as the notice.</li></ol></div>
+    <div class="card" data-spec="scenario-2"><h3>2 - Only normal files are open</h3><ol><li>Health: "big buffers: none".</li></ol></div>
+    <div class="card" data-spec="scenario-3"><h3>3 - The feature is switched off</h3><ol><li><code>enabled = false</code>: health warns that no buffer is treated as big. Unchanged.</li></ol></div>
+    <div class="card" data-spec="scenario-4"><h3>4 - Plugin windows beside a big file</h3><ol><li>Open a big file and the explorer: the explorer and scratch buffers are never listed as big; scrolling, gutter and indent guides behave as before.</li></ol></div>
+  </section>
+
+  <section data-spec="behavior-rules">
+    <h2>Behavior rules</h2>
+    <ul>
+      <li>Both limits (size, average line length) are unchanged; the notice appears once per open with the same text.</li>
+      <li>Health lists only loaded, big buffers; unnamed and plugin buffers are never listed.</li>
+      <li>No new messages, notices or log output.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success-criteria">
+    <h2>Success criteria</h2>
+    <ul>
+      <li>&#9744; Big files detected, announced and handled exactly as before.</li>
+      <li>&#9744; Health shows the limit in the notice's unit and lists open big buffers.</li>
+      <li>&#9744; Empty and plugin buffers answered faster (about 330 ns less on empty ones), same answer.</li>
+      <li>&#9744; New and existing specs pass (44 before).</li>
+      <li>&#9744; Tracker row <code>done</code> with P2 deferred and rejected items noted.</li>
+    </ul>
+  </section>
+
+  <section data-spec="out-of-scope">
+    <h2>Out of scope</h2>
+    <ul>
+      <li>Re-measuring the size and line-length limits (P2): needs the wezterm bench, a product choice. Deferred.</li>
+      <li>The same slow option read in other libs (gutter, scroll, indent, treesitter guards): their own runs.</li>
+      <li>Changing what a big file switches off.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
