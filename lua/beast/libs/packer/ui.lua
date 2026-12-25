@@ -1300,7 +1300,7 @@ end
 local function start_refresh_timer()
 	-- stylua: ignore
 	if refresh_timer then return end -- already running
-	refresh_timer = (vim.uv or vim.loop).new_timer()
+	refresh_timer = vim.uv.new_timer()
 	---@diagnostic disable-next-line: need-check-nil
 	refresh_timer:start(
 		120,
@@ -1583,7 +1583,7 @@ local function mount_keymaps()
 end
 
 local function mount_autocmds()
-	state_data.augroup = vim.api.nvim_create_augroup("BeastPackerUI_" .. tostring(vim.loop.hrtime()), { clear = true })
+	state_data.augroup = vim.api.nvim_create_augroup("BeastPackerUI_" .. tostring(vim.uv.hrtime()), { clear = true })
 
 	vim.api.nvim_create_autocmd("BufLeave", {
 		group = state_data.augroup,
