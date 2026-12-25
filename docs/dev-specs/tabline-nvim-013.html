@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: tabline Neovim 0.13</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; } section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:10px 0; }
+  h3 { margin:0 8px 4px 0; display:inline-block; font-size:16px; }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th,td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; overflow-wrap:anywhere; }
+  .badge { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; }
+  .row { margin:4px 0; } .row b { display:inline-block; min-width:60px; color:var(--muted); } .muted { color:var(--muted); font-size:14px; }
+  pre { background:#1c1b19; color:#e6e6e6; padding:8px 10px; border-radius:6px; font-size:12.5px; overflow-x:auto; }
+</style></head><body><main>
+  <header data-spec="summary"><h1>Dev spec: tabline Neovim 0.13</h1>
+  <p>Eleven changes plus a docs phase, one worktree (<code>BeastVim-nvim013-tabline</code>, branch <code>feat/tabline-nvim-013</code>), one PR. Each phase has its own commit and keeps the 59 existing tests green. Bench first, shared redraw helper next, the revertable <code>FileChangedShell</code> sync last. Projected cold rebuild, 16 buffers with icons: 319 us to about 67 us.</p>
+  <p class="muted">PM spec: <code>docs/pm-specs/tabline-nvim-013.md</code></p></header>
+
+  <section data-spec="research"><h2>Research</h2>
+    <table><tr><th>Searched</th><th>Found</th><th>Decision</th></tr>
+    <tr><td><code>FileChangedShell</code>, <code>TabMoved</code> in lua/</td><td>No handler anywhere</td><td>Build (small)</td></tr>
+    <tr><td>invalidate / redrawtabline in the lib</td><td>Four identical copies (<code>init.lua:77-134</code>)</td><td>Reuse shape as <code>request_redraw()</code></td></tr>
+    <tr><td>names mutation</td><td><code>buffer_list.lua:23-30, 79-84</code> rewrite <code>names_by_buf</code></td><td>Memo returns a copy</td></tr>
+    <tr><td>cleanup logic</td><td><code>buffers.cleanup_stale</code> already tested</td><td>Reuse unchanged</td></tr>
+    <tr><td>test harness</td><td>child nvim, real Util/Theme/View, no devicons</td><td>Stub devicons via <code>package.preload</code></td></tr>
+    <tr><td>0.13 built-ins (probed)</td><td><code>TabMoved</code>, <code>FileChangedShell</code> deleted, <code>vim.fs.basename</code>, <code>nvim_strwidth</code>, <code>vim.diagnostic.count</code></td><td>Use</td></tr></table>
+  </section>
+
+  <section data-spec="architecture-changes"><h2>Files</h2>
+    <table><tr><th>Path</th><th>New / modified</th><th>What</th></tr>
+    <tr><td><code>scripts/bench-tabline.lua</code></td><td>modified</td><td>devicons, 16 buffers, diagnostics case</td></tr>
+    <tr><td><code>lua/beast/libs/tabline/init.lua</code></td><td>modified</td><td>request_redraw, TabMoved, live sync, background hook</td></tr>
+    <tr><td><code>.../buffers.lua</code>, <code>context.lua</code>, <code>name.lua</code></td><td>modified</td><td>reads, memos, basename, diagnostics</td></tr>
+    <tr><td><code>.../truncate.lua</code>, <code>sections/{offset,cell,buffer_list,pid}.lua</code></td><td>modified</td><td>strwidth, stored icon width, pid hl</td></tr>
+    <tr><td><code>.../health.lua</code></td><td>modified</td><td>0.13 floor</td></tr>
+    <tr><td><code>test/libs/tabline/render_spec.lua</code></td><td>new</td><td>characterization + new behavior</td></tr>
+    <tr><td><code>test/libs/tabline/filesystem_sync_spec.lua</code></td><td>modified</td><td>live sync</td></tr>
+    <tr><td>docs, tracker</td><td>modified</td><td>phase 12</td></tr></table>
+  </section>
+
+  <section data-spec="phases"><h2>Phases</h2>
+    <div class="card" data-spec="phase-1"><h3>Phase 1: Honest bench - Change 1 (P9)</h3><span class="badge">Risk: Low</span>
+      <div class="row"><b>What</b> Honest bench: devicons, 16 buffers, diagnostics case, devicons= marker.</div><div class="row"><b>Files</b> <code>scripts/bench-tabline.lua</code></div></div>
+    <div class="card" data-spec="phase-2"><h3>Phase 2: One redraw request - Change 2 (P5 + P11)</h3><span class="badge">Risk: Medium</span>
+      <div class="row"><b>What</b> request_redraw() with a pending flag; all handlers use it; pid highlight spelling.</div><div class="row"><b>Files</b> <code>init.lua, sections/pid.lua, new render_spec.lua</code></div></div>
+    <div class="card" data-spec="phase-3"><h3>Phase 3: TabMoved - Change 3 (P1)</h3><span class="badge">Risk: Low</span>
+      <div class="row"><b>What</b> Add TabMoved to the layout events; failing test first.</div><div class="row"><b>Files</b> <code>init.lua, render_spec.lua</code></div></div>
+    <div class="card" data-spec="phase-4"><h3>Phase 4: Cheaper reads - Change 4 (P3)</h3><span class="badge">Risk: Low</span>
+      <div class="row"><b>What</b> list() via nvim_list_bufs + get_option_value, vim.b for buffer_order, modified read.</div><div class="row"><b>Files</b> <code>buffers.lua, context.lua</code></div></div>
+    <div class="card" data-spec="phase-5"><h3>Phase 5: vim.fs.basename - Change 5 (P12)</h3><span class="badge">Risk: Low</span>
+      <div class="row"><b>What</b> vim.fs.basename for the tail (name.lua:6, context.lua:106).</div><div class="row"><b>Files</b> <code>name.lua, context.lua</code></div></div>
+    <div class="card" data-spec="phase-6"><h3>Phase 6: nvim_strwidth - Change 6 (P10)</h3><span class="badge">Risk: Low</span>
+      <div class="row"><b>What</b> nvim_strwidth at every width site; ASCII fast path kept.</div><div class="row"><b>Files</b> <code>truncate.lua, name.lua, offset.lua, buffer_list.lua</code></div></div>
+    <div class="card" data-spec="phase-7"><h3>Phase 7: Names memo - Change 7 (P8)</h3><span class="badge">Risk: Medium</span>
+      <div class="row"><b>What</b> Names memo keyed by joined names; hands out a copy (buffer_list mutates it).</div><div class="row"><b>Files</b> <code>name.lua</code></div></div>
+    <div class="card" data-spec="phase-8"><h3>Phase 8: Icons memo - Change 8 (P7)</h3><span class="badge">Risk: Medium</span>
+      <div class="row"><b>What</b> Icon memo keyed by name+filetype, stored width, cleared on ColorScheme/background/size cap.</div><div class="row"><b>Files</b> <code>context.lua, truncate.lua, cell.lua, init.lua</code></div></div>
+    <div class="card" data-spec="phase-9"><h3>Phase 9: Diagnostics count - Change 9 (P4)</h3><span class="badge">Risk: Medium</span>
+      <div class="row"><b>What</b> vim.diagnostic.count per listed buffer; reverted if the typical case is slower by more than 5 us.</div><div class="row"><b>Files</b> <code>context.lua</code></div></div>
+    <div class="card" data-spec="phase-10"><h3>Phase 10: Health floor - Change 10 (P6)</h3><span class="badge">Risk: Low</span>
+      <div class="row"><b>What</b> Health check names 0.13.</div><div class="row"><b>Files</b> <code>health.lua</code></div></div>
+    <div class="card" data-spec="phase-11"><h3>Phase 11: Live stale-buffer sync - Change 11 (P2)</h3><span class="badge">Risk: High</span>
+      <div class="row"><b>What</b> FileChangedShell(deleted) runs cleanup_stale; fcs_choice=ask keeps defaults. Last, revertable alone.</div><div class="row"><b>Files</b> <code>init.lua, filesystem_sync_spec.lua</code></div></div>
+    <div class="card" data-spec="phase-12"><h3>Phase 12: Docs and tracker</h3><span class="badge">Risk: Low</span>
+      <div class="row"><b>What</b> Codemap, benchmarking doc, tracker row done.</div><div class="row"><b>Files</b> <code>docs/CODEMAP, docs/development, nvim-0.13/TRACKER.md</code></div></div>
+  </section>
+
+  <section data-spec="testing-strategy"><h2>Testing strategy</h2>
+    <ul><li><code>make test TEST_FILE=test/libs/tabline</code> after every phase; full <code>make test</code> before the PR.</li>
+    <li>Bench after phases 1, 4, 6, 8, 9. Baseline about 319 us cold (16 buffers, icons). Cached path about 0.08 us unchanged.</li>
+    <li>Phase 9 gate: revert if the typical case is more than 5 us slower.</li>
+    <li>Live-sync specs: <code>vim.wait</code> conditions, no fixed sleeps, 20 runs to check flakiness.</li>
+    <li>Manual in tmux with <code>NVIM_APPNAME=BeastVim-nvim013-tabline</code>: PM scenarios 1 to 8, plus a pixel comparison of the bar before and after (icons, separators, underline, truncation markers, sidebar offset).</li></ul>
+  </section>
+
+  <section data-spec="success-criteria"><h2>Success criteria</h2>
+    <ul><li>&#9744; Tab move updates the number at once; outside delete or rename shows within about 2 s.</li>
+    <li>&#9744; Modified buffer stays; other outside changes keep Neovim's prompts; icons right after rename or retype.</li>
+    <li>&#9744; Bar pixel-identical elsewhere; cold rebuild about 319 to about 67 us (re-measured); cached not slower.</li>
+    <li>&#9744; All tests pass, live-sync specs not flaky over 20 runs; health says 0.13; tracker row <code>done</code>; stylua and type check clean.</li></ul>
+  </section>
+</main></body></html>

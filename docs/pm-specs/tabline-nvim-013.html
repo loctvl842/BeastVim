@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tabline: Neovim 0.13 review</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --ok:#2f7d32; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --ok:#6fbf73; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  .term { background:#1c1b19; color:#e6e6e6; font:12.5px/1.4 ui-monospace,Menlo,monospace; padding:8px 10px; border-radius:6px; white-space:pre; overflow-x:auto; margin:6px 0; }
+  .lbl { font-size:12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  .bad { color:#e5645a; } .good { color:#6fbf73; }
+  .badge { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; margin-right:4px; }
+  .vis { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th,td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; }
+  li { margin:3px 0; } .muted { color:var(--muted); font-size:14px; }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>tabline: Neovim 0.13 review</h1>
+    <p>The top bar (open files on the left, tab numbers on the right) keeps the right tab highlighted after a tab is moved, drops or renames a file as soon as it is deleted or renamed outside Neovim, and rebuilds about 4x faster. Everything else looks exactly as today. Neovim 0.13 becomes the minimum. One PR, eleven changes.</p>
+  </header>
+
+  <section data-spec="problem">
+    <h2>Problem</h2>
+    <ul>
+      <li><b>Moving a tab leaves the bar wrong.</b> After the tab-move command or a mouse drag, the old number stays highlighted until something unrelated happens.</li>
+      <li><b>Deleted and renamed files linger.</b> Delete or rename a file from another terminal or a git checkout and its entry stays until you click back into Neovim.</li>
+      <li><b>The bar does more work than needed.</b> Every rebuild looks up every icon again, re-works every name, and asks for several redraws per action. With 16 files and icons: about <b>319 us</b> per rebuild. The speed test says 49 us because it runs without icons.</li>
+    </ul>
+    <p class="muted">Why now: 0.13 adds a tab-moved event and live file watching. The speed work is the biggest measured gain and needs an honest speed test first.</p>
+  </section>
+
+  <section data-spec="changes">
+    <h2>Changes, in shipping order</h2>
+    <table>
+      <tr><th>#</th><th>Change</th><th>Visible?</th></tr>
+      <tr><td>1</td><td>Honest speed test (icons, diagnostics, 16 files)</td><td>no</td></tr>
+      <tr><td>2</td><td>One redraw request instead of several</td><td>no</td></tr>
+      <tr><td>3</td><td>A moved tab updates the bar</td><td><span class="badge vis">yes</span></td></tr>
+      <tr><td>4</td><td>Cheaper reads of the open-file list</td><td>no</td></tr>
+      <tr><td>5</td><td>Faster file name tail</td><td>no</td></tr>
+      <tr><td>6</td><td>Faster text width measuring</td><td>no</td></tr>
+      <tr><td>7</td><td>Reuse file names between rebuilds</td><td>no</td></tr>
+      <tr><td>8</td><td>Reuse file icons between rebuilds (biggest gain)</td><td>no</td></tr>
+      <tr><td>9</td><td>Count diagnostics per open file</td><td>no</td></tr>
+      <tr><td>10</td><td>Health check names Neovim 0.13</td><td><span class="badge vis">message</span></td></tr>
+      <tr><td>11</td><td>Deleted and renamed files handled right away</td><td><span class="badge vis">yes</span></td></tr>
+    </table>
+
+    <div class="card" data-spec="change-1"><b>1 - Honest speed test.</b> Loads file icons when installed, adds 16-file and many-diagnostics cases, and prints a marker when icons are missing. Nothing changes in the editor.</div>
+
+    <div class="card" data-spec="change-2"><b>2 - One redraw request.</b> Counted today: next file 2 requests, open a file 3, delete a buffer 3, five diagnostic updates 5. Each about 18 us. After: events in the same moment share one redraw. One highlight name spelled with the wrong letter case is fixed. Behavior unchanged.</div>
+
+    <div class="card" data-spec="change-3">
+      <b>3 - A moved tab updates the bar.</b>
+      <div class="lbl">Today, after moving the current tab to the front</div>
+      <div class="term">... files ...                              1  2 [3]   <span class="bad">(stale)</span></div>
+      <div class="lbl">After</div>
+      <div class="term">... files ...                             [1] 2  3    <span class="good">(immediate)</span></div>
+    </div>
+
+    <div class="card" data-spec="change-4"><b>4 - Cheaper open-file reads.</b> Same files, same order. One read used to raise and catch an error on every rebuild. Behavior unchanged.</div>
+    <div class="card" data-spec="change-5"><b>5 - Faster name tail.</b> Built-in path helper instead of a hand pattern. <code>health://</code>, terminal and git-view names show as today. Behavior unchanged.</div>
+    <div class="card" data-spec="change-6"><b>6 - Faster width measuring.</b> Built-in width call everywhere text is measured. Only a tab character would measure differently, which names and labels do not contain. Behavior unchanged.</div>
+    <div class="card" data-spec="change-7"><b>7 - Reuse names.</b> The "same name in two folders" labels are reused while the open-file names are unchanged. Shortened edge cells must not leak into the next rebuild. Behavior unchanged.</div>
+    <div class="card" data-spec="change-8"><b>8 - Reuse icons.</b> Same file name and type reuse the icon; thrown away on colorscheme or dark/light change, size-capped, icon width stored. Icons are 213 of 319 us. Behavior unchanged.</div>
+    <div class="card" data-spec="change-9"><b>9 - Per-file diagnostic counts.</b> About 12x faster with 1000 diagnostics, 4.5 us slower with none. Numbers and colors unchanged. Dropped from the PR if the new speed test shows it is slower for the typical case.</div>
+
+    <div class="card" data-spec="change-10">
+      <b>10 - Health check names 0.13.</b>
+      <div class="term">Today:  OK  Neovim &gt;= 0.10
+After:  OK  Neovim &gt;= 0.13</div>
+    </div>
+
+    <div class="card" data-spec="change-11"><b>11 - Deleted and renamed files handled right away.</b> Neovim 0.13 watches files, so the bar cleans up within a couple of seconds without a focus change. The focus and shell-command cleanup stay as a backup. Last phase, easy to revert on its own (you chose to keep it in this PR).</div>
+  </section>
+
+  <section data-spec="scenarios">
+    <h2>Scenarios</h2>
+    <div class="card" data-spec="scenario-1"><b>1 - Move a tab to the front.</b>
+      <div class="term">Three tabs, third current:   1  2 [3]
+Move current tab to front:   [1] 2  3    (immediately)</div></div>
+    <div class="card" data-spec="scenario-2"><b>2 - Drag a tab with the mouse.</b> The highlighted number follows the tab to its new place without switching file or resizing.</div>
+    <div class="card" data-spec="scenario-3"><b>3 - Close a tab you are not on (regression check).</b> On tab 3, close tab 1: two tabs, right one highlighted (works today).</div>
+    <div class="card" data-spec="scenario-4"><b>4 - A file is deleted from another terminal.</b>
+      <div class="term">Open: a.txt (current)  b.txt
+rm a.txt in another terminal, no focus change
+Within a couple of seconds:  b.txt (current)
+No extra prompt for an unmodified, removed file.
+Back in Neovim: nothing more happens.</div></div>
+    <div class="card" data-spec="scenario-5"><b>5 - Same-folder rename from another terminal.</b>
+      <div class="term">mv a.txt c.txt   -&gt; entry becomes "c.txt", same place, no flicker to an empty buffer</div></div>
+    <div class="card" data-spec="scenario-6"><b>6 - Deleted file with unsaved edits.</b> The entry stays, marked modified, so edits are not lost. Neovim shows its usual "file no longer available" warning.</div>
+    <div class="card" data-spec="scenario-7"><b>7 - Other outside changes keep the usual prompts.</b> A file changed on disk while it has unsaved edits: Neovim shows the same warning and choice as today.</div>
+    <div class="card" data-spec="scenario-8"><b>8 - Renamed or retyped file keeps the right icon.</b> Save <code>notes.txt</code> as <code>notes.lua</code>: Lua icon at once. Change the file type by hand: icon follows.</div>
+  </section>
+
+  <section data-spec="behavior-rules">
+    <h2>Behavior rules</h2>
+    <ul>
+      <li>Neovim 0.13 is the minimum for the bar.</li>
+      <li>A rebuild never changes what the bar shows, except for Changes 3 and 11.</li>
+      <li>A file with unsaved changes is never removed by the cleanup, as today.</li>
+      <li>A file that never existed on disk (new, just named) is never treated as deleted, as today.</li>
+      <li>For every outside file change other than "deleted", Neovim's own warning and choice appear unchanged.</li>
+      <li>Several events in the same moment produce one redraw.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success-criteria">
+    <h2>Success criteria</h2>
+    <ul>
+      <li>&#9744; Moving a tab by command or mouse updates the number at once (1, 2, 3).</li>
+      <li>&#9744; Outside delete or rename shows within a couple of seconds, no focus needed (4, 5).</li>
+      <li>&#9744; Deleted file with unsaved changes stays with its warning (6); other changes keep usual prompts (7); icons right after rename or retype (8).</li>
+      <li>&#9744; The bar looks identical to today everywhere else.</li>
+      <li>&#9744; Speed test includes icons and diagnostics; cold rebuild with 16 files about 319 to about 67 us (projected, to be measured); cached case not slower.</li>
+      <li>&#9744; All 59 existing tests pass, plus new tests for scenarios 1, 4, 5, 6, 7, 8 and the reuse rules.</li>
+      <li>&#9744; Health report says Neovim 0.13.</li>
+    </ul>
+  </section>
+
+  <section data-spec="out-of-scope">
+    <h2>Out of scope</h2>
+    <ul>
+      <li>A per-file cell cache or incremental file list: saves at most about 10 us more, adds staleness bugs.</li>
+      <li>Skipping redraws Neovim already does itself: only checkable in a real terminal, later follow-up.</li>
+      <li>Cross-folder delete or rename (only same-folder rewire, as today).</li>
+      <li>Linux and Windows file watching: only macOS verified.</li>
+      <li>Neovim's internal redraw call: not a stable interface.</li>
+      <li>Restoring manual file order after <code>:restart</code>: belongs to the session review.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
