@@ -184,3 +184,67 @@ t.describe("mason ensure_package", function()
 		t.eq(1, get("calls"))
 	end)
 end)
+
+t.describe("mason log", function()
+	t.before_each(h.clear)
+
+	---@return table[] the `{ level, msg, ctx }` entries recorded in the child
+	local function logs()
+		return get("logs")
+	end
+
+	t.it("logs the install lifecycle with the package name and duration", function()
+		setup({ stylua = false })
+		ensure({ "stylua" })
+		settle()
+		n.exec_lua(function()
+			_G.finish("stylua", true)
+			vim.wait(50, function()
+				return false
+			end)
+		end)
+		local entries = logs()
+		t.eq({ "info", "install started", { name = "stylua" } }, { entries[1].level, entries[1].msg, entries[1].ctx })
+		t.eq({ "info", "install done", "stylua" }, { entries[2].level, entries[2].msg, entries[2].ctx.name })
+		t.eq("number", type(entries[2].ctx.ms))
+	end)
+
+	t.it("logs a failed install with the whole error", function()
+		setup({ stylua = false })
+		ensure({ "stylua" })
+		settle()
+		n.exec_lua(function()
+			_G.finish("stylua", false, "boom\nline two")
+			vim.wait(50, function()
+				return false
+			end)
+		end)
+		local entry = logs()[2]
+		t.eq({ "error", "install failed", { name = "stylua", err = "boom\nline two" } }, { entry.level, entry.msg, entry.ctx })
+	end)
+
+	t.it("logs an unknown package", function()
+		setup({})
+		ensure({ "nope" })
+		settle()
+		-- An unknown name also forces one registry reload first (the cache may just be stale).
+		local entries = logs()
+		t.eq("registry reload forced", entries[1].msg)
+		t.eq({ "warn", "package unknown", { name = "nope" } }, { entries[2].level, entries[2].msg, entries[2].ctx })
+	end)
+
+	t.it("logs a forced registry reload", function()
+		setup({ ruff = true }, true)
+		ensure({ "ruff" })
+		settle()
+		local entry = logs()[1]
+		t.eq({ "warn", "registry reload forced", { names = "ruff" } }, { entry.level, entry.msg, entry.ctx })
+	end)
+
+	t.it("logs nothing for an already installed package", function()
+		setup({ ruff = true })
+		ensure({ "ruff" })
+		settle()
+		t.eq({}, logs())
+	end)
+end)

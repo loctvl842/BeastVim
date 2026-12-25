@@ -7,6 +7,8 @@
 -- module-loader trigger (see packer/builtin.lua) that packadds + configures
 -- mason.nvim on first use, so no manual plugin-load call is needed here.
 
+local log = Log.get("mason")
+
 ---@class Beast.Mason
 local M = {}
 
@@ -83,6 +85,7 @@ function M.ensure_package(names, callback)
 		for _, name in ipairs(names) do
 			local ok, pkg = pcall(registry.get_package, name)
 			if not ok then
+				log.warn("package unknown", { name = name })
 				Toast(string.format("Unknown package '%s'", name), "WARN", { title = "Mason" })
 				one_done()
 			elseif pkg:is_installed() then
@@ -91,12 +94,17 @@ function M.ensure_package(names, callback)
 				table.insert(installing[name], one_done)
 			else
 				installing[name] = { one_done }
+				local started = vim.uv.hrtime()
+				log.info("install started", { name = name })
 				pkg:install(
 					nil,
 					vim.schedule_wrap(function(success, err)
 						local waiters = installing[name]
 						installing[name] = nil
-						if not success then
+						if success then
+							log.info("install done", { name = name, ms = math.floor((vim.uv.hrtime() - started) / 1e6) })
+						else
+							log.error("install failed", { name = name, err = err })
 							Toast(string.format("Failed to install '%s': %s", name, tostring(err)), "WARN", { title = "Mason" })
 						end
 						for _, waiter in ipairs(waiters) do
@@ -123,6 +131,7 @@ function M.ensure_package(names, callback)
 			end
 		end
 		if any_missing then
+			log.warn("registry reload forced", { names = table.concat(names, ",") })
 			registry.update(vim.schedule_wrap(install_all))
 		else
 			install_all()
