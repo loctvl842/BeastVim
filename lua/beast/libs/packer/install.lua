@@ -238,6 +238,22 @@ function M.close()
 	page = nil
 end
 
+--- Let the page catch up with 100% (the sweep), then close it. Waits at most 5 seconds.
+--- It drives the ticks itself instead of relying on the timer, so the wait is deterministic.
+function M.finish()
+	if not page then
+		return
+	end
+	M.set_target(100)
+	stop_timer()
+	local deadline = vim.uv.hrtime() + FINISH_MAX_MS * 1e6
+	while page.shown < 100 and vim.uv.hrtime() < deadline do
+		M.tick()
+		vim.wait(TICK_MS)
+	end
+	M.close()
+end
+
 local function on_resize()
 	if not page then
 		return

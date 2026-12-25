@@ -354,4 +354,47 @@ t.describe("packer install page", function()
 			end)
 		)
 	end)
+
+	t.describe("finish", function()
+		t.it("sweeps to 100 in several steps, then closes the page", function()
+			t.eq(
+				{ steps = true, closed = true, floats = 0 },
+				n.exec_lua(function()
+					_G.pg_open({ "art/small.txt" }, 100, 40, 0.5)
+					local install = require("beast.libs.packer.install")
+					local seen, closed_at = {}, nil
+					local id = vim.api.nvim_create_autocmd("WinClosed", {
+						callback = function()
+							closed_at = closed_at or (seen[#seen] or 0)
+						end,
+					})
+					local timer = vim.uv.new_timer()
+					timer:start(0, 5, function() end) -- keeps the loop busy the way a real install does
+					local original = install.tick
+					install.tick = function()
+						original()
+						table.insert(seen, install.shown())
+					end
+					install.finish()
+					timer:close()
+					vim.api.nvim_del_autocmd(id)
+					local floats = 0
+					for _ in pairs(_G.pg_floats()) do
+						floats = floats + 1
+					end
+					return { steps = #seen >= 3 and closed_at == 100, closed = not install.is_open(), floats = floats }
+				end)
+			)
+		end)
+
+		t.it("does nothing without a page", function()
+			t.eq(
+				true,
+				n.exec_lua(function()
+					require("beast.libs.packer.install").finish()
+					return not require("beast.libs.packer.install").is_open()
+				end)
+			)
+		end)
+	end)
 end)
