@@ -260,9 +260,9 @@ files when indexing (rg searches explicitly named files even if binary) and `ug`
 tabline/
 ├── init.lua           ← setup(), render(), autocmds, click handlers, nav helpers
 ├── config.lua         ← max_name_width, min_cell_width, sidebar_filetypes, etc.
-├── context.lua        ← build per-render ctx: buffers, names, icons, diags, sidebar
+├── context.lua        ← build per-render ctx: buffers, names, icons (cached by name+filetype), diags (recounted on DiagnosticChanged), sidebar
 ├── buffers.lua        ← list(), remember_file, find_fallback_buffer, cleanup_stale (rm + same-dir mv)
-├── name.lua           ← O(N) unique-name disambiguation, truncate_text
+├── name.lua           ← unique-name disambiguation (last result reused), truncate_text
 ├── truncate.lua       ← estimate_cell_width, fit_around_anchor (anchor-based)
 ├── icons.lua          ← lazy per-(color × state) highlight groups
 ├── highlights.lua     ← BeastTl* static groups (3-state: Selected/Visible/Normal)
@@ -278,8 +278,9 @@ tabline/
 
 API: `tabline.setup(opts)`, `tabline.render()` (via `%!v:lua`),
 `tabline.goto_buffer(n)`, `tabline.cycle_next/prev()`, `tabline.move_next/prev()`
-Autocmds: `FocusGained`/`ShellCmdPost` → `buffers.cleanup_stale()` (rewire same-dir mv, drop true deletes);
-`User BeastVisibilityChanged` → redraw (single refresh path regardless of toggle source)
+Autocmds: `FocusGained`/`ShellCmdPost` and `FileChangedShell` (reason `deleted`, 0.13 `autoread` watchers, loaded buffers only)
+→ `buffers.cleanup_stale()` (rewire same-dir mv, drop true deletes); every handler redraws through `request_redraw()`
+(dirty flag + one scheduled `redrawtabline` per tick, incl. `TabMoved`, `OptionSet background`, `User BeastVisibilityChanged`)
 Loaded via: `packer.lazy()` on VimEnter (deferred)
 
 ---
