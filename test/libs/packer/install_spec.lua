@@ -331,6 +331,9 @@ t.describe("packer install page", function()
 				local first = { a.width, a.height, #_G.pg_marks() }
 				vim.o.columns, vim.o.lines = 25, 13
 				vim.api.nvim_exec_autocmds("VimResized", {})
+				vim.wait(500, function()
+					return _G.pg_main().config.width == 25
+				end)
 				local b = _G.pg_main().config
 				return { first, { b.width, b.height, #_G.pg_marks() } }
 			end)
@@ -483,7 +486,7 @@ t.describe("packer install page", function()
 			)
 		end)
 
-		t.it("wait_enter refits the page when the screen size changes while it waits", function()
+		t.it("a VimResized while it waits for Enter refits the page right away", function()
 			t.eq(
 				{ { 100, 39 }, { 60, 29 } },
 				n.exec_lua(function()
@@ -491,9 +494,9 @@ t.describe("packer install page", function()
 					local install = require("beast.libs.packer.install")
 					local c = _G.pg_main().config
 					local before = { c.width, c.height }
-					vim.api.nvim_del_augroup_by_name("BeastPackerInstall") -- only the wait loop can refit now
 					vim.defer_fn(function()
-						vim.o.columns, vim.o.lines = 60, 30 -- no VimResized here: the wait loop must notice by itself
+						vim.o.columns, vim.o.lines = 60, 30
+						vim.api.nvim_exec_autocmds("VimResized", {})
 						vim.defer_fn(function()
 							vim.api.nvim_input("\r")
 						end, 100)
