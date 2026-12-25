@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798178686947,
+  "lastUpdate": 1798179483020,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5047,6 +5047,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 55.048708000000005,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3d5fb5c22b588dc5796e7343cf5601aad36375ca",
+          "message": "Merge pull request #35 from loctvl842/feat/lsp-native-roots\n\nrefactor(lsp): find a server root with vim.fs.root",
+          "timestamp": "2026-12-25T13:17:33+07:00",
+          "tree_id": "abb8dd7f57f6aae51cee2f0cc2b19b411116fdd3",
+          "url": "https://github.com/loctvl842/BeastVim/commit/3d5fb5c22b588dc5796e7343cf5601aad36375ca"
+        },
+        "date": 1798179482186,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 58.2108202,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 56.644677,
             "unit": "ms"
           }
         ]
