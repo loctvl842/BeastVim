@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: packer install logo</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --ok:#2f7d32; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --ok:#6fbf73; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:920px; margin:0 auto; padding:24px 16px 80px; } section { margin:30px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th,td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; }
+  .muted { color:var(--muted); font-size:14px; } .tag { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; margin-right:4px; }
+  .flag { border-left:3px solid var(--accent); padding-left:10px; } .ok { border-left:3px solid var(--ok); padding-left:10px; }
+  li { margin:4px 0; } h3 { margin:0 0 4px; }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>Dev spec: the install page logo</h1>
+    <p>A new <code>install.lua</code> view replaces the dashboard as the first-start install page: a small centered window with the logo, the percent and "Installing plugins". Two tiny <b>pure</b> modules do the thinking and are tested without a UI: <code>logo.lua</code> (parse a text drawing, find the ink and its middle, the fill order, how many cells are lit, which drawing fits the terminal) and <code>ease.lua</code> (one easing step). The view is driven by the <code>Progress</code> event of <code>vim.pack</code>; after <code>vim.pack.add</code> returns it waits for the sweep, closes, and opens the dashboard. Update, retry and the dashboard are untouched. <b>Six phases</b>, small commits. PM spec: <code>docs/pm-specs/packer-install-logo.md</code>.</p>
+  </header>
+
+  <section data-spec="research">
+    <h2>Research: what shaped the design</h2>
+    <div class="card ok" data-spec="research-events"><b>Probed on 0.13.0.</b> Order of events: all <code>PackChangedPre</code>, then <code>Progress</code> 0, 25, 50, 75, 100, then all <code>PackChanged</code> (so the page opens before the first percent, and <code>PackChanged</code> cannot drive it). A 30 ms timer ticked 7 times during a 191 ms <code>vim.pack.add</code>: the sweep animates while the install blocks. A failing plugin still counts: the percent reaches 100, then the add throws.</div>
+    <div class="card flag" data-spec="research-highlights"><b>Highlights are applied too late for an early page.</b> The packer highlights are applied at the end of <code>setup()</code> (<code>init.lua:486</code>), after <code>vim.pack.add</code>. The install page opens before that, so <code>install.open()</code> applies them itself first. <code>Theme.get()</code> returns the default palette before the first refresh, so that is safe.</div>
+    <div class="card ok" data-spec="research-cost"><b>Drawing cost, measured:</b> re-marking every ink cell each tick is 1.21 ms for the exact wolf (2294 cells) and 0.40 ms for the compact one (727 cells), against a 30 ms tick. Incremental updates would be 0.04 ms: not worth the extra state, so the spec re-marks everything.</div>
+    <div class="card" data-spec="research-reuse"><b>Reuse / Build.</b> Reuse: <code>View</code>, <code>notice</code>, <code>Log</code>, <code>config</code> methods, <code>highlights.lua</code>, the test helper and the notices recorder. Nothing in the repo parses a drawing or computes a radial reveal (<code>animate</code> and <code>async</code> are not fits). Build: <code>logo.lua</code>, <code>ease.lua</code>, <code>install.lua</code>.</div>
+  </section>
+
+  <section data-spec="decisions-here">
+    <h2>Six calls this spec makes where the PM spec left room</h2>
+    <p class="muted">Tell me on the card if you disagree.</p>
+    <div class="card flag" data-spec="call-1"><b>1. Colors follow the palette</b>: not yet filled = <code>dimmed3</code> (#66686e), filled = <code>accent3</code> (#b3f6c0, the packer's light green). A few shades from the mockup colors, but it follows the color scheme and reloads on a change. Fixed hex values are the alternative.</div>
+    <div class="card flag" data-spec="call-2"><b>2. "First install" = an install during startup</b> (before <code>VimEnter</code>). A retry from the dashboard also fires an install event, but later, and keeps today's behavior.</div>
+    <div class="card flag" data-spec="call-3"><b>3. Update and retry keep their timers.</b> The PM spec removes the list and timers from the install page; the same rendering code serves update and retry (out of scope), so it is not touched.</div>
+    <div class="card flag" data-spec="call-4"><b>4. The handover holds startup for the sweep</b>: after <code>vim.pack.add</code> returns, wait for the shown percent to reach 100 (at most 5 s). About 0.6 s at the default smoothing, longer with a gentle setting.</div>
+    <div class="card flag" data-spec="call-5"><b>5. Same dimmed backdrop</b> as the dashboard; the window is not focusable (no keys).</div>
+    <div class="card flag" data-spec="call-6"><b>6. Window needs</b> = logo + 16 columns + border, logo + 10 rows + border: 118 x 68 (exact) and 68 x 40 (compact), the PM spec's "about 120 x 68" and "about 68 x 40".</div>
+  </section>
+
+  <section data-spec="files">
+    <h2>Files</h2>
+    <table>
+      <tr><th>Path</th><th>New / modified</th><th>What (phase)</th></tr>
+      <tr><td><code>lua/beast/libs/packer/logo.lua</code></td><td>new</td><td>pure: parse, center, order, lit count, pick (1)</td></tr>
+      <tr><td><code>lua/beast/libs/packer/ease.lua</code></td><td>new</td><td>pure: <code>step</code> (2)</td></tr>
+      <tr><td><code>lua/beast/libs/packer/install.lua</code></td><td>new</td><td>load logos and choose (3); the page: window, drawing, ticks, resize, set_target, finish, close (4, 5)</td></tr>
+      <tr><td><code>lua/beast/libs/packer/config.lua</code></td><td>modified</td><td><code>install.smoothing</code>, <code>install.logos</code> (2)</td></tr>
+      <tr><td><code>lua/beast/libs/packer/highlights.lua</code></td><td>modified</td><td><code>LogoDim</code>, <code>LogoFill</code> (4)</td></tr>
+      <tr><td><code>lua/beast/libs/packer/init.lua</code></td><td>modified</td><td><code>Progress</code> autocmd; startup install opens the page; skip the dashboard refresh; finish then dashboard (5)</td></tr>
+      <tr><td><code>assets/logo.txt</code>, <code>assets/logo-compact.txt</code></td><td>new (committed)</td><td>the two drawings (3)</td></tr>
+      <tr><td><code>test/libs/packer/{logo,ease,install_logos,install,install_wiring}_spec.lua</code></td><td>new</td><td>one per module plus the wiring</td></tr>
+      <tr><td><code>docs/CODEMAP/libraries.md</code>, <code>nvim-0.13/TRACKER.md</code>, the two specs</td><td>modified / new</td><td>(6)</td></tr>
+    </table>
+  </section>
+
+  <section data-spec="phases">
+    <h2>Phases</h2>
+    <p class="muted">Worktree <code>~/.config/BeastVim-packer-install-logo</code>, branch <code>feat/packer-install-logo</code>. Small conventional commits, <b>no Co-Authored-By</b>, <b>no "Generated by" in the PR</b>. After every phase: packer specs, stylua, and the CI lint (lua-language-server 3.19.2, run locally).</p>
+    <div class="card" data-spec="phase-1"><h3>Phase 1 - Pure logo module <span class="tag">risk: low</span></h3>
+      <p><code>parse</code> (reject tabs and non-width-1 characters, empty, no ink; ignore trailing spaces and blank lines), <code>center</code> (middle of the ink's bounding rectangle), <code>order</code> (sorted by <code>dx^2 + (2 dy)^2</code>, ties by row then col, cached), <code>lit_count</code> (<code>round(n p / 100)</code>), <code>pick</code> (largest that fits width + 18 and height + 12). Specs: every error, margins do not move the middle, each ink cell once, monotone distance, a column before a row, separate pieces, rounding, <code>pick</code> on 130 x 70, 100 x 45, 200 x 45 (wide but short gives compact), 60 x 20; a guard spec reading the two real assets.</p></div>
+    <div class="card" data-spec="phase-2"><h3>Phase 2 - Easing and the two settings <span class="tag">risk: low</span></h3>
+      <p><code>ease.step</code>: <code>target &lt;= shown</code> returns target; else <code>min(target, shown + max(0.5, gap * smoothing))</code>. Config defaults <code>install = { smoothing = 0.25, logos = {...} }</code> and a clamp to 0.05..1.0 with one warning. Specs use the mockup numbers (25 to 72 at 0.25 is 52 after 3 ticks).</p></div>
+    <div class="card" data-spec="phase-3"><h3>Phase 3 - Logo files and loading <span class="tag">risk: low</span></h3>
+      <p>Commit the two assets. <code>load_logos</code> reads each path through the runtimepath, skips and logs a missing, unreadable or invalid file; <code>choose</code> picks by <code>vim.o.columns/lines</code>. Specs with temp drawings and the <code>Screen</code> helper for sizes.</p></div>
+    <div class="card" data-spec="phase-4"><h3>Phase 4 - The install page view, fake percent <span class="tag">risk: medium</span></h3>
+      <p>Highlight groups; <code>open</code> (applies the highlights first, backdrop plus centered window, buffer text, dim marks), <code>set_target</code>, <code>tick</code> (ease, percent text, re-mark cells, redraw), 30 ms timer, resize, <code>close</code>, <code>is_open</code>; no logo means percent and caption. Specs call <code>tick()</code> themselves (no wall clock) and check window geometry, text, extmark groups (never on a space), fallback, resize and cleanup.</p></div>
+    <div class="card" data-spec="phase-5"><h3>Phase 5 - Wire it to vim.pack <span class="tag">risk: medium</span></h3>
+      <p><code>Progress</code> (pattern <code>vim.pack</code>) sets the target; a startup install opens the page instead of the dashboard (<code>is_startup</code> is a replaceable wrapper of <code>vim_did_enter == 0</code>); <code>PackChanged</code> skips the dashboard refresh while the page is open; after the add (and the failure handling) <code>finish()</code> loops tick plus <code>vim.wait(30)</code> until 100 or 5 s, closes, and opens the dashboard. Wiring spec with a stubbed add, events fired by hand, a failing add, a retry (old path), no install (nothing opens).</p></div>
+    <div class="card" data-spec="phase-6"><h3>Phase 6 - Docs and tracker <span class="tag">risk: low</span></h3>
+      <p>Codemap through <code>update-codemap</code>; tracker row <code>packer</code> becomes <code>done</code> with both scopes; the two specs committed; the working files under <code>nvim-0.13/proposals/</code> are deleted only after the PR merges.</p></div>
+  </section>
+
+  <section data-spec="testing">
+    <h2>Testing strategy</h2>
+    <ul>
+      <li><b>Specs</b>: the five new files; mutation-check each module (distance weight, center, rounding, the 0.5 floor, the fit test, the startup branch, the skipped refresh).</li>
+      <li><b>Gates</b>: whole suite, stylua, the CI lint; unique <code>_G</code> names in specs; never count processes with <code>pgrep -f</code>.</li>
+      <li><b>Bench</b>: <code>bench-startup.sh</code> and an interleaved hyperfine (40 runs each): nothing runs unless an install happens; the per-tick drawing cost is re-measured in the real window.</li>
+      <li><b>E2E in tmux</b> with <code>NVIM_APPNAME=BeastVim-packer-install-logo</code> (delete the plugin folders in its data dir to see the page again): scenario 1 at 130 x 72 (exact) with colored captures every 0.3 s; 2 burst; 3 a failing source; 4 sizes 100 x 45, 200 x 45, 60 x 20; 5 resize with <code>tmux resize-window</code>; 6 nothing to install; 7 another drawing; 8 unusable logo files; 9 <code>u</code> and <code>r</code> in the dashboard. Look at the real rendering and be picky.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success">
+    <h2>Success criteria</h2>
+    <ul style="list-style:none;padding-left:0">
+      <li>&#9744; Logo, overall percent, caption; no per-plugin list, timers or counter on the install page.</li>
+      <li>&#9744; The fill starts in the middle, grows outward, only on characters of the drawing; 0% none, 100% all.</li>
+      <li>&#9744; 25% to 72% sweeps in a fraction of a second; the bottom-right message is immediate; at 100% the page waits for the sweep, then the dashboard opens.</li>
+      <li>&#9744; A failed plugin still reaches 100% and is reported as today.</li>
+      <li>&#9744; Largest drawing that fits; too small or unusable file gives percent and caption; resize re-evaluates; the install is never affected.</li>
+      <li>&#9744; Another drawing in the setting works; update and retry behave as today.</li>
+      <li>&#9744; Highlight groups defined before the first draw and follow the color scheme.</li>
+      <li>&#9744; New specs mutation-checked; whole suite, stylua and the CI lint pass; no startup regression.</li>
+      <li>&#9744; Codemap via <code>update-codemap</code>, tracker row <code>done</code>, assets committed; small commits with no co-author line; PR without a "Generated by" line.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
