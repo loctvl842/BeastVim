@@ -96,4 +96,41 @@ t.describe("tabline names", function()
 			)
 		end)
 	end)
+
+	t.describe("name reuse", function()
+		t.it("gives the same names for the same buffers, as a table the caller may change", function()
+			t.eq(
+				{ true, true, true },
+				n.exec_lua(function()
+					local first = _G.name.build_names({ 1, 2 }, { "/p/x/init.lua", "/p/y/init.lua" })
+					first[1] = "shortened"
+					local second = _G.name.build_names({ 1, 2 }, { "/p/x/init.lua", "/p/y/init.lua" })
+					return { second[1] == "x/init.lua", second[2] == "y/init.lua", first ~= second }
+				end)
+			)
+		end)
+
+		t.it("recomputes when a buffer is renamed or the buffers change", function()
+			t.eq(
+				{ "x/init.lua", "init.lua", "other.lua" },
+				n.exec_lua(function()
+					_G.name.build_names({ 1, 2 }, { "/p/x/init.lua", "/p/y/init.lua" })
+					local renamed = _G.name.build_names({ 1, 2 }, { "/p/x/init.lua", "/p/y/other.lua" })
+					local fewer = _G.name.build_names({ 3 }, { [3] = "/p/y/init.lua" })
+					return { _G.name.build_names({ 1, 2 }, { "/p/x/init.lua", "/q/init.lua" })[1], fewer[3], renamed[2] }
+				end)
+			)
+		end)
+
+		t.it("keys on the buffer number, not only the names", function()
+			t.eq(
+				{ "a.lua", "a.lua" },
+				n.exec_lua(function()
+					local one = _G.name.build_names({ 1 }, { [1] = "/p/a.lua" })
+					local seven = _G.name.build_names({ 7 }, { [7] = "/p/a.lua" })
+					return { one[1], seven[7] }
+				end)
+			)
+		end)
+	end)
 end)
