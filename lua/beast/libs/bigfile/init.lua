@@ -62,7 +62,7 @@ function M.is(buf)
 	-- stylua: ignore
 	if not config.enabled or not api.nvim_buf_is_valid(buf) or not api.nvim_buf_is_loaded(buf) then return false end
 	-- stylua: ignore
-	if vim.bo[buf].buftype ~= "" or api.nvim_buf_get_name(buf) == "" then return false end
+	if api.nvim_buf_get_name(buf) == "" or api.nvim_get_option_value("buftype", { buf = buf }) ~= "" then return false end
 	hit = classify(buf)
 	-- stylua: ignore
 	if hit == nil then return false end
