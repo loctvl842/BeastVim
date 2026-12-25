@@ -1,3 +1,5 @@
+local notice = require("beast.libs.packer.notice")
+
 local log = Log.get("packer")
 
 local M = {}
@@ -28,7 +30,7 @@ function M.setup(plugin_spec, commands, load_fn)
         local ok, err = pcall(function() vim.cmd(full_cmd) end)
 				if not ok then
 					log.error("command rerun failed", { cmd = cmd, err = err })
-					vim.notify("Error executing " .. cmd .. ": " .. tostring(err), vim.log.levels.ERROR)
+					notice("Error executing " .. cmd .. ": " .. tostring(err), vim.log.levels.ERROR)
 				end
 			end)
 		end, { nargs = "*", desc = "Lazy load " .. plugin_spec.name })

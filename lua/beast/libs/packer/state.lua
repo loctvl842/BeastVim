@@ -26,6 +26,7 @@
 ---@field type "event"|"cmd"|"keys"|"module"|"filetype"|"path"|"dependency"|"manual"|"eager"
 ---@field detail string|nil -- Event name, command name, key sequence, module name, or parent plugin
 
+local notice = require("beast.libs.packer.notice")
 local operation = require("beast.libs.packer.operation")
 local profile = require("beast.libs.packer.profile")
 
@@ -60,7 +61,7 @@ function M.check_circular_dependency(plugin_name)
 			table.insert(loading_stack, plugin_name) -- Add to show the cycle
 			local msg = "Circular dependency detected: " .. table.concat(loading_stack, " -> ")
 			log.error("dependency circular", { name = plugin_name, chain = table.concat(loading_stack, ">") })
-			vim.notify(msg, vim.log.levels.ERROR, { title = "BeastVim" })
+			notice(msg, vim.log.levels.ERROR)
 			error(msg)
 		end
 	end
@@ -92,10 +93,9 @@ function M.load_dependencies(spec)
 			M.load(dep_name, { type = "dependency", detail = spec.name })
 		else
 			log.warn("dependency unknown", { name = spec.name, dep = dep_name })
-			vim.notify(
+			notice(
 				string.format("packer: '%s' declares unknown dependency '%s' (not a registered plugin or lib)", tostring(spec.name), dep_name),
-				vim.log.levels.WARN,
-				{ title = "BeastVim" }
+				vim.log.levels.WARN
 			)
 		end
 	end
@@ -148,7 +148,7 @@ function M.load(plugin_name, reason) -- Already loaded
 	if not ok_packadd then
 		finish_load(plugin_name, false, tostring(err_packadd))
 		log.error("plugin load failed", { name = plugin_name, err = err_packadd })
-		vim.notify("Failed to load " .. plugin_name .. ": " .. tostring(err_packadd), vim.log.levels.ERROR, { title = "BeastVim" })
+		notice("Failed to load " .. plugin_name .. ": " .. tostring(err_packadd), vim.log.levels.ERROR)
 		return
 	end
 
@@ -158,7 +158,7 @@ function M.load(plugin_name, reason) -- Already loaded
 		if not ok_cfg then
 			finish_load(plugin_name, false, tostring(err_cfg))
 			log.error("plugin config failed", { name = plugin_name, err = err_cfg })
-			vim.notify("Error in config for " .. plugin_name .. ": " .. tostring(err_cfg), vim.log.levels.ERROR, { title = "BeastVim" })
+			notice("Error in config for " .. plugin_name .. ": " .. tostring(err_cfg), vim.log.levels.ERROR)
 			return
 		end
 	end
@@ -202,7 +202,7 @@ function M.load_lib(lib_name, reason)
 	local entry = M.libs[lib_name]
 	if not entry then
 		log.warn("lib unknown", { name = lib_name })
-		vim.notify("packer: unknown lib '" .. lib_name .. "'", vim.log.levels.WARN, { title = "BeastVim" })
+		notice("packer: unknown lib '" .. lib_name .. "'", vim.log.levels.WARN)
 		return
 	end
 	entry.load(reason)

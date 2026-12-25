@@ -1,3 +1,5 @@
+local notice = require("beast.libs.packer.notice")
+
 local log = Log.get("packer")
 
 local M = {}
@@ -8,7 +10,7 @@ local M = {}
 local function maybe_import_path(spec)
 	if spec.src ~= nil and spec.import ~= nil then
 		log.error("spec invalid", { import = spec.import, err = "both src and import" })
-		vim.notify("Spec cannot have both 'src' and 'import' fields", vim.log.levels.ERROR, { title = "BeastVim" })
+		notice("Spec cannot have both 'src' and 'import' fields", vim.log.levels.ERROR)
 		return nil
 	end
 	return spec.import
@@ -24,7 +26,7 @@ local function is_valid_spec(spec)
 	end
 	if spec.src ~= nil and spec.import ~= nil then
 		log.error("spec invalid", { import = spec.import, err = "both src and import" })
-		vim.notify("Spec cannot have both 'src' and 'import' fields", vim.log.levels.ERROR, { title = "BeastVim" })
+		notice("Spec cannot have both 'src' and 'import' fields", vim.log.levels.ERROR)
 		return false
 	end
 	-- Must have either 'src' (plugin spec) or 'import' (import spec)
@@ -38,14 +40,14 @@ local function load_specs_from_module(module_path)
 	local ok, result = pcall(require, module_path)
 	if not ok then
 		log.warn("spec import failed", { import = module_path, err = result })
-		vim.notify("Failed to load specs from " .. module_path .. ": " .. result, vim.log.levels.WARN, { title = "BeastVim" })
+		notice("Failed to load specs from " .. module_path .. ": " .. result, vim.log.levels.WARN)
 		return {}
 	end
 
 	-- Result should be a table of specs
 	if type(result) ~= "table" then
 		log.error("spec import failed", { import = module_path, err = "module did not return a table" })
-		vim.notify("Module " .. module_path .. " did not return a table", vim.log.levels.ERROR, { title = "BeastVim" })
+		notice("Module " .. module_path .. " did not return a table", vim.log.levels.ERROR)
 		return {}
 	end
 
