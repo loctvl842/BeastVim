@@ -1,6 +1,8 @@
 local buffers_mod = require("beast.libs.tabline.buffers")
 local config = require("beast.libs.tabline.config")
+local icons_mod = require("beast.libs.tabline.icons")
 local name_mod = require("beast.libs.tabline.name")
+local truncate = require("beast.libs.tabline.truncate")
 
 local ok_devicons, devicons = pcall(require, "nvim-web-devicons")
 
@@ -32,6 +34,22 @@ end
 
 local M = {}
 
+--- Entries kept by the icon cache before it starts again from empty.
+M.icon_cache_max = 256
+
+--- Icon lookups, by full name and filetype (the only inputs of the lookup). A lookup costs
+--- about 13 us per buffer and the answer practically never changes between two rebuilds.
+---@type table<string, Beast.Tabline.IconInfo>
+local icon_cache = {}
+local icon_cache_size = 0
+local icon_cache_generation = -1
+
+--- Forget every cached icon (the colors depend on the colorscheme and 'background').
+function M.clear_icon_cache()
+	icon_cache = {}
+	icon_cache_size = 0
+end
+
 ---@class Beast.Tabline.DiagSummary
 ---@field severity integer Highest severity present (1=ERROR … 4=HINT)
 ---@field count integer Total diagnostics on this buffer
@@ -59,6 +77,7 @@ end
 ---@class Beast.Tabline.IconInfo
 ---@field icon string
 ---@field color? string
+---@field width integer Display width of the icon
 
 ---@class Beast.Tabline.Context
 ---@field columns integer
@@ -101,26 +120,34 @@ function M.build(state)
 	-- Pre-compute icon data for all buffers
 	local icons_by_buf = {}
 	if ok_devicons then
+		if icon_cache_generation ~= icons_mod._generation or icon_cache_size > M.icon_cache_max then
+			icon_cache_generation = icons_mod._generation
+			M.clear_icon_cache()
+		end
 		for _, bufnr in ipairs(listed) do
 			local fullname = raw_names[bufnr]
-			local filename = vim.fs.basename(fullname)
-			local ext = filename:match("%.([^%.]+)$") or ""
-			local icon, color
-			if filename ~= "" then
-				icon, color = devicons.get_icon_color(filename, ext, { default = false })
-			end
-			if not icon then
-				local ok_ft, ft = pcall(function()
-					return vim.bo[bufnr].filetype
-				end)
-				if ok_ft and ft and ft ~= "" and devicons.get_icon_color_by_filetype then
+			local ft = vim.api.nvim_get_option_value("filetype", { buf = bufnr })
+			local key = fullname .. "\0" .. ft
+			local info = icon_cache[key]
+			if not info then
+				local filename = vim.fs.basename(fullname)
+				local ext = filename:match("%.([^%.]+)$") or ""
+				local icon, color
+				if filename ~= "" then
+					icon, color = devicons.get_icon_color(filename, ext, { default = false })
+				end
+				if not icon and ft ~= "" and devicons.get_icon_color_by_filetype then
 					icon, color = devicons.get_icon_color_by_filetype(ft, { default = false })
 				end
+				if not icon then
+					icon, color = devicons.get_icon_color(filename, ext, { default = true })
+				end
+				icon = icon or ""
+				info = { icon = icon, color = color, width = truncate.displaywidth(icon) }
+				icon_cache[key] = info
+				icon_cache_size = icon_cache_size + 1
 			end
-			if not icon then
-				icon, color = devicons.get_icon_color(filename, ext, { default = true })
-			end
-			icons_by_buf[bufnr] = { icon = icon or "", color = color }
+			icons_by_buf[bufnr] = info
 		end
 	end
 
@@ -215,7 +242,6 @@ function M.build(state)
 	local toggle_button = require("beast.libs.tabline.sections.toggle_button")
 	local visibility = require("beast.libs.tabline.sections.visibility")
 	local pid_section = require("beast.libs.tabline.sections.pid")
-	local truncate = require("beast.libs.tabline.truncate")
 
 	local pid_width = config.show_pid and pid_section.width() or 0
 

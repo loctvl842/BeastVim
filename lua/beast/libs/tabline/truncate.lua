@@ -23,7 +23,7 @@ function M.estimate_cell_width(bufnr, ctx, is_anchor)
 	local display_name = ctx.names_by_buf[bufnr] or "[No Name]"
 	local name_w = math.min(displaywidth(display_name), config.max_name_width)
 	local icon_info = ctx.icons_by_buf[bufnr]
-	local icon_w = (icon_info and displaywidth(icon_info.icon) or 0) + 1 -- icon + space
+	local icon_w = (icon_info and (icon_info.width or displaywidth(icon_info.icon)) or 0) + 1 -- icon + space
 	local pads = 2 -- leading spaces in body (gap after right-aligned separator)
 	local close_w = 2 -- " 󰅖" or " ●" or "  " (no trailing space, separator follows)
 	local sep_w = 1 -- right separator
@@ -127,7 +127,7 @@ end
 function M.cell_overhead(bufnr, ctx, is_anchor)
 	local pads = 2
 	local icon_info = ctx.icons_by_buf[bufnr]
-	local icon_w = (icon_info and displaywidth(icon_info.icon) or 0) + 1
+	local icon_w = (icon_info and (icon_info.width or displaywidth(icon_info.icon)) or 0) + 1
 	local has_diag = ctx.diag_by_buf[bufnr] ~= nil
 	local status_w = (has_diag or ctx.modified_by_buf[bufnr]) and 2 or 0
 	local close_w = 2

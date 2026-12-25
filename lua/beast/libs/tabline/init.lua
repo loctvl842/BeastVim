@@ -98,6 +98,16 @@ local function ensure_autocmds()
 
 	vim.api.nvim_create_autocmd("DiagnosticChanged", { group = state.augroup, callback = on_change })
 
+	-- The icon colors depend on 'background': drop the cached icons, then rebuild.
+	vim.api.nvim_create_autocmd("OptionSet", {
+		group = state.augroup,
+		pattern = "background",
+		callback = function()
+			context.clear_icon_cache()
+			request_redraw()
+		end,
+	})
+
 	-- Layout-changing events (ColorScheme invalidates so icon highlights rebuild with new palette)
 	vim.api.nvim_create_autocmd({
 		"BufWinEnter",
