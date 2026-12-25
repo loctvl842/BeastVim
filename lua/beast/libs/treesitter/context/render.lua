@@ -230,7 +230,9 @@ local function highlight_contexts(bufnr, ctx_bufnr, contexts)
 		local pri_offset = {} ---@type table<string, integer> per language tree, as each tree is a layer of its own
 		local start_row, end_row, end_col = context[1], context[3], context[4]
 
-		for _, cap in ipairs(vim.treesitter.get_captures(bufnr, start_row, end_row + 1)) do
+		-- Ask for exactly the header: a row-only stop would also return the whole next row when the
+		-- header ends at column 0.
+		for _, cap in ipairs(vim.treesitter.get_captures(bufnr, { start_row, 0 }, { end_row, end_col })) do
 			-- `#offset!` moves a capture's range; `get_captures` reports the node's own range.
 			local range = cap.metadata[cap.id] and cap.metadata[cap.id].range
 			local nsrow, nscol, nerow, necol = cap.row, cap.col, cap.end_row, cap.end_col
@@ -239,7 +241,7 @@ local function highlight_contexts(bufnr, ctx_bufnr, contexts)
 			end
 
 			-- Captures starting with `_` are helpers for predicates, never highlighted.
-			if nsrow >= start_row and cap.capture:sub(1, 1) ~= "_" and not is_after(nsrow, nscol, end_row, end_col) then
+			if nsrow >= start_row and cap.capture:sub(1, 1) ~= "_" then
 				if is_after(nerow, necol, end_row, end_col) then
 					nerow, necol = end_row, end_col
 				end
