@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798223642982,
+  "lastUpdate": 1798229770396,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5251,6 +5251,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 54.68448200000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e6fe6cdb8435bb41b74e13f6dfc1ac3aa72b250d",
+          "message": "Merge pull request #40 from loctvl842/feat/packer-logo-small\n\nfix(packer): install logos for short terminals",
+          "timestamp": "2026-12-26T03:15:44+07:00",
+          "tree_id": "55d94b3abadc842403dbfa8e68947298bc8f21ea",
+          "url": "https://github.com/loctvl842/BeastVim/commit/e6fe6cdb8435bb41b74e13f6dfc1ac3aa72b250d"
+        },
+        "date": 1798229769812,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 46.332653699999995,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 42.794774000000004,
             "unit": "ms"
           }
         ]
