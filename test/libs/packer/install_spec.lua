@@ -483,6 +483,33 @@ t.describe("packer install page", function()
 			)
 		end)
 
+		t.it("wait_enter refits the page when the screen size changes while it waits", function()
+			t.eq(
+				{ { 100, 39 }, { 60, 29 } },
+				n.exec_lua(function()
+					_G.pg_open({ "art/small.txt" }, 100, 40)
+					local install = require("beast.libs.packer.install")
+					local c = _G.pg_main().config
+					local before = { c.width, c.height }
+					vim.defer_fn(function()
+						vim.o.columns, vim.o.lines = 60, 30 -- no VimResized here: the wait loop must notice by itself
+						vim.defer_fn(function()
+							vim.api.nvim_input("\r")
+						end, 100)
+					end, 30)
+					local after
+					local wait = install.wait_enter
+					install.wait_enter = function()
+						wait()
+						local c2 = _G.pg_main().config
+						after = { c2.width, c2.height }
+					end
+					install.wait_enter()
+					return { before, after }
+				end)
+			)
+		end)
+
 		t.it("does nothing without a page", function()
 			t.eq(
 				true,

@@ -251,14 +251,23 @@ function M.interactive()
 end
 
 --- Block until Enter. Keys typed during the install are dropped first, so they cannot skip the prompt.
+--- It polls with `vim.wait` (not a blocking `getcharstr`) so a resize still runs `VimResized` and the page redraws.
 function M.wait_enter()
 	while vim.fn.getchar(1) ~= 0 do
 		vim.fn.getchar()
 	end
+	local size = { vim.o.columns, vim.o.lines }
 	while true do
-		local ok, key = pcall(vim.fn.getcharstr)
-		if not ok or key == "\r" or key == "\n" then
-			return
+		vim.wait(TICK_MS)
+		if size[1] ~= vim.o.columns or size[2] ~= vim.o.lines then
+			size = { vim.o.columns, vim.o.lines }
+			M.refit()
+		end
+		if vim.fn.getchar(1) ~= 0 then
+			local ok, key = pcall(vim.fn.getcharstr)
+			if not ok or key == "\r" or key == "\n" then
+				return
+			end
 		end
 	end
 end
@@ -287,14 +296,15 @@ function M.finish()
 	M.close()
 end
 
-local function on_resize()
+--- Re-pick the drawing for the current screen size and repaint the page.
+function M.refit()
 	if not page then
 		return
 	end
 	page.logo = M.choose(page.logos)
 	layout(page)
 	render(page)
-	vim.cmd("redraw")
+	vim.cmd("redraw!") -- a resize clears the screen: repaint everything, also while a wait loop owns the editor
 end
 
 --- Open the page: a borderless full-screen window with the editor's own background and the content centered in it. Safe to call twice.
@@ -338,7 +348,7 @@ function M.open()
 	render(page)
 	vim.api.nvim_create_autocmd("VimResized", {
 		group = vim.api.nvim_create_augroup("BeastPackerInstall", { clear = true }),
-		callback = on_resize,
+		callback = M.refit,
 	})
 	vim.cmd("redraw")
 end
