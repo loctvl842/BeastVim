@@ -5,7 +5,7 @@ local M = {}
 ---@param fullname string
 ---@return string
 local function compute_tail(fullname)
-	local tail = fullname:match("[^/]+$")
+	local tail = vim.fs.basename(fullname)
 	if tail and tail ~= "" then
 		return tail
 	end

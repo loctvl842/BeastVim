@@ -103,7 +103,7 @@ function M.build(state)
 	if ok_devicons then
 		for _, bufnr in ipairs(listed) do
 			local fullname = raw_names[bufnr]
-			local filename = fullname:match("[^/]+$") or ""
+			local filename = vim.fs.basename(fullname)
 			local ext = filename:match("%.([^%.]+)$") or ""
 			local icon, color
 			if filename ~= "" then
