@@ -215,11 +215,9 @@ function M.setup(opts)
 	local t_setup = Util.hrtime()
 	config.setup(opts)
 	-- NOTE: state.installed_plugins is primed lazily on first :Pack UI open
-	-- (see ui.M.open). vim.pack.get() shells out to git ~3× per plugin
-	-- (~50 ms wall + ~100 ms total CPU for ~7 plugins on macOS), and the
-	-- only consumer is the UI. PackChanged (below) keeps the table fresh
-	-- within the session after install/update. Health checks fall back to
-	-- a filesystem check when the table is empty.
+	-- (state.prime_installed), since the UI is its only consumer. PackChanged
+	-- (below) keeps the table fresh within the session after install/update.
+	-- Health checks fall back to a filesystem check when the table is empty.
 	local specs = config.spec
 
 	-- Plugins that ship with BeastVim by default (lua/beast/libs/packer/builtin.lua).
