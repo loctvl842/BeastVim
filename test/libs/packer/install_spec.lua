@@ -491,6 +491,7 @@ t.describe("packer install page", function()
 					local install = require("beast.libs.packer.install")
 					local c = _G.pg_main().config
 					local before = { c.width, c.height }
+					vim.api.nvim_del_augroup_by_name("BeastPackerInstall") -- only the wait loop can refit now
 					vim.defer_fn(function()
 						vim.o.columns, vim.o.lines = 60, 30 -- no VimResized here: the wait loop must notice by itself
 						vim.defer_fn(function()
