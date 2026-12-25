@@ -10,6 +10,8 @@
 local Bigfile = require("beast.libs.bigfile")
 local config = require("beast.libs.treesitter.config")
 
+local log = Log.get("treesitter")
+
 ---@class Beast.Treesitter
 local M = {}
 
@@ -36,16 +38,7 @@ local function has_parser(lang)
 	return ok
 end
 
---- Get the treesitter language for a buffer's filetype.
----@param buf number
----@return string?
-local function get_lang(buf)
-	local ft = vim.bo[buf].filetype
-	-- stylua: ignore
-	if ft == "" then return nil end
-	local ok, lang = pcall(vim.treesitter.language.get_lang, ft)
-	return ok and lang or ft
-end
+local get_lang = require("beast.libs.treesitter.parsers").get_lang
 
 -- Forward declaration (ensure_parser callback references start_buf)
 local start_buf
@@ -71,7 +64,8 @@ function M.ensure_parser(lang)
 	install.install(lang, parser_info.url, parser_info.revision, { location = parser_info.location, generate = parser_info.generate }, function(ok, err)
 		if not ok then
 			installing[lang] = nil -- allow retry on transient failures
-			vim.notify(string.format("[beast.treesitter] Failed to install parser for '%s': %s", lang, tostring(err)), vim.log.levels.WARN)
+			log.error("parser install failed", { name = lang, err = err })
+			Toast(string.format("Failed to install parser for '%s'", lang), vim.log.levels.WARN, { title = "Treesitter" })
 			return
 		end
 
@@ -121,7 +115,7 @@ local function apply_indentexpr(buf, lang)
 	-- stylua: ignore
 	if not ok or not query then return end
 
-	vim.bo[buf].indentexpr = "v:lua.require'beast.libs.treesitter.indent'.indentexpr()"
+	vim.bo[buf].indentexpr = require("beast.libs.treesitter.indent").indentexpr
 end
 
 --- Start treesitter highlighting (and optionally folding) for a buffer.
@@ -155,7 +149,7 @@ start_buf = function(buf)
 		local win = vim.fn.bufwinid(buf)
 		if win ~= -1 then
 			View.win.wo(win, "foldmethod", "expr")
-			View.win.wo(win, "foldexpr", "v:lua.vim.treesitter.foldexpr()")
+			View.win.wo(win, "foldexpr", vim.treesitter.foldexpr)
 		end
 	end
 

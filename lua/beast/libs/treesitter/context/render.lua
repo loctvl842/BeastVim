@@ -211,78 +211,54 @@ end
 -- CONTENT HIGHLIGHTING
 -- ===========================================================================
 
----@param buf_query vim.treesitter.highlighter.Query
----@param capture integer
----@return integer?
-local function get_hl(buf_query, capture)
-	---@diagnostic disable-next-line: invisible
-	if buf_query.get_hl_from_capture then
-		---@diagnostic disable-next-line: invisible
-		return buf_query:get_hl_from_capture(capture)
-	end
-	---@diagnostic disable-next-line: invisible
-	return buf_query.hl_cache[capture]
-end
-
 --- Re-create the source buffer's treesitter highlights inside the context
 --- buffer by replaying its captures against the pinned ranges.
 ---@param bufnr integer
 ---@param ctx_bufnr integer
 ---@param contexts Range4[]
 local function highlight_contexts(bufnr, ctx_bufnr, contexts)
-	local buf_highlighter = highlighter.active[bufnr]
-
 	copy_option("tabstop", bufnr, ctx_bufnr)
 
-	if not buf_highlighter then
+	if not highlighter.active[bufnr] then
 		-- No treesitter highlighting: fall back to legacy syntax via filetype.
 		copy_option("filetype", bufnr, ctx_bufnr)
 		return
 	end
 
-	buf_highlighter.tree:for_each_tree(function(tstree, ltree)
-		---@diagnostic disable-next-line: invisible
-		local buf_query = buf_highlighter:get_query(ltree:lang())
-		---@diagnostic disable-next-line: invisible
-		local query = buf_query:query()
-		if not query then
-			return
-		end
+	local offset = 0
+	for _, context in ipairs(contexts) do
+		local pri_offset = {} ---@type table<string, integer> per language tree, as each tree is a layer of its own
+		local start_row, end_row, end_col = context[1], context[3], context[4]
 
-		local offset = 0
-		for _, context in ipairs(contexts) do
-			local pri_offset = 0
-			local start_row, end_row, end_col = context[1], context[3], context[4]
-
-			for capture, node, metadata in query:iter_captures(tstree:root(), bufnr, start_row, end_row + 1) do
-				local range = vim.treesitter.get_range(node, bufnr, metadata[capture])
-				local nsrow, nscol, nerow, necol = range[1], range[2], range[4], range[5]
-
-				if nsrow >= start_row then
-					if is_after(nsrow, nscol, end_row, end_col) then
-						break
-					elseif is_after(nerow, necol, end_row, end_col) then
-						nerow, necol = end_row, end_col
-					end
-
-					local msrow = offset + (nsrow - start_row)
-					local merow = offset + (nerow - start_row)
-					local priority = tonumber(metadata.priority) or (vim.hl and vim.hl.priorities.treesitter) or vim.highlight.priorities.treesitter
-					local conceal = metadata.conceal or (metadata[capture] and metadata[capture].conceal)
-
-					add_extmark(ctx_bufnr, msrow, nscol, {
-						end_row = merow,
-						end_col = necol,
-						priority = priority + pri_offset,
-						hl_group = get_hl(buf_query, capture),
-						conceal = conceal,
-					})
-					pri_offset = pri_offset + 1
-				end
+		-- Ask for exactly the header: a row-only stop would also return the whole next row when the
+		-- header ends at column 0.
+		for _, cap in ipairs(vim.treesitter.get_captures(bufnr, { start_row, 0 }, { end_row, end_col })) do
+			-- `#offset!` moves a capture's range; `get_captures` reports the node's own range.
+			local range = cap.metadata[cap.id] and cap.metadata[cap.id].range
+			local nsrow, nscol, nerow, necol = cap.row, cap.col, cap.end_row, cap.end_col
+			if range then
+				nsrow, nscol, nerow, necol = range[1], range[2], range[3], range[4]
 			end
-			offset = offset + range_height(context)
+
+			-- Captures starting with `_` are helpers for predicates, never highlighted.
+			if nsrow >= start_row and cap.capture:sub(1, 1) ~= "_" then
+				if is_after(nerow, necol, end_row, end_col) then
+					nerow, necol = end_row, end_col
+				end
+
+				local n = pri_offset[cap.lang] or 0
+				pri_offset[cap.lang] = n + 1
+				add_extmark(ctx_bufnr, offset + (nsrow - start_row), nscol, {
+					end_row = offset + (nerow - start_row),
+					end_col = necol,
+					priority = (tonumber(cap.metadata.priority) or vim.hl.priorities.treesitter) + n,
+					hl_group = "@" .. cap.capture .. "." .. cap.lang,
+					conceal = cap.metadata.conceal or (cap.metadata[cap.id] and cap.metadata[cap.id].conceal),
+				})
+			end
 		end
-	end)
+		offset = offset + range_height(context)
+	end
 end
 
 --- Copy core (`nvim.*`) extmarks (diagnostics underlines, LSP semantic tokens,

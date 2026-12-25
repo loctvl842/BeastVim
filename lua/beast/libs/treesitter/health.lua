@@ -6,10 +6,10 @@ function M.check()
 	health.start("beast.libs.treesitter")
 
 	-- Check Neovim version
-	if vim.fn.has("nvim-0.12") == 1 then
-		health.ok("Neovim >= 0.12")
+	if vim.fn.has("nvim-0.13") == 1 then
+		health.ok("Neovim >= 0.13")
 	else
-		health.error("Neovim 0.12+ required for builtin treesitter support")
+		health.error("Neovim 0.13+ required for builtin treesitter support")
 		return
 	end
 

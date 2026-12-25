@@ -41,6 +41,15 @@ if not ok_view then
 end
 _G.View = View
 
+-- The installer takes a logger at module load (`Log.get`); the bench must not write a log file.
+local function noop() end
+local logger = { trace = noop, debug = noop, info = noop, warn = noop, error = noop }
+_G.Log = {
+	get = function()
+		return logger
+	end,
+}
+
 -- Seed a lua context query in a throwaway install dir so the loader resolves it
 -- without touching the user's real site dir or the network.
 local install = require("beast.libs.treesitter.install")
