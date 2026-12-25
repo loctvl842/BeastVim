@@ -29,15 +29,22 @@ t.describe("packer probe", function()
 			end
 			--- A sleeping fake git that writes its pid, and a way to see whether that process is gone.
 			_G.sleeper = function(tag)
-				_G.fake_git("echo $$ > " .. root .. "/" .. tag .. ".pid; exec sleep 7331")
+				_G.fake_git("echo $$ >> " .. root .. "/" .. tag .. ".pid; exec sleep 7331")
 			end
-			_G.pid = function(tag)
+			--- Every pid the fake git of `tag` has written so far (one line per run).
+			_G.pids = function(tag)
+				local out = {}
 				local f = io.open(root .. "/" .. tag .. ".pid")
-				local s = f and f:read("*l")
 				if f then
+					for line in f:lines() do
+						table.insert(out, tonumber(line))
+					end
 					f:close()
 				end
-				return s and tonumber(s)
+				return out
+			end
+			_G.pid = function(tag)
+				return _G.pids(tag)[1]
 			end
 			_G.alive = function(pid)
 				return vim.uv.kill(pid, 0) == 0
@@ -144,27 +151,26 @@ t.describe("packer probe", function()
 
 	t.it("cancel_all stops every running check", function()
 		t.eq(
-			{ gone = true, calls = 0 },
+			{ started = 2, gone = true, calls = 0 },
 			n.exec_lua(function()
 				_G.sleeper("slow")
 				_G.probe.start("a", "https://h/a", _G.record("a"))
 				_G.probe.start("b", "https://h/b", _G.record("b"))
 				vim.wait(5000, function()
-					return _G.pid("slow") ~= nil
+					return #_G.pids("slow") >= 2
 				end, 10)
-				-- both write the same pid file; every sleeper must be gone, so list them by command
-				local function sleepers()
-					return tonumber(vim.trim(vim.fn.system("pgrep -f 'sleep 7331' | wc -l")))
-				end
-				vim.wait(1000, function()
-					return sleepers() >= 2
-				end, 20)
+				local pids = _G.pids("slow")
 				_G.probe.cancel_all()
 				local gone = vim.wait(5000, function()
-					return sleepers() == 0
+					for _, pid in ipairs(pids) do
+						if _G.alive(pid) then
+							return false
+						end
+					end
+					return true
 				end, 20)
 				vim.wait(200)
-				return { gone = gone, calls = #_G.calls }
+				return { started = #pids, gone = gone, calls = #_G.calls }
 			end)
 		)
 	end)
