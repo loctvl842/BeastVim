@@ -250,9 +250,7 @@ function M.setup(opts)
 	-- Step 2: Run init functions for all plugins
 	for _, spec in ipairs(specs) do
 		if spec.init then
-			local ok, err = pcall(function()
-				profile.measure(spec.name, "config_ms", spec.init)
-			end)
+			local ok, err = profile.measure(spec.name, "config_ms", spec.init)
 			if not ok then
 				log.error("plugin init failed", { name = spec.name, err = err })
 				notice("Error in init for " .. spec.name .. ": " .. tostring(err), vim.log.levels.ERROR)
@@ -530,9 +528,7 @@ function M.lazy(mod, opts)
 	if opts.cond and not opts.cond() then return end
 
 	if opts.init then
-		local ok, err = pcall(function()
-			profile.measure(mod, "config_ms", opts.init)
-		end)
+		local ok, err = profile.measure(mod, "config_ms", opts.init)
 		if not ok then
 			log.error("lib init failed", { name = mod, err = err })
 			notice("Error in init for " .. mod .. ": " .. tostring(err), vim.log.levels.ERROR)

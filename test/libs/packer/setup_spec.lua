@@ -258,6 +258,43 @@ t.describe("packer setup", function()
 		end)
 	end)
 
+	t.describe("init step", function()
+		t.it("reports a failing plugin init and still sets up the others", function()
+			t.eq(
+				{
+					problems = { { level = "ERROR", msg = "Error in init for x: " } },
+					has_cause = true,
+					registered = true,
+					other_init_ran = true,
+				},
+				n.exec_lua(function()
+					local other = false
+					_G.setup({
+						{
+							name = "x",
+							init = function()
+								error("init boom")
+							end,
+						},
+						{
+							name = "y",
+							init = function()
+								other = true
+							end,
+						},
+					})
+					local state = require("beast.libs.packer.state")
+					return {
+						problems = _G.problems(#"Error in init for x: "),
+						has_cause = _G.problem_text(1):find("init boom", 1, true) ~= nil,
+						registered = state.plugins.x ~= nil and state.plugins.y ~= nil,
+						other_init_ran = other,
+					}
+				end)
+			)
+		end)
+	end)
+
 	t.describe("bookkeeping", function()
 		t.it("tracks an install from start to success", function()
 			t.eq(

@@ -37,4 +37,22 @@ t.describe("packer notice", function()
 			end)
 		)
 	end)
+
+	t.it("reports a failing packer.lazy init that runs before Toast exists", function()
+		t.eq(
+			{ { level = "ERROR", msg = "Error in init for beast.libs.demo: " } },
+			n.exec_lua(function()
+				_G.Toast = nil
+				package.preload["beast"] = function()
+					return { apply_highlights = function() end }
+				end
+				require("beast.libs.packer").lazy("beast.libs.demo", {
+					init = function()
+						error("early boom")
+					end,
+				})
+				return _G.problems(#"Error in init for beast.libs.demo: ")
+			end)
+		)
+	end)
 end)
