@@ -12,7 +12,7 @@ function M.check()
 		return
 	end
 
-	health.ok(("big when over %.1f MB, or average line over %d characters"):format(config.size / (1024 * 1024), config.line_length))
+	health.ok(("big when over %s, or average line over %d characters"):format(bigfile.human(config.size), config.line_length))
 
 	if _G.Toast then
 		health.ok("Toast available")
@@ -29,8 +29,13 @@ function M.check()
 	table.sort(off)
 	health.info("switched off for a big buffer: " .. table.concat(off, ", "))
 
-	local buf = vim.api.nvim_get_current_buf()
-	health.info(("current buffer: %s"):format(bigfile.is(buf) and "big" or "normal"))
+	local big = {}
+	for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+		if vim.api.nvim_buf_is_loaded(buf) and bigfile.is(buf) then
+			big[#big + 1] = bigfile.describe(buf)
+		end
+	end
+	health.info("big buffers: " .. (#big > 0 and table.concat(big, ", ") or "none"))
 end
 
 return M

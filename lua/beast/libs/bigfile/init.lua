@@ -62,7 +62,7 @@ function M.is(buf)
 	-- stylua: ignore
 	if not config.enabled or not api.nvim_buf_is_valid(buf) or not api.nvim_buf_is_loaded(buf) then return false end
 	-- stylua: ignore
-	if vim.bo[buf].buftype ~= "" or api.nvim_buf_get_name(buf) == "" then return false end
+	if api.nvim_buf_get_name(buf) == "" or api.nvim_get_option_value("buftype", { buf = buf }) ~= "" then return false end
 	hit = classify(buf)
 	-- stylua: ignore
 	if hit == nil then return false end
@@ -81,11 +81,19 @@ end
 ---Decimal units, as `ls` and the Finder report them.
 ---@param bytes integer
 ---@return string
-local function human(bytes)
+function M.human(bytes)
 	if bytes >= 1e6 then
 		return ("%.1f MB"):format(bytes / 1e6)
 	end
 	return ("%d KB"):format(math.max(1, math.floor(bytes / 1e3 + 0.5)))
+end
+
+---"name (size)" for a buffer's file, as the notice and health show it.
+---@param buf integer
+---@return string
+function M.describe(buf)
+	local name = api.nvim_buf_get_name(buf)
+	return ("%s (%s)"):format(vim.fn.fnamemodify(name, ":~:."), M.human(vim.fn.getfsize(name)))
 end
 
 ---@param buf integer
@@ -93,12 +101,7 @@ local function announce(buf)
 	-- stylua: ignore
 	if not config.notify or notified[buf] or not M.is(buf) then return end
 	notified[buf] = true
-	local name = api.nvim_buf_get_name(buf)
-	Toast(
-		("%s (%s) is large. Some features are disabled."):format(vim.fn.fnamemodify(name, ":~:."), human(vim.fn.getfsize(name))),
-		vim.log.levels.WARN,
-		{ title = "Big File" }
-	)
+	Toast(("%s is large. Some features are disabled."):format(M.describe(buf)), vim.log.levels.WARN, { title = "Big File" })
 end
 
 ---@param opts? Beast.Bigfile.Config

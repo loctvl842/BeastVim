@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: bigfile for Neovim 0.13</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; } section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th,td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; }
+  pre { background:#1c1b19; color:#e6e6e6; padding:10px 12px; border-radius:8px; font:12.5px/1.4 ui-monospace,Menlo,monospace; overflow-x:auto; }
+  .tag { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; color:var(--muted); margin-right:4px; }
+  .muted { color:var(--muted); font-size:14px; } li { margin:4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>Dev spec: bigfile for Neovim 0.13</h1>
+    <p>Three phases, one PR: a cheaper check for buffers that can never be big (P3), a truthful health check with one shared size formatter (P1), then docs. Detection, the notice and the switched-off features are unchanged. PM spec: <code>docs/pm-specs/bigfile-nvim-013.md</code>.</p>
+  </header>
+
+  <section data-spec="context">
+    <h2>Context</h2>
+    <p><code>is()</code> (<code>init.lua:55-70</code>) memoizes only named normal files. Every other buffer re-runs the full check on each <code>disabled()</code> call: <b>387 ns</b> measured, <code>vim.bo[buf].buftype</code> being 311 ns of it. Health (<code>health.lua:17,34-35</code>) prints the limit in binary MB and reports the <code>health://</code> buffer as "current buffer".</p>
+    <pre>-- after (init.lua, is())
+if api.nvim_buf_get_name(buf) == ""
+   or api.nvim_get_option_value("buftype", { buf = buf }) ~= "" then return false end
+-- after (health.lua)
+health.ok(("big when over %s, ..."):format(bigfile.human(config.size)))
+health.info("big buffers: " .. (#names > 0 and table.concat(names, ", ") or "none"))</pre>
+  </section>
+
+  <section data-spec="research">
+    <h2>Research</h2>
+    <ul>
+      <li><b>Repo</b>: <code>human()</code> is used only by <code>announce</code>. The spec has a case for an unnamed scratch buffer (<code>bigfile_spec.lua:81</code>) but none for a named <code>nofile</code> buffer or for health; its setup (<code>size = 1000</code>, <code>open</code> helper) is reused, and the <code>vim.health</code> stub pattern comes from the searchcount health specs.</li>
+      <li><b>Built-ins</b>: <code>nvim_get_option_value</code>, <code>nvim_buf_get_name</code>, <code>nvim_list_bufs</code>: stable, and the faster forms (measured).</li>
+      <li><b>Decision</b>: Use builtins, Reuse spec helpers, Build only the <code>human</code> export.</li>
+    </ul>
+  </section>
+
+  <section data-spec="architecture-changes">
+    <h2>Files</h2>
+    <table>
+      <tr><th>Path</th><th>Phase</th><th>What</th></tr>
+      <tr><td><code>lua/beast/libs/bigfile/init.lua</code></td><td>1, 2</td><td>cheaper <code>is()</code> order; export <code>M.human</code></td></tr>
+      <tr><td><code>lua/beast/libs/bigfile/health.lua</code></td><td>2</td><td>limit in the toast's unit; list big buffers</td></tr>
+      <tr><td><code>test/libs/bigfile/bigfile_spec.lua</code></td><td>1, 2</td><td>named nofile buffer; health specs</td></tr>
+      <tr><td><code>docs/CODEMAP/libraries.md</code></td><td>3</td><td>bigfile section</td></tr>
+      <tr><td><code>nvim-0.13/TRACKER.md</code></td><td>3</td><td>bigfile row to done</td></tr>
+    </table>
+  </section>
+
+  <section data-spec="phases">
+    <h2>Phases</h2>
+    <div class="card" data-spec="phase-1">
+      <h3>Phase 1 - Cheaper eligibility check <span class="tag">PM change 1 / P3</span><span class="tag">risk low</span></h3>
+      <ol>
+        <li data-spec="phase-1-step-1"><code>init.lua</code> <code>is()</code>: name check first (20 ns), then <code>nvim_get_option_value("buftype", {buf=buf})</code> (124 ns) instead of <code>vim.bo[buf].buftype</code> (311 ns). Same result; still not memoized (name and <code>buftype</code> can change).</li>
+        <li data-spec="phase-1-step-2">Spec: "is false for a named nofile buffer" (scratch buffer with a name and a very long line), the branch the new order reaches second.</li>
+      </ol>
+      <p class="muted">Commits: <code>perf(bigfile): rule out unnamed and special buffers with the cheaper calls first</code>, <code>test(bigfile): cover a named nofile buffer</code></p>
+    </div>
+    <div class="card" data-spec="phase-2">
+      <h3>Phase 2 - Truthful health check <span class="tag">PM change 2 / P1</span><span class="tag">risk low</span></h3>
+      <ol>
+        <li data-spec="phase-2-step-1"><code>init.lua</code>: <code>human()</code> becomes <code>M.human(bytes)</code>; <code>announce</code> uses it (one copy).</li>
+        <li data-spec="phase-2-step-2"><code>health.lua</code>: limit via <code>bigfile.human(config.size)</code>; replace "current buffer" by "big buffers: ..." (loaded buffers with <code>bigfile.is</code>, name plus size, or <code>none</code>).</li>
+        <li data-spec="phase-2-step-3">Health specs with a recorded <code>vim.health</code> stub: none, one big file listed with the formatter's size, limit text, <code>enabled = false</code> warning unchanged.</li>
+      </ol>
+      <p class="muted">Commits: <code>refactor(bigfile): export the size formatter</code>, <code>fix(bigfile): health lists the big buffers and uses the toast's unit</code>, <code>test(bigfile): cover the health check</code></p>
+    </div>
+    <div class="card" data-spec="phase-3">
+      <h3>Phase 3 - Docs and tracker <span class="tag">risk low</span></h3>
+      <ol>
+        <li data-spec="phase-3-step-1">CODEMAP bigfile section: <code>human(bytes)</code>, health lists big buffers (anchored, asserted slice for the edit).</li>
+        <li data-spec="phase-3-step-2">Tracker row <code>done</code>, scope <code>bigfile-nvim-013 (#PR)</code>; Notes: P2 deferred, rejected items with measurements, the <code>vim.bo[buf]</code> lead for hot-path libs.</li>
+      </ol>
+      <p class="muted">Commits: <code>docs(codemap): bigfile health and formatter</code>, <code>docs(nvim-0.13): mark the bigfile lib done</code></p>
+    </div>
+  </section>
+
+  <section data-spec="testing-strategy">
+    <h2>Testing</h2>
+    <ul>
+      <li><code>make test TEST_FILE=test/libs/bigfile</code> after every phase (44 now, plus 4 new). <code>make test-parallel</code> and <code>stylua --check</code> before the PR.</li>
+      <li>No bench exists. Re-run the review's micro-benchmark (scratch, not committed): unnamed <code>disabled()</code> about 387 to about 60 ns, named nofile about 387 to about 200 ns; record in Completed.</li>
+      <li>Manual in <code>NVIM_APPNAME=BeastVim-bigfile-nvim-013 nvim</code>: PM scenarios 1 to 4.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success-criteria">
+    <h2>Success criteria</h2>
+    <ul>
+      <li>&#9744; Detection, notice and switched-off features unchanged; 44 existing specs pass.</li>
+      <li>&#9744; Health uses the notice's unit and lists open big buffers or "none".</li>
+      <li>&#9744; Never-big buffers answered faster, same answer; numbers recorded.</li>
+      <li>&#9744; New specs, <code>make test-parallel</code> and stylua green.</li>
+      <li>&#9744; CODEMAP true; tracker row <code>done</code> with P2, rejected items and the lead.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
