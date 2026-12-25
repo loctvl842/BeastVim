@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798216367943,
+  "lastUpdate": 1798216384406,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5183,6 +5183,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 51.303674,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "45dc533cdee42ead8cc744a234b7a5cd33532949",
+          "message": "Merge pull request #38 from loctvl842/feat/packer-nvim-013\n\nfeat(packer): neovim 0.13 upgrade, faster first window and a cancellable update probe",
+          "timestamp": "2026-12-25T23:32:38+07:00",
+          "tree_id": "c3486f5f40115037b8f68fa37491ed835d5b06fe",
+          "url": "https://github.com/loctvl842/BeastVim/commit/45dc533cdee42ead8cc744a234b7a5cd33532949"
+        },
+        "date": 1798216383432,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 47.95356155,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 44.651272000000006,
             "unit": "ms"
           }
         ]
