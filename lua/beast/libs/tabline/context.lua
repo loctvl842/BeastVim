@@ -1,6 +1,8 @@
 local buffers_mod = require("beast.libs.tabline.buffers")
 local config = require("beast.libs.tabline.config")
+local icons_mod = require("beast.libs.tabline.icons")
 local name_mod = require("beast.libs.tabline.name")
+local truncate = require("beast.libs.tabline.truncate")
 
 local ok_devicons, devicons = pcall(require, "nvim-web-devicons")
 
@@ -32,25 +34,43 @@ end
 
 local M = {}
 
+--- Entries kept by the icon cache before it starts again from empty.
+M.icon_cache_max = 256
+
+--- Icon lookups, by full name and filetype (the only inputs of the lookup). A lookup costs
+--- about 13 us per buffer and the answer practically never changes between two rebuilds.
+---@type table<string, Beast.Tabline.IconInfo>
+local icon_cache = {}
+local icon_cache_size = 0
+local icon_cache_generation = -1
+
+--- Forget every cached icon (the colors depend on the colorscheme and 'background').
+function M.clear_icon_cache()
+	icon_cache = {}
+	icon_cache_size = 0
+end
+
 ---@class Beast.Tabline.DiagSummary
 ---@field severity integer Highest severity present (1=ERROR … 4=HINT)
 ---@field count integer Total diagnostics on this buffer
 ---@field errors table<integer, integer> Per-severity counts
 
---- Build a diag_by_buf table from a single global vim.diagnostic.get() walk.
+--- Build a diag_by_buf table for the listed buffers from the diagnostic counts (buffers without
+--- diagnostics get no entry). Counting per listed buffer scales with the bar, where walking every
+--- diagnostic of every buffer scales with the whole workspace.
+---@param listed integer[]
 ---@return table<integer, Beast.Tabline.DiagSummary>
-local function build_diag_by_buf()
+local function build_diag_by_buf(listed)
 	local by_buf = {}
-	for _, d in ipairs(vim.diagnostic.get()) do
-		local entry = by_buf[d.bufnr]
-		if not entry then
-			entry = { severity = d.severity, count = 0, errors = {} }
-			by_buf[d.bufnr] = entry
-		end
-		entry.count = entry.count + 1
-		entry.errors[d.severity] = (entry.errors[d.severity] or 0) + 1
-		if d.severity < entry.severity then
-			entry.severity = d.severity
+	for _, bufnr in ipairs(listed) do
+		local errors = vim.diagnostic.count(bufnr)
+		if next(errors) then
+			local severity, count = vim.diagnostic.severity.HINT, 0
+			for sev, n in pairs(errors) do
+				count = count + n
+				severity = math.min(severity, sev)
+			end
+			by_buf[bufnr] = { severity = severity, count = count, errors = errors }
 		end
 	end
 	return by_buf
@@ -59,6 +79,7 @@ end
 ---@class Beast.Tabline.IconInfo
 ---@field icon string
 ---@field color? string
+---@field width integer Display width of the icon
 
 ---@class Beast.Tabline.Context
 ---@field columns integer
@@ -101,33 +122,41 @@ function M.build(state)
 	-- Pre-compute icon data for all buffers
 	local icons_by_buf = {}
 	if ok_devicons then
+		if icon_cache_generation ~= icons_mod._generation or icon_cache_size > M.icon_cache_max then
+			icon_cache_generation = icons_mod._generation
+			M.clear_icon_cache()
+		end
 		for _, bufnr in ipairs(listed) do
 			local fullname = raw_names[bufnr]
-			local filename = fullname:match("[^/]+$") or ""
-			local ext = filename:match("%.([^%.]+)$") or ""
-			local icon, color
-			if filename ~= "" then
-				icon, color = devicons.get_icon_color(filename, ext, { default = false })
-			end
-			if not icon then
-				local ok_ft, ft = pcall(function()
-					return vim.bo[bufnr].filetype
-				end)
-				if ok_ft and ft and ft ~= "" and devicons.get_icon_color_by_filetype then
+			local ft = vim.api.nvim_get_option_value("filetype", { buf = bufnr })
+			local key = fullname .. "\0" .. ft
+			local info = icon_cache[key]
+			if not info then
+				local filename = vim.fs.basename(fullname)
+				local ext = filename:match("%.([^%.]+)$") or ""
+				local icon, color
+				if filename ~= "" then
+					icon, color = devicons.get_icon_color(filename, ext, { default = false })
+				end
+				if not icon and ft ~= "" and devicons.get_icon_color_by_filetype then
 					icon, color = devicons.get_icon_color_by_filetype(ft, { default = false })
 				end
+				if not icon then
+					icon, color = devicons.get_icon_color(filename, ext, { default = true })
+				end
+				icon = icon or ""
+				info = { icon = icon, color = color, width = truncate.displaywidth(icon) }
+				icon_cache[key] = info
+				icon_cache_size = icon_cache_size + 1
 			end
-			if not icon then
-				icon, color = devicons.get_icon_color(filename, ext, { default = true })
-			end
-			icons_by_buf[bufnr] = { icon = icon or "", color = color }
+			icons_by_buf[bufnr] = info
 		end
 	end
 
 	-- Pre-compute modified state for all buffers
 	local modified_by_buf = {}
 	for _, bufnr in ipairs(listed) do
-		modified_by_buf[bufnr] = vim.bo[bufnr].modified
+		modified_by_buf[bufnr] = vim.api.nvim_get_option_value("modified", { buf = bufnr })
 	end
 
 	-- Resolve effective active buffer
@@ -163,17 +192,22 @@ function M.build(state)
 		visible_bufs[vim.api.nvim_win_get_buf(w)] = true
 	end
 
-	-- Diagnostics: single global walk with insert-mode skip
-	local diag_by_buf
-	local mode = vim.api.nvim_get_mode().mode
-	local in_insert = mode:find("^[iR]") ~= nil
-	local diag_config = vim.diagnostic.config() or {}
-	if in_insert and diag_config.update_in_insert == false and state.last_diag_by_buf then
-		diag_by_buf = state.last_diag_by_buf
-	else
-		diag_by_buf = build_diag_by_buf()
-		state.last_diag_by_buf = diag_by_buf
+	-- Diagnostics: counted again only when they changed (DiagnosticChanged marks `diag_dirty`) or
+	-- when the listed buffers did; every other rebuild (BufEnter, WinResized, ...) reuses the last
+	-- counts. In insert mode with 'update_in_insert' off the last counts stay on screen (the badge
+	-- must not change while typing); `diag_dirty` stays set, so the next rebuild after Insert counts.
+	local diag_key = table.concat(listed, ",")
+	if state.diag_dirty ~= false or state.last_diag_key ~= diag_key or not state.last_diag_by_buf then
+		local frozen = state.last_diag_by_buf ~= nil
+			and vim.api.nvim_get_mode().mode:find("^[iR]") ~= nil
+			and (vim.diagnostic.config() or {}).update_in_insert == false
+		if not frozen then
+			state.last_diag_by_buf = build_diag_by_buf(listed)
+			state.last_diag_key = diag_key
+			state.diag_dirty = false
+		end
 	end
+	local diag_by_buf = state.last_diag_by_buf
 
 	-- Tabpages
 	local tabpages = vim.api.nvim_list_tabpages()
@@ -215,7 +249,6 @@ function M.build(state)
 	local toggle_button = require("beast.libs.tabline.sections.toggle_button")
 	local visibility = require("beast.libs.tabline.sections.visibility")
 	local pid_section = require("beast.libs.tabline.sections.pid")
-	local truncate = require("beast.libs.tabline.truncate")
 
 	local pid_width = config.show_pid and pid_section.width() or 0
 

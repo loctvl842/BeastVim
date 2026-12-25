@@ -5,7 +5,7 @@ local M = {}
 ---@param fullname string
 ---@return string
 local function compute_tail(fullname)
-	local tail = fullname:match("[^/]+$")
+	local tail = vim.fs.basename(fullname)
 	if tail and tail ~= "" then
 		return tail
 	end
@@ -24,12 +24,11 @@ local function compute_tail(fullname)
 	return "[No Name]"
 end
 
---- Build unique display names for all buffers in a single O(N) pass.
---- Returns a table mapping bufnr → disambiguated name string.
----@param buffers integer[] List of buffer numbers
----@param raw_names? table<integer, string> Pre-fetched buffer names (optional)
----@return table<integer, string> names_by_buf
-function M.build_names(buffers, raw_names)
+--- Disambiguate the names of `buffers`: group by tail, then add the shortest unique parent prefix.
+---@param buffers integer[]
+---@param raw_names? table<integer, string>
+---@return table<integer, string>
+local function compute_names(buffers, raw_names)
 	-- Group buffers by their tail filename
 	local by_tail = {}
 	local tails = {}
@@ -98,6 +97,38 @@ function M.build_names(buffers, raw_names)
 	return result
 end
 
+-- The last result: the open buffers and their names rarely change between two rebuilds
+-- (BufEnter, WinResized and diagnostics all rebuild the bar), and the disambiguation costs
+-- about 20 us for 16 buffers.
+---@type string?
+local last_key
+---@type table<integer, string>?
+local last_result
+
+--- Build unique display names for all buffers.
+--- Returns a table mapping bufnr → disambiguated name string. The table is the caller's to change
+--- (the buffer list shortens the edge cells in place), so a reused result is handed out as a copy.
+---@param buffers integer[] List of buffer numbers
+---@param raw_names? table<integer, string> Pre-fetched buffer names (optional)
+---@return table<integer, string> names_by_buf
+function M.build_names(buffers, raw_names)
+	local parts = {}
+	for i, bufnr in ipairs(buffers) do
+		parts[i] = bufnr .. "\0" .. (raw_names and raw_names[bufnr] or vim.api.nvim_buf_get_name(bufnr))
+	end
+	local key = table.concat(parts, "\1")
+	if key ~= last_key or not last_result then
+		last_result = compute_names(buffers, raw_names)
+		last_key = key
+	end
+
+	local copy = {}
+	for bufnr, name in pairs(last_result) do
+		copy[bufnr] = name
+	end
+	return copy
+end
+
 --- Truncate a text to a target display width with leading ellipsis.
 ---@param text string
 ---@param max_width integer
@@ -117,7 +148,7 @@ function M.truncate_text(text, max_width)
 	end
 
 	-- Slow path: multibyte characters
-	local total_width = vim.fn.strdisplaywidth(text)
+	local total_width = vim.api.nvim_strwidth(text)
 	-- stylua: ignore
 	if total_width <= max_width then return text end
 
@@ -132,7 +163,7 @@ function M.truncate_text(text, max_width)
 		-- stylua: ignore
 		if current_width <= (max_width - 1) then break end
 		local char = vim.fn.strcharpart(text, i, 1)
-		current_width = current_width - vim.fn.strdisplaywidth(char)
+		current_width = current_width - vim.api.nvim_strwidth(char)
 		start_index = i + 1
 	end
 
@@ -158,7 +189,7 @@ function M.truncate_text_end(text, max_width)
 	end
 
 	-- Slow path: multibyte characters
-	local total_width = vim.fn.strdisplaywidth(text)
+	local total_width = vim.api.nvim_strwidth(text)
 	-- stylua: ignore
 	if total_width <= max_width then return text end
 
@@ -171,7 +202,7 @@ function M.truncate_text_end(text, max_width)
 
 	for i = 0, chars - 1 do
 		local char = vim.fn.strcharpart(text, i, 1)
-		local char_w = vim.fn.strdisplaywidth(char)
+		local char_w = vim.api.nvim_strwidth(char)
 		if current_width + char_w > (max_width - 1) then
 			break
 		end

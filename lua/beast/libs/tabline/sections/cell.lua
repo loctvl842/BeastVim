@@ -103,7 +103,7 @@ function M.render(bufnr, ctx)
 	local is_edge_trimmed = ctx.edge_trim_bufs and ctx.edge_trim_bufs[bufnr]
 	local is_compact = ctx.edge_trim_compact and ctx.edge_trim_compact[bufnr]
 	if config.min_cell_width > 0 and not is_edge_trimmed and not is_compact then
-		local icon_w = displaywidth(icon) + 1 -- icon + space
+		local icon_w = (icon_info and icon_info.width or displaywidth(icon)) + 1 -- icon + space
 		local name_w = displaywidth(display_name)
 		local close_w = 2 -- " 󰅖" or "  "
 		local pads = 2 -- leading spaces in body (gap after right-aligned separator)

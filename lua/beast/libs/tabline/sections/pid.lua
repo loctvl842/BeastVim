@@ -27,7 +27,7 @@ end
 --- Render the PID section (right-most tabline item).
 ---@return string
 function M.render()
-	return "%#BeastTLPid#" .. " " .. config.show_pid_prefix .. pid_text() .. " "
+	return "%#BeastTlPid#" .. " " .. config.show_pid_prefix .. pid_text() .. " "
 end
 
 return M

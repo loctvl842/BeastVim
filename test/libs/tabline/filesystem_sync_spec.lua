@@ -266,4 +266,133 @@ t.describe("tabline filesystem sync", function()
 			t.eq(true, removed_after("ShellCmdPost"))
 		end)
 	end)
+
+	-- Neovim 0.13 watches files ('autoread'), so an outside delete or rename reaches us as a
+	-- FileChangedShell event right away, without waiting for FocusGained.
+	t.describe("live sync (FileChangedShell)", function()
+		t.before_each(function()
+			n.exec_lua(function()
+				-- The watcher is a runtime plugin that the harness (-u NONE) skips; the editor loads it.
+				-- _set_debounce is private to that plugin: update this if a 0.13.x runtime renames it.
+				require("nvim.autoread")._set_debounce(20)
+				require("nvim.autoread").enable()
+				require("beast.libs.tabline").setup({})
+				_G.gone = function(path)
+					return vim.fn.bufnr(path) == -1
+				end
+			end)
+		end)
+
+		t.it("removes the buffer of a file deleted from outside, without a focus event", function()
+			t.eq(
+				{ true, true },
+				n.exec_lua(function()
+					local keep = _G.make_file("keep.txt", "k")
+					local stale = _G.make_file("stale.txt", "s")
+					vim.cmd.edit(stale)
+					vim.cmd.edit(keep)
+					vim.wait(300) -- the watchers start on the next loop turns
+					os.remove(stale)
+					local removed = vim.wait(5000, function()
+						return _G.gone(stale)
+					end, 50)
+					return { removed, vim.fn.bufnr(keep) ~= -1 }
+				end)
+			)
+		end)
+
+		t.it("rewires a same-folder rename to the new path", function()
+			t.eq(
+				true,
+				n.exec_lua(function()
+					local old = _G.make_file("old.txt", "o")
+					vim.cmd.edit(old)
+					local buf = vim.api.nvim_get_current_buf()
+					local new = _G.dir .. "/new.txt"
+					vim.wait(300)
+					os.rename(old, new)
+					return vim.wait(5000, function()
+						return vim.api.nvim_buf_get_name(buf) == new
+					end, 50)
+				end)
+			)
+		end)
+
+		t.it("keeps a modified buffer whose file was deleted, while removing the unmodified one", function()
+			t.eq(
+				{ true, true, true },
+				n.exec_lua(function()
+					local edited = _G.make_file("edited.txt", "e")
+					local plain = _G.make_file("plain.txt", "p")
+					vim.cmd.edit(plain)
+					vim.cmd.edit(edited)
+					vim.api.nvim_buf_set_lines(0, 0, -1, false, { "unsaved" })
+					vim.wait(300)
+					os.remove(edited)
+					os.remove(plain)
+					-- plain going away proves the handler ran; edited must have survived the same pass
+					local plain_gone = vim.wait(5000, function()
+						return _G.gone(plain)
+					end, 50)
+					vim.wait(200)
+					return { plain_gone, vim.fn.bufnr(edited) ~= -1, vim.bo[vim.fn.bufnr(edited)].modified }
+				end)
+			)
+		end)
+
+		t.it("keeps a choice another handler made", function()
+			t.eq(
+				"reload",
+				n.exec_lua(function()
+					-- Handlers run in registration order: put a "reload" handler before the tabline's.
+					vim.api.nvim_del_augroup_by_name("BeastTabline")
+					vim.api.nvim_create_autocmd("FileChangedShell", {
+						callback = function()
+							vim.v.fcs_choice = "reload"
+						end,
+					})
+					package.loaded["beast.libs.tabline"] = nil
+					require("beast.libs.tabline").setup({})
+					local path = _G.make_file("chosen.txt", "c")
+					vim.cmd.edit(path)
+					vim.api.nvim_buf_set_lines(0, 0, -1, false, { "unsaved" })
+					local final
+					vim.api.nvim_create_autocmd("FileChangedShell", {
+						callback = function()
+							final = vim.v.fcs_choice
+						end,
+					})
+					vim.fn.writefile({ "changed outside" }, path)
+					vim.uv.fs_utime(path, os.time() + 10, os.time() + 10)
+					vim.cmd.checktime()
+					vim.wait(200)
+					return final
+				end)
+			)
+		end)
+
+		t.it("leaves Neovim's own handling in place for every reason", function()
+			-- A later FileChangedShell handler sees v:fcs_choice = "ask" (the default prompt) for a
+			-- conflict, and a conflict is not treated as a delete.
+			t.eq(
+				{ "conflict", "ask", true },
+				n.exec_lua(function()
+					local path = _G.make_file("conflict.txt", "c")
+					vim.cmd.edit(path)
+					vim.api.nvim_buf_set_lines(0, 0, -1, false, { "unsaved" })
+					local reason, choice
+					vim.api.nvim_create_autocmd("FileChangedShell", {
+						callback = function()
+							reason, choice = vim.v.fcs_reason, vim.v.fcs_choice
+						end,
+					})
+					vim.fn.writefile({ "changed outside" }, path)
+					vim.uv.fs_utime(path, os.time() + 10, os.time() + 10) -- a newer mtime, as a real edit has
+					vim.cmd.checktime()
+					vim.wait(200)
+					return { reason, choice, vim.fn.bufnr(path) ~= -1 }
+				end)
+			)
+		end)
+	end)
 end)

@@ -12,9 +12,17 @@
 -- =========================================================================
 
 local FAIL_THRESHOLD_US = 1000 -- 1 ms full-bar render
-local WARN_THRESHOLD_US = 50 -- soft target — anything slower is suspicious
+-- Soft target with devicons and 16 buffers. Baseline on 0.13.0 before the 0.13 upgrade: 356 us
+-- cold (the old 50 us target was set on a bar without icons).
+local WARN_THRESHOLD_US = 150
 local RENDERS_PER_RUN = 1000
 local RUNS = 3
+-- nvim-web-devicons is what the real tabline calls for every icon (context.lua loads it once at
+-- module load). Without it the bench measures a bar with no icon lookups, about 6x cheaper.
+local DEVICONS_PATHS = {
+	"~/.local/share/BeastVim/site/pack/core/opt/nvim-web-devicons",
+	"~/.local/share/nvim/lazy/nvim-web-devicons",
+}
 local BUFFERLINE_PATHS = {
 	"~/.local/share/LazyVim/lazy/bufferline.nvim",
 	"~/.local/share/nvim/lazy/bufferline.nvim",
@@ -26,6 +34,16 @@ local BUFFERLINE_PATHS = {
 
 vim.opt.runtimepath:prepend(vim.fn.getcwd())
 package.path = "./lua/?.lua;./lua/?/init.lua;" .. package.path
+
+-- Must be on the runtimepath before the tabline module loads.
+local devicons = "off"
+for _, p in ipairs(DEVICONS_PATHS) do
+	if vim.fn.isdirectory(vim.fn.expand(p)) == 1 then
+		vim.opt.runtimepath:prepend(vim.fn.expand(p))
+		devicons = "on"
+		break
+	end
+end
 
 -- Stub globals so highlights resolve (real config not loaded).
 _G.Theme = {
@@ -75,6 +93,12 @@ local test_files = {
 	"lua/beast/libs/tabline/truncate.lua",
 	"lua/beast/libs/tabline/sections/cell.lua",
 	"lua/beast/libs/tabline/sections/buffer_list.lua",
+	"lua/beast/libs/tabline/health.lua",
+	"lua/beast/libs/tabline/sections/offset.lua",
+	"lua/beast/libs/tabline/sections/pid.lua",
+	"lua/beast/libs/tabline/sections/tabpages.lua",
+	"lua/beast/libs/tabline/sections/toggle_button.lua",
+	"lua/beast/libs/tabline/sections/visibility.lua",
 }
 for _, f in ipairs(test_files) do
 	local ok_edit = pcall(vim.cmd.edit, f)
@@ -144,6 +168,7 @@ local beast_cold_us = bench(function()
 	tabline._invalidate()
 	tabline.render()
 end)
+print("devicons=" .. devicons)
 print(string.format("Beast (cold) %.2f µs/render  (%d bufs, mean of %d×%d)", beast_cold_us, #test_files, RUNS, RENDERS_PER_RUN))
 
 -- Hot render: cached path (no events between redraws)
@@ -151,6 +176,23 @@ local beast_hot_us = bench(function()
 	tabline.render()
 end)
 print(string.format("Beast (hot)  %.2f µs/render  (%d bufs, mean of %d×%d)", beast_hot_us, #test_files, RUNS, RENDERS_PER_RUN))
+
+-- Cold render right after a DiagnosticChanged event with 100 diagnostics on every buffer (an LSP
+-- that just published): the diagnostics are counted again. Other rebuilds reuse the last counts.
+local ns = vim.api.nvim_create_namespace("bench-tabline")
+for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+	local diags = {}
+	for i = 1, 100 do
+		diags[i] = { lnum = 0, col = 0, severity = (i % 4) + 1, message = "bench" }
+	end
+	vim.diagnostic.set(ns, buf, diags)
+end
+local beast_cold_diag_us = bench(function()
+	tabline._invalidate(true)
+	tabline.render()
+end)
+print(string.format("Beast (cold, 100 diagnostics per buffer) %.2f µs/render", beast_cold_diag_us))
+vim.diagnostic.reset(ns)
 
 -- Use cold render for the primary metric (worst case)
 local beast_us = beast_cold_us
@@ -196,8 +238,11 @@ end
 
 print(
 	string.format(
-		"BENCH name=tabline beast=%.2fus bufferline=%s ratio=%s threshold=%dus",
+		"BENCH name=tabline beast=%.2fus diag=%.2fus bufs=%d devicons=%s bufferline=%s ratio=%s threshold=%dus",
 		beast_us,
+		beast_cold_diag_us,
+		#test_files,
+		devicons,
 		bufferline_us and string.format("%.2fus", bufferline_us) or "n/a",
 		ratio_str,
 		FAIL_THRESHOLD_US

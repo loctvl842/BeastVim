@@ -18,10 +18,13 @@ M.meta = { name = "tabline", description = "Tabline with buffer list and tabpage
 ---@field last_active_bufnr? integer
 ---@field augroup? integer
 ---@field last_diag_by_buf? table<integer, Beast.Tabline.DiagSummary>
+---@field last_diag_key? string Listed buffers `last_diag_by_buf` was counted for
+---@field diag_dirty boolean Diagnostics changed since `last_diag_by_buf` was counted
 ---@field last_visible_buffers? integer[]
 ---@field last_left_hidden? integer
 ---@field last_right_hidden? integer
 ---@field dirty boolean
+---@field redraw_pending boolean A scheduled `redrawtabline` is already queued
 ---@field cached_output? string
 ---@field cached_columns? integer
 ---@field icon_generation integer
@@ -31,10 +34,13 @@ local state = {
 	last_active_bufnr = nil,
 	augroup = nil,
 	last_diag_by_buf = nil,
+	last_diag_key = nil,
+	diag_dirty = true,
 	last_visible_buffers = {},
 	last_left_hidden = 0,
 	last_right_hidden = 0,
 	dirty = true,
+	redraw_pending = false,
 	cached_output = nil,
 	cached_columns = nil,
 	icon_generation = 0,
@@ -43,6 +49,21 @@ local state = {
 --- Mark tabline as dirty so the next render() call rebuilds.
 local function invalidate()
 	state.dirty = true
+end
+
+--- Mark the tabline dirty and ask for one redraw. Every event of the same tick shares the
+--- single scheduled `redrawtabline` (a `:bnext` fires several events, a burst of diagnostics
+--- many more, and each separate request costs a command parse plus a forced redraw).
+local function request_redraw()
+	state.dirty = true
+	if state.redraw_pending then
+		return
+	end
+	state.redraw_pending = true
+	vim.schedule(function()
+		state.redraw_pending = false
+		vim.cmd("redrawtabline")
+	end)
 end
 
 --- Idempotent autocmd registration.
@@ -73,24 +94,31 @@ local function ensure_autocmds()
 		end,
 	})
 
-	-- DiagnosticChanged: coalesce via vim.schedule
+	-- Events that change what the bar shows. The callbacks ignore the autocmd args so that
+	-- `request_redraw` is never called with an event table.
+	local function on_change()
+		request_redraw()
+	end
+
 	vim.api.nvim_create_autocmd("DiagnosticChanged", {
 		group = state.augroup,
 		callback = function()
-			invalidate()
-			vim.schedule(function()
-				vim.cmd("redrawtabline")
-			end)
+			state.diag_dirty = true
+			request_redraw()
+		end,
+	})
+
+	-- The icon colors depend on 'background': drop the cached icons, then rebuild.
+	vim.api.nvim_create_autocmd("OptionSet", {
+		group = state.augroup,
+		pattern = "background",
+		callback = function()
+			context.clear_icon_cache()
+			request_redraw()
 		end,
 	})
 
 	-- Layout-changing events (ColorScheme invalidates so icon highlights rebuild with new palette)
-	local function on_layout_change()
-		invalidate()
-		vim.schedule(function()
-			vim.cmd("redrawtabline")
-		end)
-	end
 	vim.api.nvim_create_autocmd({
 		"BufWinEnter",
 		"BufWinLeave",
@@ -101,12 +129,13 @@ local function ensure_autocmds()
 		"BufFilePost",
 		"VimResized",
 		"TabEnter",
+		"TabMoved",
 		"ColorScheme",
 	}, {
 		group = state.augroup,
-		callback = on_layout_change,
+		callback = on_change,
 	})
-	Util.modified.on_change(state.augroup, on_layout_change)
+	Util.modified.on_change(state.augroup, on_change)
 
 	-- Redraw the visibility toggle buttons on change, whether toggled from
 	-- here, Explorer, Finder, or the global keymaps — single refresh path
@@ -114,24 +143,40 @@ local function ensure_autocmds()
 	vim.api.nvim_create_autocmd("User", {
 		group = state.augroup,
 		pattern = "BeastVisibilityChanged",
-		callback = function()
-			invalidate()
-			vim.schedule(function()
-				vim.cmd("redrawtabline")
-			end)
-		end,
+		callback = on_change,
 	})
 
 	-- Sync buffers after external delete/rename (rewire rename, drop true deletes)
+	local function sync_buffers()
+		if buffers_mod.cleanup_stale() then
+			request_redraw()
+		end
+	end
 	vim.api.nvim_create_autocmd({ "FocusGained", "ShellCmdPost" }, {
 		group = state.augroup,
+		callback = sync_buffers,
+	})
+
+	-- 0.13 watches 'autoread' files, so an outside delete or rename reaches us here at once instead
+	-- of at the next FocusGained. A FileChangedShell handler replaces Neovim's own warning and
+	-- prompt, so hand every case back with "ask" (the default) unless another handler chose. Buffers cannot be deleted inside
+	-- the event, and git checkouts delete many files at once: one scheduled sync serves them all.
+	local sync_pending = false
+	vim.api.nvim_create_autocmd("FileChangedShell", {
+		group = state.augroup,
 		callback = function()
-			if buffers_mod.cleanup_stale() then
-				invalidate()
-				vim.schedule(function()
-					vim.cmd("redrawtabline")
-				end)
+			-- keep a choice another handler already made ("reload", "edit")
+			if vim.v.fcs_choice == "" then
+				vim.v.fcs_choice = "ask"
 			end
+			if vim.v.fcs_reason ~= "deleted" or sync_pending then
+				return
+			end
+			sync_pending = true
+			vim.schedule(function()
+				sync_pending = false
+				sync_buffers()
+			end)
 		end,
 	})
 end
@@ -339,7 +384,11 @@ function M.get_truncation_counts()
 end
 
 --- Mark the tabline cache as dirty (for benchmarking and external invalidation).
-function M._invalidate()
+---@param diagnostics? boolean Also count the diagnostics again, as after a DiagnosticChanged event
+function M._invalidate(diagnostics)
+	if diagnostics then
+		state.diag_dirty = true
+	end
 	invalidate()
 end
 
