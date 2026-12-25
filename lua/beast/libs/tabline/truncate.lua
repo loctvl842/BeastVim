@@ -8,7 +8,7 @@ local M = {}
 function M.displaywidth(s)
 	-- stylua: ignore
 	if not s:find("[\128-\255]") then return #s end
-	return vim.fn.strdisplaywidth(s)
+	return vim.api.nvim_strwidth(s)
 end
 
 local displaywidth = M.displaywidth

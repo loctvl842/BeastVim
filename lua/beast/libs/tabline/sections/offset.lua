@@ -12,7 +12,7 @@ function M.render(ctx)
 	local width = ctx.sidebar_width or 0
 	local title = ctx.sidebar_title or ""
 
-	local title_len = vim.fn.strdisplaywidth(title)
+	local title_len = vim.api.nvim_strwidth(title)
 	local pad_left = math.floor((width - title_len) / 2)
 	local pad_right = width - pad_left - title_len
 

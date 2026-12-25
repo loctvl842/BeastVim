@@ -64,4 +64,36 @@ t.describe("tabline names", function()
 			)
 		end)
 	end)
+
+	t.describe("text width", function()
+		t.it("measures ASCII, icons, CJK and combining marks", function()
+			t.eq(
+				{ 5, 1, 4, 1 },
+				n.exec_lua(function()
+					local w = require("beast.libs.tabline.truncate").displaywidth
+					return { w("hello"), w("\u{f0214}"), w("\u{6d4b}\u{8bd5}"), w("e\u{301}") }
+				end)
+			)
+		end)
+
+		t.it("shortens long multibyte names to the width", function()
+			t.eq(
+				{ "\u{2026}\u{8bd5}\u{6587}", "\u{6d4b}\u{8bd5}\u{2026}" },
+				n.exec_lua(function()
+					local name = require("beast.libs.tabline.name")
+					return { name.truncate_text("\u{6d4b}\u{8bd5}\u{6587}", 5), name.truncate_text_end("\u{6d4b}\u{8bd5}\u{6587}", 5) }
+				end)
+			)
+		end)
+
+		t.it("does not raise on a name with a NUL byte or invalid UTF-8", function()
+			t.eq(
+				{ "number", "number" },
+				n.exec_lua(function()
+					local w = require("beast.libs.tabline.truncate").displaywidth
+					return { type(w("\u{e9}\0b")), type(w("a\255b")) }
+				end)
+			)
+		end)
+	end)
 end)

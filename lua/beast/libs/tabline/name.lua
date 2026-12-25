@@ -117,7 +117,7 @@ function M.truncate_text(text, max_width)
 	end
 
 	-- Slow path: multibyte characters
-	local total_width = vim.fn.strdisplaywidth(text)
+	local total_width = vim.api.nvim_strwidth(text)
 	-- stylua: ignore
 	if total_width <= max_width then return text end
 
@@ -132,7 +132,7 @@ function M.truncate_text(text, max_width)
 		-- stylua: ignore
 		if current_width <= (max_width - 1) then break end
 		local char = vim.fn.strcharpart(text, i, 1)
-		current_width = current_width - vim.fn.strdisplaywidth(char)
+		current_width = current_width - vim.api.nvim_strwidth(char)
 		start_index = i + 1
 	end
 
@@ -158,7 +158,7 @@ function M.truncate_text_end(text, max_width)
 	end
 
 	-- Slow path: multibyte characters
-	local total_width = vim.fn.strdisplaywidth(text)
+	local total_width = vim.api.nvim_strwidth(text)
 	-- stylua: ignore
 	if total_width <= max_width then return text end
 
@@ -171,7 +171,7 @@ function M.truncate_text_end(text, max_width)
 
 	for i = 0, chars - 1 do
 		local char = vim.fn.strcharpart(text, i, 1)
-		local char_w = vim.fn.strdisplaywidth(char)
+		local char_w = vim.api.nvim_strwidth(char)
 		if current_width + char_w > (max_width - 1) then
 			break
 		end

@@ -14,7 +14,7 @@ local function marker_width(count, side)
 	-- stylua: ignore
 	if count <= 0 then return 0 end
 	local icon = side == "left" and config.left_trunc_icon or config.right_trunc_icon
-	return 1 + #tostring(count) + 1 + vim.fn.strdisplaywidth(icon) + 1
+	return 1 + #tostring(count) + 1 + vim.api.nvim_strwidth(icon) + 1
 end
 
 --- Trim a cell's display name and mark it as edge-trimmed.
@@ -114,7 +114,7 @@ function M.render(ctx)
 				local max_trimmable = cell_w - overhead - 1
 
 				if max_trimmable >= need_to_trim then
-					local name_w = math.min(vim.fn.strdisplaywidth(ctx.names_by_buf[rightmost] or "[No Name]"), config.max_name_width)
+					local name_w = math.min(vim.api.nvim_strwidth(ctx.names_by_buf[rightmost] or "[No Name]"), config.max_name_width)
 					trim_cell_name(ctx, rightmost, math.max(1, name_w - need_to_trim), "right")
 					ctx.edge_trim_bufs[rightmost] = true
 					need_to_trim = 0
@@ -135,7 +135,7 @@ function M.render(ctx)
 				local max_trimmable = cell_w - overhead - 1
 
 				if max_trimmable >= need_to_trim then
-					local name_w = math.min(vim.fn.strdisplaywidth(ctx.names_by_buf[leftmost] or "[No Name]"), config.max_name_width)
+					local name_w = math.min(vim.api.nvim_strwidth(ctx.names_by_buf[leftmost] or "[No Name]"), config.max_name_width)
 					trim_cell_name(ctx, leftmost, math.max(1, name_w - need_to_trim), "left")
 					ctx.edge_trim_bufs[leftmost] = true
 					need_to_trim = 0
@@ -158,7 +158,7 @@ function M.render(ctx)
 					local overhead = truncate.cell_overhead(edge_buf, ctx, false)
 					local trim_amount = math.min(need_to_trim, cell_w - overhead - 1)
 					if trim_amount > 0 then
-						local name_w = math.min(vim.fn.strdisplaywidth(ctx.names_by_buf[edge_buf] or "[No Name]"), config.max_name_width)
+						local name_w = math.min(vim.api.nvim_strwidth(ctx.names_by_buf[edge_buf] or "[No Name]"), config.max_name_width)
 						trim_cell_name(ctx, edge_buf, math.max(1, name_w - trim_amount), side)
 						ctx.edge_trim_bufs[edge_buf] = true
 					end
@@ -175,7 +175,7 @@ function M.render(ctx)
 				for _, bufnr in ipairs(visible) do
 					if ctx.edge_trim_bufs[bufnr] then
 						local oh = truncate.cell_overhead(bufnr, ctx, bufnr == anchor)
-						local nw = vim.fn.strdisplaywidth(ctx.names_by_buf[bufnr] or "[No Name]")
+						local nw = vim.api.nvim_strwidth(ctx.names_by_buf[bufnr] or "[No Name]")
 						vis_total = vis_total + oh + nw
 					else
 						vis_total = vis_total + est_fn(bufnr, bufnr == anchor)
@@ -219,7 +219,7 @@ function M.render(ctx)
 						end
 					elseif space_for_cell >= effective_overhead + 1 then
 						-- Fits as compact edge cell (below min_cell_width)
-						local max_name_w = math.min(vim.fn.strdisplaywidth(ctx.names_by_buf[next_buf] or "[No Name]"), space_for_cell - effective_overhead)
+						local max_name_w = math.min(vim.api.nvim_strwidth(ctx.names_by_buf[next_buf] or "[No Name]"), space_for_cell - effective_overhead)
 						trim_cell_name(ctx, next_buf, max_name_w, pull_side)
 						ctx.edge_trim_compact = ctx.edge_trim_compact or {}
 						ctx.edge_trim_compact[next_buf] = pull_side
