@@ -767,12 +767,13 @@ Loaded: eagerly in `beast.setup()` after toast. Experimental API: falls back to 
 
 ```
 bigfile/
-├── init.lua       ← is(buf) lazy + memoized verdict, disabled(buf, feature), setup(): FileType/BufReadPost toast
+├── init.lua       ← is(buf) lazy + memoized verdict (unnamed/special buffers ruled out first, never memoized), disabled(buf, feature),
+│                    human(bytes) + describe(buf) ("name (size)", decimal MB), setup(): FileType/BufReadPost toast
 │                    (once per open), BufWinEnter window opts, BufUnload clears verdict, BufDelete/Wipeout clears toast mark
 ├── config.lua     ← enabled, notify, size (1.5 MiB), line_length (1000), disable{feature=bool} (read-only proxy)
 ├── window.lua     ← apply(win, buf): foldmethod=manual + conceallevel=0 (window-local scope, original kept in w:beast_bigfile,
 │                    restored when still ours), matchpairs="" (matchparen off)
-└── health.lua     ← :checkhealth beast.libs.bigfile
+└── health.lua     ← :checkhealth beast.libs.bigfile (limit in decimal MB, lists the open big buffers)
 ```
 
 Big = real file buffer, loaded, `getfsize > size`, or `(size - lines) / lines > line_length`; undecided (not memoized) while unloaded
