@@ -11,10 +11,10 @@ function M.check()
 	health.start("beast.libs.tabline")
 
 	-- Check Neovim version
-	if vim.fn.has("nvim-0.10") == 1 then
-		health.ok("Neovim >= 0.10")
+	if vim.fn.has("nvim-0.13") == 1 then
+		health.ok("Neovim >= 0.13")
 	else
-		health.error("Neovim 0.10+ required for tabline features")
+		health.error("Neovim 0.13+ required for tabline features")
 		return
 	end
 
