@@ -144,12 +144,33 @@ Each phase ends in its own commit (or series), and `make test TEST_FILE=test/lib
 
 # Success Criteria
 
-- [ ] `:Beast log mason` shows install started, done, unknown, failed and registry reload lines; nothing for installed packages
-- [ ] Unknown and failed packages are Toasts titled "Mason", no typed prefix
-- [ ] Mason specs cover installed, pending, duplicate, unknown, failed and cache-miss cases
-- [ ] lsp health expects 0.13; the late-contributor warning is a Toast titled "LSP"; `:Beast log lsp` shows registered, skipped, unregistered, detached and late lines and nothing on file open
-- [ ] Registering a server twice leaves only the second call's settings
-- [ ] A server with its own capabilities also receives contributors, a caller's `before_init` is untouched, a late contributor reaches servers started after it
-- [ ] mason and lsp tests pass, bigfile tests pass, `stylua --check` clean
-- [ ] lsp bench stays at about 167 us, no bench regression
-- [ ] Tracker rows updated in this PR
+- [x] `:Beast log mason` shows install started, done, unknown, failed and registry reload lines; nothing for installed packages
+- [x] Unknown and failed packages are Toasts titled "Mason", no typed prefix
+- [x] Mason specs cover installed, pending, duplicate, unknown, failed and cache-miss cases
+- [x] lsp health expects 0.13; the late-contributor warning is a Toast titled "LSP"; `:Beast log lsp` shows registered, skipped, unregistered, detached and late lines and nothing on file open
+- [x] Registering a server twice leaves only the second call's settings
+- [x] A server with its own capabilities also receives contributors, a caller's `before_init` is untouched, a late contributor reaches servers started after it
+- [x] mason and lsp tests pass, bigfile tests pass, `stylua --check` clean
+- [x] lsp bench stays at about 167 us, no bench regression
+- [x] Tracker rows updated in this PR
+
+# Completed
+
+2026-12-25. All nine phases done in `~/.config/BeastVim-mason-lsp-nvim-013` on `feat/mason-lsp-nvim-013`.
+
+- Phases 1-3 mason: tests with a stubbed registry, Toast for the two warnings, `Log.get("mason")`. Phases 4-8 lsp: 0.13 health check, Toast for the late warning, `Log.get("lsp")` (plus a no-op `Log` in the bench), replace-on-register, capabilities through `vim.lsp.config('*')`. Phase 9: tracker and codemap.
+
+Commits:
+- `cd362fa` docs(mason,lsp): add the Neovim 0.13 upgrade specs
+- `f4f2b40` test(mason): characterize ensure_package with a stubbed registry
+- `7b02636` refactor(mason): show package problems as Toast
+- `a6c0064` feat(mason): log package installs and failures through the shared Log
+- `87ac096` refactor(lsp): require Neovim 0.13 in the health check
+- `a349e7b` refactor(lsp): show the late contributor warning as Toast
+- `daa4d2f` feat(lsp): log server registration, big-buffer detach and late contributors
+- `a3bede2` fix(lsp): replace the earlier config when a server is registered again
+- `897152e` refactor(lsp): share capabilities through vim.lsp.config('*')
+- `6342bbf` docs(nvim-0.13): record the mason and lsp scopes in the tracker and codemap
+- `fc143fc` docs(lsp): align capabilities comments with the shared config
+
+Verification: mason 11 of 11, lsp 28 of 28, bigfile 49 of 49, full `make test-parallel` 2374 tests pass, `stylua --check lua test scripts` clean; lsp bench 151 to 250 us across runs (same checkout before the change: 186 to 250 us, machine noise, threshold 1000 us); real run with the real Log in the worktree config: second register replaced the settings, a late contributor reached the resolved config, the "LSP" Toast fired, `beast.log` had registered, late contributor and unregistered lines; code-reviewer: PASS WITH WARNINGS (comment on function contributors and one em dash fixed). Notes: an unknown mason package logs "registry reload forced" before "package unknown" (the reload runs first); the big-buffer detach log line has no dedicated assertion (the bigfile guard specs cover the path).
