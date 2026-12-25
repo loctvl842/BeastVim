@@ -175,7 +175,7 @@ Found while reviewing the lib beyond the context float: `indent.lua` scanned the
 
 1. **Ranged capture scan** (File: `lua/beast/libs/treesitter/indent.lua`)
    - Action: `get_captures(bufnr, root, lang, lnum)` scans rows `[min(lnum, prevnonblank(lnum)) - 1, lnum + 1)` (`iter_captures` also yields the ancestors that overlap them); in a tree with errors it scans the whole top-level node the line is in, because the walk reads the children of each ancestor there. The per-buffer cache (and its never-cleared state) is removed.
-   - Verify: after an edit `get_indent` is 17 to 39 us at any size; 0 differing lines against the old implementation over about 43000 line checks (Lua, TSX, TypeScript, JavaScript, C, C++, Python, clean and 10 broken variants each, two seeds). A first version without the error widening differed on 78 C and 128 Python lines of broken code; the widening fixed it.
+   - Verify: after an edit `get_indent` is 17 to 39 us at any size; 0 differing lines against the old implementation over about 66000 line checks (Lua, TSX, TypeScript, JavaScript, C, C++, Python, clean and 10 broken variants each, two seeds). A first version without the error widening differed on 78 C and 128 Python lines of broken code; the widening fixed it.
    - Trade-off: bulk re-indent (`gg=G` on 930 lines) goes from about 11 ms to about 17 ms.
 2. **ERROR-node test** (File: `test/libs/treesitter/indent_errors_spec.lua`, fixtures `broken.c` and `queries/c/indents.scm`)
    - Action: 46 lines of C with a stray `(`; every line must indent like the whole-tree scan did (line 36: 12, not 8). The test fails with the widening removed.
@@ -224,6 +224,12 @@ Found while reviewing the lib beyond the context float: `indent.lua` scanned the
 - `df5fcf5` fix(bench): stub Log in the context bench now that the installer takes a logger
 - `2042e1a` refactor(treesitter): read the sticky header highlights through vim.treesitter.get_captures
 - `c1a6170` docs(treesitter): update the codemap and mark the lib done in the nvim 0.13 tracker
+
+- `ecf6491` perf(treesitter): ask get_captures for the exact header range
+- `bde8325` perf(treesitter): scan only the rows an indent depends on
+- `54f5b3f` refactor(treesitter): share one get_lang between the lib and the context header
+- `eea5c68` fix(treesitter): log the indent errors indentexpr swallows
+- `24b0ad8` docs(treesitter): record phases 9 to 11 in the dev spec and codemap
 
 Notes found while implementing:
 - The golden table of `context_highlight_spec.lua` was captured from the old code and matches exactly for Lua and Markdown (including `#offset!` conceal ranges). In the tsx table the priority numbers are lower than the old ones: the old code gave helper captures starting with `_` (never drawn) a priority slot, the new code does not. The relative stacking order is unchanged.
