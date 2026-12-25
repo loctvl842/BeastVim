@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798216384406,
+  "lastUpdate": 1798223642982,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5217,6 +5217,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 44.651272000000006,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cc4e895678a28fc191fc11e593a924fbb952e059",
+          "message": "Merge pull request #39 from loctvl842/feat/packer-install-logo\n\nfeat(packer): install page with a logo filled by the vim.pack progress",
+          "timestamp": "2026-12-26T01:33:38+07:00",
+          "tree_id": "16f8e2a97cedeb690aca7852275f0109987495e7",
+          "url": "https://github.com/loctvl842/BeastVim/commit/cc4e895678a28fc191fc11e593a924fbb952e059"
+        },
+        "date": 1798223642608,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 55.63645115,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 54.68448200000001,
             "unit": "ms"
           }
         ]
