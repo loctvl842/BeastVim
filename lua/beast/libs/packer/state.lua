@@ -174,6 +174,22 @@ function M.load(plugin_name, reason) -- Already loaded
 	})
 end
 
+local installed_primed = false
+
+--- Fill `installed_plugins` from vim.pack, once. Called on first :Pack open, not at startup: nothing
+--- else reads the table, and PackChanged keeps it fresh afterwards. Only the names are needed, so it
+--- asks without `info`, which skips the per-plugin git queries (about 139 ms for 24 plugins against
+--- 0.1 ms) and returns the same plugins.
+function M.prime_installed()
+	if installed_primed then
+		return
+	end
+	installed_primed = true
+	for _, plugin in ipairs(vim.pack.get(nil, { info = false })) do
+		M.installed_plugins[plugin.spec.name] = true
+	end
+end
+
 --- Get total number of plugins
 ---@return integer
 function M.total()
