@@ -82,6 +82,7 @@ end
 local function ensure(names)
 	n.exec_lua(function(list)
 		_G.calls = 0
+		---@diagnostic disable-next-line: different-requires -- the lib itself requires the plugin as "mason"
 		require("beast.libs.mason").ensure_package(list, function()
 			_G.calls = _G.calls + 1
 		end)
@@ -134,6 +135,7 @@ t.describe("mason ensure_package", function()
 		setup({ stylua = false })
 		n.exec_lua(function()
 			_G.calls = 0
+			---@diagnostic disable-next-line: different-requires -- the lib itself requires the plugin as "mason"
 			local M = require("beast.libs.mason")
 			local function cb()
 				_G.calls = _G.calls + 1
