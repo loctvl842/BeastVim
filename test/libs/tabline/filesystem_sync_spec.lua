@@ -273,6 +273,7 @@ t.describe("tabline filesystem sync", function()
 		t.before_each(function()
 			n.exec_lua(function()
 				-- The watcher is a runtime plugin that the harness (-u NONE) skips; the editor loads it.
+				-- _set_debounce is private to that plugin: update this if a 0.13.x runtime renames it.
 				require("nvim.autoread")._set_debounce(20)
 				require("nvim.autoread").enable()
 				require("beast.libs.tabline").setup({})
@@ -317,26 +318,55 @@ t.describe("tabline filesystem sync", function()
 			)
 		end)
 
-		t.it("keeps a modified buffer whose file was deleted", function()
+		t.it("keeps a modified buffer whose file was deleted, while removing the unmodified one", function()
 			t.eq(
-				true,
+				{ true, true, true },
 				n.exec_lua(function()
-					local path = _G.make_file("edited.txt", "e")
-					vim.cmd.edit(path)
+					local edited = _G.make_file("edited.txt", "e")
+					local plain = _G.make_file("plain.txt", "p")
+					vim.cmd.edit(plain)
+					vim.cmd.edit(edited)
 					vim.api.nvim_buf_set_lines(0, 0, -1, false, { "unsaved" })
-					local seen = false
+					vim.wait(300)
+					os.remove(edited)
+					os.remove(plain)
+					-- plain going away proves the handler ran; edited must have survived the same pass
+					local plain_gone = vim.wait(5000, function()
+						return _G.gone(plain)
+					end, 50)
+					vim.wait(200)
+					return { plain_gone, vim.fn.bufnr(edited) ~= -1, vim.bo[vim.fn.bufnr(edited)].modified }
+				end)
+			)
+		end)
+
+		t.it("keeps a choice another handler made", function()
+			t.eq(
+				"reload",
+				n.exec_lua(function()
+					-- Handlers run in registration order: put a "reload" handler before the tabline's.
+					vim.api.nvim_del_augroup_by_name("BeastTabline")
 					vim.api.nvim_create_autocmd("FileChangedShell", {
 						callback = function()
-							seen = true
+							vim.v.fcs_choice = "reload"
 						end,
 					})
-					vim.wait(300)
-					os.remove(path)
-					vim.wait(5000, function()
-						return seen
-					end, 50)
-					vim.wait(200) -- let a scheduled cleanup run
-					return seen and vim.fn.bufnr(path) ~= -1 and vim.bo.modified
+					package.loaded["beast.libs.tabline"] = nil
+					require("beast.libs.tabline").setup({})
+					local path = _G.make_file("chosen.txt", "c")
+					vim.cmd.edit(path)
+					vim.api.nvim_buf_set_lines(0, 0, -1, false, { "unsaved" })
+					local final
+					vim.api.nvim_create_autocmd("FileChangedShell", {
+						callback = function()
+							final = vim.v.fcs_choice
+						end,
+					})
+					vim.fn.writefile({ "changed outside" }, path)
+					vim.uv.fs_utime(path, os.time() + 10, os.time() + 10)
+					vim.cmd.checktime()
+					vim.wait(200)
+					return final
 				end)
 			)
 		end)

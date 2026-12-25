@@ -159,13 +159,16 @@ local function ensure_autocmds()
 
 	-- 0.13 watches 'autoread' files, so an outside delete or rename reaches us here at once instead
 	-- of at the next FocusGained. A FileChangedShell handler replaces Neovim's own warning and
-	-- prompt, so hand every case back with "ask" (the default). Buffers cannot be deleted inside
+	-- prompt, so hand every case back with "ask" (the default) unless another handler chose. Buffers cannot be deleted inside
 	-- the event, and git checkouts delete many files at once: one scheduled sync serves them all.
 	local sync_pending = false
 	vim.api.nvim_create_autocmd("FileChangedShell", {
 		group = state.augroup,
 		callback = function()
-			vim.v.fcs_choice = "ask"
+			-- keep a choice another handler already made ("reload", "edit")
+			if vim.v.fcs_choice == "" then
+				vim.v.fcs_choice = "ask"
+			end
 			if vim.v.fcs_reason ~= "deleted" or sync_pending then
 				return
 			end

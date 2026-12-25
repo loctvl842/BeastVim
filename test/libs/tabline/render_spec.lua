@@ -175,6 +175,27 @@ t.describe("tabline render", function()
 			t.eq("", badge())
 		end)
 
+		t.it("keeps the shown counts in insert mode when 'update_in_insert' is off", function()
+			n.exec_lua(function()
+				vim.diagnostic.config({ update_in_insert = false })
+				require("beast.libs.tabline").setup({})
+				vim.cmd.edit(_G.make_file("a.txt"))
+				_G.buf = vim.api.nvim_get_current_buf()
+				_G.ns = vim.api.nvim_create_namespace("render_spec")
+				_G.d = function()
+					return { lnum = 0, col = 0, severity = 1, message = "m" }
+				end
+				vim.diagnostic.set(_G.ns, _G.buf, { _G.d() })
+			end)
+			t.eq("1", badge())
+			n.feed("i")
+			n.exec_lua("vim.diagnostic.set(_G.ns, _G.buf, { _G.d(), _G.d() })")
+			t.eq("1", badge()) -- typing: the badge does not move
+			n.feed("<Esc>")
+			n.exec_lua("require('beast.libs.tabline')._invalidate()")
+			t.eq("2", badge()) -- the next rebuild after Insert counts
+		end)
+
 		t.it("counts a buffer that already had diagnostics when it joins the bar", function()
 			t.eq(
 				"1",

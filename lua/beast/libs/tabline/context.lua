@@ -194,12 +194,18 @@ function M.build(state)
 
 	-- Diagnostics: counted again only when they changed (DiagnosticChanged marks `diag_dirty`) or
 	-- when the listed buffers did; every other rebuild (BufEnter, WinResized, ...) reuses the last
-	-- counts, which also covers insert mode with 'update_in_insert' off.
+	-- counts. In insert mode with 'update_in_insert' off the last counts stay on screen (the badge
+	-- must not change while typing); `diag_dirty` stays set, so the next rebuild after Insert counts.
 	local diag_key = table.concat(listed, ",")
 	if state.diag_dirty ~= false or state.last_diag_key ~= diag_key or not state.last_diag_by_buf then
-		state.last_diag_by_buf = build_diag_by_buf(listed)
-		state.last_diag_key = diag_key
-		state.diag_dirty = false
+		local frozen = state.last_diag_by_buf ~= nil
+			and vim.api.nvim_get_mode().mode:find("^[iR]") ~= nil
+			and (vim.diagnostic.config() or {}).update_in_insert == false
+		if not frozen then
+			state.last_diag_by_buf = build_diag_by_buf(listed)
+			state.last_diag_key = diag_key
+			state.diag_dirty = false
+		end
 	end
 	local diag_by_buf = state.last_diag_by_buf
 
