@@ -4,9 +4,9 @@ local n = h.n
 
 -- Covers the Phase 1-3 behaviors of docs/dev-specs/lsp-infra-hardening.md (plus document_highlight):
 --   1. enabled=false short-circuits vim.lsp.config / vim.lsp.enable
---   2. capabilities defaults to a snapshot table (passes vim.lsp validator)
---      AND a before_init hook re-resolves contributors at request time
---   3. late-added contributors reach before_init's resolution
+--   2. capabilities are shared through vim.lsp.config("*") (passes vim.lsp validator),
+--      merged with a server's own capabilities (docs/dev-specs/mason-lsp-nvim-013.md)
+--   3. late-added contributors reach servers resolved afterwards
 --   4. unregister clears the dispatcher entry
 --   5. inlay_hints / codelens / fold toggles are honored on LspAttach
 --   6. capabilities.add warns when called after first_client_seen
@@ -72,77 +72,67 @@ t.describe("lsp infra hardening", function()
 			)
 		end)
 
-		---Register `fake_caps` and report on what `vim.lsp.config` stored.
-		---@return table
-		local function register_caps()
-			return n.exec_lua(function()
-				require("beast.libs.lsp").register("fake_caps", { cmd = { "/bin/true" }, filetypes = { "x_thunk" } })
-				local stored = vim.lsp.config.fake_caps
-				-- vim.lsp.start_client validates capabilities is table-or-nil; the snapshot must pass that gate.
-				local val_ok = pcall(vim.validate, "capabilities", stored.capabilities, "table", true)
-				return {
-					caps_type = type(stored.capabilities),
-					before_init_type = type(stored.before_init),
-					validates = val_ok,
-				}
-			end)
-		end
-
-		t.it("capabilities is a table (vim.lsp validator requires this)", function()
-			t.eq("table", register_caps().caps_type)
-		end)
-
-		t.it("before_init is installed for late resolution", function()
-			t.eq("function", register_caps().before_init_type)
-		end)
-
-		t.it("the capabilities snapshot passes the vim.lsp capabilities validator", function()
-			t.eq(true, register_caps().validates)
-		end)
-
-		t.it("a late contributor reaches before_init's resolution and conf.capabilities", function()
+		t.it("setup publishes the capabilities as the shared vim.lsp.config('*') table", function()
 			t.eq(
-				{ "late_added", "late_added" },
+				"table",
+				n.exec_lua(function()
+					return type(vim.lsp.config["*"].capabilities)
+				end)
+			)
+		end)
+
+		t.it("a contributor added later reaches a server resolved afterwards", function()
+			t.eq(
+				"late_added",
 				n.exec_lua(function()
 					local Lsp = require("beast.libs.lsp")
 					Lsp.register("fake_caps", { cmd = { "/bin/true" }, filetypes = { "x_thunk" } })
-					local stored = vim.lsp.config.fake_caps
 					Lsp.add_capabilities({ _testMarker = "late_added" })
-					local params = { capabilities = stored.capabilities }
-					stored.before_init(params, stored)
 					---@diagnostic disable-next-line: undefined-field -- capabilities are open-ended; _testMarker is injected above
-					return { params.capabilities._testMarker, stored.capabilities._testMarker }
+					return vim.lsp.config.fake_caps.capabilities._testMarker
 				end)
 			)
 		end)
 
-		t.it("a caller-supplied before_init is chained, not clobbered", function()
+		t.it("a server's own capabilities merge with the contributed ones", function()
+			t.eq(
+				{ "shared", "own" },
+				n.exec_lua(function()
+					local Lsp = require("beast.libs.lsp")
+					Lsp.add_capabilities({ _shared = "shared" })
+					Lsp.register("fake_own", {
+						cmd = { "/bin/true" },
+						filetypes = { "x_own" },
+						capabilities = { _own = "own" },
+					})
+					local caps = vim.lsp.config.fake_own.capabilities
+					---@diagnostic disable-next-line: undefined-field -- open-ended markers
+					return { caps._shared, caps._own }
+				end)
+			)
+		end)
+
+		t.it("a caller-supplied before_init is stored unchanged", function()
 			t.eq(
 				true,
 				n.exec_lua(function()
-					local user_called = false
+					local fn = function() end
 					require("beast.libs.lsp").register("fake_chain", {
 						cmd = { "/bin/true" },
 						filetypes = { "x_chain" },
-						before_init = function()
-							user_called = true
-						end,
+						before_init = fn,
 					})
-					vim.lsp.config.fake_chain.before_init({ capabilities = {} }, vim.lsp.config.fake_chain)
-					return user_called
+					return vim.lsp.config.fake_chain.before_init == fn
 				end)
 			)
 		end)
 
-		t.it("registering again replaces the earlier config instead of merging", function()
+		t.it("the stored capabilities pass the vim.lsp capabilities validator", function()
 			t.eq(
-				{ true, true, { "/bin/false" } },
+				true,
 				n.exec_lua(function()
-					local Lsp = require("beast.libs.lsp")
-					Lsp.register("fake_replace", { cmd = { "/bin/true" }, filetypes = { "x_a" }, settings = { foo = 1 } })
-					Lsp.register("fake_replace", { cmd = { "/bin/false" } })
-					local c = vim.lsp.config.fake_replace
-					return { c.settings == nil, c.filetypes == nil, c.cmd }
+					require("beast.libs.lsp").register("fake_caps", { cmd = { "/bin/true" }, filetypes = { "x_thunk" } })
+					return (pcall(vim.validate, "capabilities", vim.lsp.config.fake_caps.capabilities, "table", true))
 				end)
 			)
 		end)

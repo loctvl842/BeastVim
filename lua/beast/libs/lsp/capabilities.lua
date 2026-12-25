@@ -34,7 +34,7 @@ function M.add(contrib)
 		log.warn("late capabilities contributor")
 		Toast(
 			"capabilities contributor added after a client connected; "
-				.. "already-attached clients won't see it (servers started later still will, via before_init). "
+				.. "already-attached clients won't see it (servers started later still will). "
 				.. "Register contributors before the first LspAttach (typically in beast/init.lua).",
 			"WARN",
 			{ title = "LSP" }
