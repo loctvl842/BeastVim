@@ -13,7 +13,7 @@ t.describe("packer state.prime_installed", function()
 					return { { spec = { name = "a" } }, { spec = { name = "b" } } }
 				end,
 			}
-			_G.state = require("beast.libs.packer.state")
+			_G.packer_state = require("beast.libs.packer.state")
 		end)
 	end)
 
@@ -21,8 +21,8 @@ t.describe("packer state.prime_installed", function()
 		t.eq(
 			{ calls = { { info = false } }, installed = { a = true, b = true } },
 			n.exec_lua(function()
-				_G.state.prime_installed()
-				return { calls = _G.get_calls, installed = _G.state.installed_plugins }
+				_G.packer_state.prime_installed()
+				return { calls = _G.get_calls, installed = _G.packer_state.installed_plugins }
 			end)
 		)
 	end)
@@ -31,8 +31,8 @@ t.describe("packer state.prime_installed", function()
 		t.eq(
 			1,
 			n.exec_lua(function()
-				_G.state.prime_installed()
-				_G.state.prime_installed()
+				_G.packer_state.prime_installed()
+				_G.packer_state.prime_installed()
 				return #_G.get_calls
 			end)
 		)
@@ -42,9 +42,9 @@ t.describe("packer state.prime_installed", function()
 		t.eq(
 			{ a = true, b = true, c = true },
 			n.exec_lua(function()
-				_G.state.installed_plugins.c = true
-				_G.state.prime_installed()
-				return _G.state.installed_plugins
+				_G.packer_state.installed_plugins.c = true
+				_G.packer_state.prime_installed()
+				return _G.packer_state.installed_plugins
 			end)
 		)
 	end)

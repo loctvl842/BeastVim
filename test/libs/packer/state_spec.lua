@@ -16,7 +16,7 @@ t.describe("packer state", function()
 				end
 				table.insert(_G.packadded, name)
 			end
-			_G.state = require("beast.libs.packer.state")
+			_G.packer_state = require("beast.libs.packer.state")
 		end)
 	end)
 
@@ -25,10 +25,10 @@ t.describe("packer state", function()
 			t.eq(
 				{ "b", "a" },
 				n.exec_lua(function()
-					_G.state.plugins = { a = { name = "a", dependencies = { "b" } }, b = { name = "b" } }
-					_G.state.load("a")
-					_G.state.load("a")
-					_G.state.load("b")
+					_G.packer_state.plugins = { a = { name = "a", dependencies = { "b" } }, b = { name = "b" } }
+					_G.packer_state.load("a")
+					_G.packer_state.load("a")
+					_G.packer_state.load("b")
 					return _G.packadded
 				end)
 			)
@@ -39,7 +39,7 @@ t.describe("packer state", function()
 				{ calls = 1, packadded_first = true },
 				n.exec_lua(function()
 					local calls, packadded_at_config = 0, nil
-					_G.state.plugins = {
+					_G.packer_state.plugins = {
 						a = {
 							name = "a",
 							config = function()
@@ -48,8 +48,8 @@ t.describe("packer state", function()
 							end,
 						},
 					}
-					_G.state.load("a")
-					_G.state.load("a")
+					_G.packer_state.load("a")
+					_G.packer_state.load("a")
 					return { calls = calls, packadded_first = packadded_at_config == 1 }
 				end)
 			)
@@ -64,8 +64,8 @@ t.describe("packer state", function()
 					},
 				},
 				n.exec_lua(function()
-					_G.state.plugins = { a = { name = "a", dependencies = { "ghost" } } }
-					_G.state.load("a")
+					_G.packer_state.plugins = { a = { name = "a", dependencies = { "ghost" } } }
+					_G.packer_state.load("a")
 					return { packadded = _G.packadded, problems = _G.problems() }
 				end)
 			)
@@ -75,11 +75,11 @@ t.describe("packer state", function()
 			t.eq(
 				{ raised = true, problems = { { level = "ERROR", msg = "Circular dependency detected: a -> b -> a" } } },
 				n.exec_lua(function()
-					_G.state.plugins = {
+					_G.packer_state.plugins = {
 						a = { name = "a", dependencies = { "b" } },
 						b = { name = "b", dependencies = { "a" } },
 					}
-					local ok = pcall(_G.state.load, "a")
+					local ok = pcall(_G.packer_state.load, "a")
 					return { raised = not ok, problems = _G.problems() }
 				end)
 			)
@@ -90,8 +90,8 @@ t.describe("packer state", function()
 				{ status = "error", problems = { { level = "ERROR", msg = "Failed to load a: " } }, has_cause = true },
 				n.exec_lua(function()
 					_G.packadd_error = "boom"
-					_G.state.plugins = { a = { name = "a" } }
-					_G.state.load("a")
+					_G.packer_state.plugins = { a = { name = "a" } }
+					_G.packer_state.load("a")
 					return {
 						status = require("beast.libs.packer.operation").status.a.status,
 						problems = _G.problems(#"Failed to load a: "),
@@ -105,7 +105,7 @@ t.describe("packer state", function()
 			t.eq(
 				{ status = "error", problems = { { level = "ERROR", msg = "Error in config for a: " } }, has_cause = true },
 				n.exec_lua(function()
-					_G.state.plugins = {
+					_G.packer_state.plugins = {
 						a = {
 							name = "a",
 							config = function()
@@ -113,7 +113,7 @@ t.describe("packer state", function()
 							end,
 						},
 					}
-					_G.state.load("a")
+					_G.packer_state.load("a")
 					return {
 						status = require("beast.libs.packer.operation").status.a.status,
 						problems = _G.problems(#"Error in config for a: "),
@@ -127,9 +127,9 @@ t.describe("packer state", function()
 			t.eq(
 				{ packadded = {}, notices = {} },
 				n.exec_lua(function()
-					_G.state.plugins = { a = { name = "a" } }
-					_G.state.failed_plugins.a = true
-					_G.state.load("a")
+					_G.packer_state.plugins = { a = { name = "a" } }
+					_G.packer_state.failed_plugins.a = true
+					_G.packer_state.load("a")
 					return { packadded = _G.packadded, notices = _G.notices }
 				end)
 			)
@@ -141,7 +141,7 @@ t.describe("packer state", function()
 			t.eq(
 				{ { level = "WARN", msg = "packer: unknown lib 'nope'" } },
 				n.exec_lua(function()
-					_G.state.load_lib("nope")
+					_G.packer_state.load_lib("nope")
 					return _G.problems()
 				end)
 			)
