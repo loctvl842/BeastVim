@@ -47,17 +47,6 @@ end
 M.find_by_indent = find_by_indent
 M.find_by_treesitter = find_by_treesitter
 
-function M.debug()
-	local win = vim.api.nvim_get_current_win()
-	local buf = vim.api.nvim_get_current_buf()
-	local pos = vim.api.nvim_win_get_cursor(win)
-	---@type Beast.Indent.Scope[]?
-	local scopes = vim.api.nvim_buf_call(buf, function()
-		return M.find(buf, pos)
-	end)
-	print(vim.inspect(scopes))
-end
-
 -- ── Update helpers ──────────────────────────────────────────────────
 
 ---Compare two scope arrays for equality.
@@ -150,9 +139,7 @@ function M.draw(buf, ns, win, top, bottom, leftcol, sw)
 		-- stylua: ignore
 		if scope.buf ~= buf then goto continue end
 
-		-- Fall back to one level left of the body for scopes cached before
-		-- `col` was introduced
-		local scope_col = scope.col or math.max(0, scope.indent - sw)
+		local scope_col = scope.col
 		local col = scope_col - leftcol
 		-- stylua: ignore
 		if col < 0 then goto continue end

@@ -38,12 +38,6 @@ local function get_lang_set(lang)
 	return set
 end
 
---- Invalidate cached sets (call after config.setup).
-function M.invalidate()
-	scope_set = nil
-	lang_sets = {}
-end
-
 -- ── Helpers ────────────────────────────────────────────────────────
 
 ---Compute leading indent of a line string (pure Lua, no vim.fn).
