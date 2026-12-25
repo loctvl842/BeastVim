@@ -108,8 +108,26 @@ Commits: `docs(codemap): bigfile health and formatter`, `docs(nvim-0.13): mark t
 
 # Success Criteria
 
-- [ ] Big files detected, announced and handled exactly as before; all 44 existing specs pass.
-- [ ] Health shows the limit in the notice's unit and lists the open big buffers or "none".
-- [ ] Empty and plugin buffers answered faster with the same answer (micro-benchmark numbers recorded).
-- [ ] New specs pass (named `nofile` buffer, health); `make test-parallel` green; stylua clean.
-- [ ] CODEMAP section matches the code; tracker row `done` with P2 deferred, rejected items and the lead.
+- [x] Big files detected, announced and handled exactly as before; all 44 existing specs pass.
+- [x] Health shows the limit in the notice's unit and lists the open big buffers or "none".
+- [x] Empty and plugin buffers answered faster with the same answer (micro-benchmark numbers recorded).
+- [x] New specs pass (named `nofile` buffer, health); `make test-parallel` green; stylua clean.
+- [x] CODEMAP section matches the code; tracker row `done` with P2 deferred, rejected items and the lead.
+
+---
+
+# Completed
+
+2026-12-25. Phase 1 made the eligibility check cheaper for never-big buffers, Phase 2 made the health check truthful, Phase 3 updated the docs and tracker.
+
+- `0d35aa4` docs(bigfile): add the nvim 0.13 upgrade specs
+- `3be60e1` perf(bigfile): rule out unnamed and special buffers with the cheaper calls first
+- `7426927` test(bigfile): cover a named nofile buffer
+- `364dde0` refactor(bigfile): export the size formatter and the name-and-size description
+- `f93522c` fix(bigfile): health lists the big buffers and uses the toast's unit
+- `265c511` test(bigfile): cover the health check
+- `481a948` docs(codemap): bigfile health and formatter
+- `3f42291` docs(nvim-0.13): mark the bigfile lib done
+- (Deviation from the spec text: besides `M.human`, a small `M.describe(buf)` ("name (size)") is exported so the notice and health share one format instead of duplicating it. The health describe has 4 specs, not 3.)
+
+Verification: `make test TEST_FILE=test/libs/bigfile` 44 -> 49 passing (1 named nofile buffer, 4 health; the health specs fail on the old `health.lua`). `make test-parallel`: 2358 tests in 116 files pass. `stylua --check` clean. Micro-benchmark of `disabled()` (scratch, 1M calls, 0.13.0): unnamed buffer 357 -> 181 ns, named nofile buffer 352 -> 182 ns (about 2x; the spec estimated about 60 ns for unnamed, the rest is the config lookups and validity checks that stay). End to end on a 1.6 MB file: health prints "big when over 1.6 MB" and "big buffers: <file> (1.6 MB)". Code review: PASS.
