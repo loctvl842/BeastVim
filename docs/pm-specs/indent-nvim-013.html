@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: indent on Neovim 0.13</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --ok:#2f7d32; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --ok:#6fbf73; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th,td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; }
+  .badge { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; margin-right:4px; }
+  .dec { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  .row { margin:6px 0; } .row b { display:inline-block; min-width:110px; color:var(--muted); font-weight:600; vertical-align:top; }
+  .muted { color:var(--muted); font-size:14px; } .rec { border-left:3px solid var(--ok); padding-left:10px; } a { color:var(--accent); }
+  ul { margin:4px 0; padding-left:20px; }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>Indent guides on Neovim 0.13</h1>
+    <p>The guides and the scope line stay as they are, with two fixes: correct guides in the second window of a split, and the scope line at the right column in tab-indented code whose tab is wider than the indent step. Under the hood, only the lines the screen redraws are drawn.</p>
+  </header>
+
+  <section data-spec="problem">
+    <h2>Problem</h2>
+    <p>Nothing crashes: 57 of 57 tests pass. The visible problems are small:</p>
+    <ul>
+      <li>One file in two windows, scrolled sideways differently: one window's guides use the other's scroll position, and its scope underline uses the other's folds.</li>
+      <li>Tab-indented code with tab width 8 and indent step 4: the scope line is drawn half way into the first tab.</li>
+      <li>Every redraw draws guides for all visible lines (about 60), even when one line changed (typing).</li>
+      <li>Leftovers: unused functions and checks that can never fail.</li>
+    </ul>
+    <p class="muted"><b>Why now:</b> 0.13 is the minimum for the other upgraded libs; the per-range drawing hook is the documented one; the review found the two display bugs.</p>
+  </section>
+
+  <section data-spec="changes">
+    <h2>Changes, in shipping order</h2>
+    <p class="muted">One phase each. Covers P1 to P5. P6 (private redraw call) is dropped: 0.13 has no public replacement.</p>
+
+    <div class="card" data-spec="change-1">
+      <h3>1 - Remove dead code <span class="badge same">unchanged</span></h3>
+      <div class="row"><b>Today</b> An unused cache reset, a fallback for scopes saved by an old version, a size check that cannot fail, a debug print command.</div>
+      <div class="row"><b>After</b> Gone.</div>
+    </div>
+
+    <div class="card" data-spec="change-2">
+      <h3>2 - Tab width follows the editor's tab setting <span class="badge vis">visible fix</span></h3>
+      <div class="row"><b>Today</b> Tab width 8, indent step 4: the scope line is at column 4 though the code starts at column 8.</div>
+      <pre>before                          after
+function f()                    function f()
+    ▏if x then   (col 4)        →       if x then
+→       print(1) (code at 8)    →       ▏   print(1)   (col 8, under the opener)</pre>
+      <div class="row"><b>After</b> The line sits at the opener's column. With equal tab width and step (the config default) nothing changes.</div>
+      <div data-spec="scenario-1">
+        <b>Scenario 1 - Tab-indented file with a wider tab</b>
+        <pre>1 Open a tab-indented file, tab width 8, indent step 4
+2 Cursor inside an "if" block
+  -> scope line at the "if" column, not half way into the tab
+3 Set tab width equal to the step
+  -> the line does not move</pre>
+      </div>
+    </div>
+
+    <div class="card" data-spec="change-3">
+      <h3>3 - Each window draws with its own view <span class="badge vis">visible fix</span></h3>
+      <div class="row"><b>Today</b> Guides use the current window's sideways scroll; the underline checks the current window's folds.</div>
+      <pre>before: left window scrolled by 11, right window current
+  left  -> guides at the right window's columns (misplaced)
+  right -> correct
+after:
+  left  -> its own columns        right -> correct</pre>
+      <div class="row"><b>After</b> Every window uses its own scroll and folds.</div>
+      <div data-spec="scenario-2">
+        <b>Scenario 2 - Same file in two windows</b>
+        <pre>1 Open an indented file with long lines; vsplit
+2 Scroll the left window sideways by 10
+  -> left guides move with the text
+3 Click into the right window
+  -> left guides do not change
+4 Close a fold above the cursor in the left window only
+  -> left underline respects its fold; right unchanged</pre>
+      </div>
+    </div>
+
+    <div class="card" data-spec="change-4">
+      <h3>4 - Draw only the redrawn lines <span class="badge same">looks the same</span></h3>
+      <div class="row"><b>Today</b> Every redraw draws guides and scope for all visible lines.</div>
+      <div class="row"><b>After</b> Only the lines the screen redraws: one while typing, the scope's lines when the cursor changes block. Identical on screen.</div>
+      <div data-spec="scenario-3">
+        <b>Scenario 3 - Typing and moving</b>
+        <pre>1 Type on a line inside a block (insert mode)
+  -> only that line is redrawn; other guides stay
+2 Move out of the block into another one
+  -> old scope line disappears, new one appears, no flicker
+3 Resize the window or scroll a page
+  -> all newly visible lines get guides</pre>
+      </div>
+    </div>
+
+    <div class="card" data-spec="change-5">
+      <h3>5 - Cheaper work per drawn line <span class="badge same">unchanged</span></h3>
+      <div class="row"><b>Today</b> Each line asks the editor several times for its indent, and the scope pass asks again.</div>
+      <div class="row"><b>After</b> Indent read once from the text at hand and shared. Kept only if the measurement is not worse; otherwise dropped from the PR.</div>
+    </div>
+
+    <div class="card" data-spec="change-6">
+      <h3>6 - Docs and tracker <span class="badge same">not visible</span></h3>
+      <div class="row"><b>What</b> The lib's tracker row is set to done, with the dropped item and the rejected ideas and their reasons.</div>
+    </div>
+  </section>
+
+  <section data-spec="behavior-rules">
+    <h2>Behavior rules</h2>
+    <ul>
+      <li>Neovim 0.13 is the minimum version.</li>
+      <li>Guides and scope line look as before, apart from the two fixes.</li>
+      <li>The private redraw call stays: no replacement in 0.13.</li>
+      <li>A tab counts as the editor's tab width; variable tab stops keep the current approximation.</li>
+      <li>Big files, excluded filetypes and special buffers still get no guides.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success-criteria">
+    <h2>Success criteria</h2>
+    <ul>
+      <li>&#9744; 57 lib tests pass, plus new ones: tab-indented scope, two windows scrolled and folded differently, redrawn lines only.</li>
+      <li>&#9744; Two windows on one file: each follows its own scroll and folds.</li>
+      <li>&#9744; Wider-tab code: scope line at the opener's column.</li>
+      <li>&#9744; Typing redraws one line's guides; moving between blocks moves the scope line without flicker.</li>
+      <li>&#9744; Everything else looks the same.</li>
+      <li>&#9744; No bench regression: find bench around 1.6-2.2 us (indent) and 4.2-4.7 us (treesitter); redraw cost with the lib (screen-measured) not above +40 to +107 us (typing expected lower).</li>
+    </ul>
+  </section>
+
+  <section data-spec="out-of-scope">
+    <h2>Out of scope</h2>
+    <ul>
+      <li>Replacing the private redraw call (none exists; real marks instead were dropped: more work per move, drawing split in two places).</li>
+      <li>Guides through the built-in whitespace display: nothing on empty lines, cannot carry the scope line.</li>
+      <li>Variable tab stops.</li>
+      <li>Colors, symbols, excluded filetypes.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

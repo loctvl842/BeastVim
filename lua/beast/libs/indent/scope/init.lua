@@ -47,17 +47,6 @@ end
 M.find_by_indent = find_by_indent
 M.find_by_treesitter = find_by_treesitter
 
-function M.debug()
-	local win = vim.api.nvim_get_current_win()
-	local buf = vim.api.nvim_get_current_buf()
-	local pos = vim.api.nvim_win_get_cursor(win)
-	---@type Beast.Indent.Scope[]?
-	local scopes = vim.api.nvim_buf_call(buf, function()
-		return M.find(buf, pos)
-	end)
-	print(vim.inspect(scopes))
-end
-
 -- ── Update helpers ──────────────────────────────────────────────────
 
 ---Compare two scope arrays for equality.
@@ -137,8 +126,8 @@ end
 ---@param top integer 1-indexed
 ---@param bottom integer 1-indexed
 ---@param leftcol integer
----@param sw integer
-function M.draw(buf, ns, win, top, bottom, leftcol, sw)
+---@param lines Beast.Indent.Lines the text of the redraw, from `Guide.lines`
+function M.draw(buf, ns, win, top, bottom, leftcol, lines)
 	-- stylua: ignore
 	if not config.scope.enabled then return end
 
@@ -150,9 +139,7 @@ function M.draw(buf, ns, win, top, bottom, leftcol, sw)
 		-- stylua: ignore
 		if scope.buf ~= buf then goto continue end
 
-		-- Fall back to one level left of the body for scopes cached before
-		-- `col` was introduced
-		local scope_col = scope.col or math.max(0, scope.indent - sw)
+		local scope_col = scope.col
 		local col = scope_col - leftcol
 		-- stylua: ignore
 		if col < 0 then goto continue end
@@ -164,7 +151,13 @@ function M.draw(buf, ns, win, top, bottom, leftcol, sw)
 		-- Underline only on the first segment's border (the declaration line)
 		if idx == 1 then
 			local underline_line = scope.from - 1
-			local on_closed_fold = vim.fn.foldclosed(underline_line) ~= -1
+			-- Folds belong to the window: ask it, and only when the header line is among the redrawn ones.
+			local on_closed_fold = config.scope.underline
+				and underline_line >= top
+				and underline_line <= bottom
+				and vim.api.nvim_win_call(win, function()
+					return vim.fn.foldclosed(underline_line) ~= -1
+				end)
 			if config.scope.underline and not on_closed_fold and underline_line >= top and underline_line <= bottom then
 				local text = vim.api.nvim_buf_get_lines(buf, underline_line - 1, underline_line, false)[1]
 				if text then
@@ -173,8 +166,9 @@ function M.draw(buf, ns, win, top, bottom, leftcol, sw)
 						-- Start at the vertical line's column (not the text) so a wrapped
 						-- header's continuation line stays connected to it
 						local start, width = 0, 0
+						local ts = vim.bo[buf].tabstop
 						while start < #text and width < scope_col do
-							width = width + (text:byte(start + 1) == 9 and sw - (width % sw) or 1)
+							width = width + (text:byte(start + 1) == 9 and ts - (width % ts) or 1)
 							start = start + 1
 						end
 						pcall(vim.api.nvim_buf_set_extmark, buf, ns, underline_line - 1, start, {
@@ -191,7 +185,7 @@ function M.draw(buf, ns, win, top, bottom, leftcol, sw)
 		end
 
 		for line = from, to do
-			local line_indent = guide.get_indent(buf, line, sw)
+			local line_indent = guide.indent(lines, line)
 			if line_indent > scope_col then
 				vim.api.nvim_buf_set_extmark(buf, ns, line - 1, 0, {
 					virt_text = virt_text,

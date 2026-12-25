@@ -31,8 +31,6 @@ local function expand(line, indent, up, limit)
 	return line
 end
 
-local MIN_SIZE = 1
-
 -- ── Public ─────────────────────────────────────────────────────────
 
 ---Find the indent scope around a position using indent-based detection.
@@ -110,9 +108,6 @@ function M.find(buf, pos, limit)
 		indent = indent,
 		col = col,
 	}
-
-	-- stylua: ignore
-	if (scope.to - scope.from + 1) < MIN_SIZE then return nil end
 
 	return { scope }
 end

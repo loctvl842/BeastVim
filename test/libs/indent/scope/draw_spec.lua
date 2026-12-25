@@ -55,10 +55,7 @@ t.describe("indent scope draw column", function()
 				end
 				return 0
 			end
-			-- draw runs inside nvim_buf_call in the decoration provider
-			vim.api.nvim_buf_call(buf, function()
-				scope.draw(buf, 1, win, 1, #l, 0, shiftwidth)
-			end)
+			scope.draw(buf, 1, win, 1, #l, 0, require("beast.libs.indent.guide").lines(buf, 1, #l, shiftwidth))
 			vim.api.nvim_buf_set_extmark = real
 
 			local result = vim.tbl_keys(cols)

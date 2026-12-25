@@ -898,9 +898,9 @@ Loaded via: `packer.lazy()` on `BufReadPost` (deferred).
 
 ```
 indent/
-├── init.lua       ← setup(opts), decoration provider (on_win)
+├── init.lua       ← setup(opts), decoration provider: `on_win` (per window: sw, leftcol, the redraw's text; returns false when excluded) + `on_range` (draws only the lines the screen redraws)
 ├── config.lua     ← exclude_filetypes, colors, scope opts
-├── guide.lua      ← indent guide rendering (extmarks)
+├── guide.lua      ← indent guide rendering (extmarks); `indent_of` (tab-aware, 'tabstop'), `lines`/`indent` (indent of a redraw's lines from fetched text, blank lines from their neighbours), `get_indent` (asks the editor: fallback, 'vartabstop')
 ├── highlights.lua ← BeastIndent* groups
 └── scope/
     ├── init.lua       ← scope detection dispatch (treesitter or indent)
@@ -914,6 +914,8 @@ Scope node types: `scope.treesitter.scope_types` applies to every language; `sco
 
 API: `indent.setup(opts)` — registers decoration provider
 Loaded via: `packer.lazy()` on VimEnter (deferred)
+Each window is drawn in `nvim_win_call(win)` (its own `leftcol` and folds: the fold check in `scope.draw` runs in the window being drawn). A tab counts as 'tabstop' everywhere, including the treesitter scope. `nvim__redraw` (private, no public replacement in 0.13) redraws the old and new scope ranges.
+Tests/bench: `test/libs/indent/` (`guide`, `provider` with Screen, `scope/{draw,init,tabs,treesitter}` specs), `scripts/bench-indent-scope.lua` (finding only; redraw cost is measured with a Screen spec)
 
 ---
 

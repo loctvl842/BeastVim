@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: indent on Neovim 0.13</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --ok:#2f7d32; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --ok:#6fbf73; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:28px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th,td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  code { font:13px ui-monospace,monospace; background:var(--line); padding:0 4px; border-radius:4px; }
+  .badge { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; margin-right:4px; }
+  .dec { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  .row { margin:6px 0; } .row b { display:inline-block; min-width:110px; color:var(--muted); font-weight:600; vertical-align:top; }
+  .muted { color:var(--muted); font-size:14px; } .rec { border-left:3px solid var(--ok); padding-left:10px; } a { color:var(--accent); }
+  ul { margin:4px 0; padding-left:20px; }
+  ol { margin:4px 0; padding-left:22px; } .risk-low { border-color:var(--ok); color:var(--ok); } .risk-med { border-color:var(--accent); color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <header data-spec="summary">
+    <h1>Indent on Neovim 0.13 - dev spec</h1>
+    <p>One PR, six small phases in the PM spec's order. Phases 1 and 6 change no behavior; 2 and 3 fix two display bugs (tab width, second window); 4 moves drawing from <code>on_win</code> (all visible lines) to <code>on_range</code> (redrawn lines); 5 shares one indent computation per line and is kept only if it measures no worse. P6 (private <code>nvim__redraw</code>) is dropped: no public replacement. 0.13 is the floor.</p>
+    <p class="muted">Baseline 0.13.0: tests 57/57. Find bench: indent 1.6-2.2 us, treesitter 4.2-4.7 us. Redraw with the lib (Screen harness, 59 lines): +40 to +107 us over about 870 us, noisy (plus or minus 30 us), so every comparison uses 5 runs of 100 redraws and medians.</p>
+  </header>
+
+  <section data-spec="research">
+    <h2>Research</h2>
+    <div class="card">
+      <div class="row"><b>Found</b> 4 dead leftovers; the tab rule at <code>scope/treesitter.lua:53</code> and <code>scope/init.lua:177</code>; <code>guide.get_indent</code> used in 2 places; Screen specs exist in other libs.</div>
+      <div class="row"><b>Builtins</b> <code>on_range</code> (api.txt:3505-3512; <code>on_win</code> returning false skips it, ephemeral marks allowed), <code>nvim_win_call</code>. No <code>vim.fn</code> Lua alternative for <code>indent</code>, <code>prevnonblank</code>, <code>foldclosed</code>, <code>winsaveview</code>. <code>nvim__redraw</code> is still private and the only redraw function.</div>
+      <div class="row"><b>Probes</b> Full redraw: one range per line; one edited line: one range; partial redraw: only those lines; no redraw: no call. <code>nvim_buf_call</code> returned the wrong window's leftcol.</div>
+      <div class="row"><b>Decision</b> <b>Use</b> <code>on_range</code>, <code>nvim_win_call</code>; <b>Reuse</b> the Screen harness; <b>Build</b> a shared indent helper and the specs.</div>
+    </div>
+  </section>
+
+  <section data-spec="architecture-changes">
+    <h2>Files</h2>
+    <table>
+      <tr><th>Path</th><th>What</th><th>Phase</th></tr>
+      <tr><td><code>scope/treesitter.lua</code></td><td>drop <code>invalidate</code>; tab width from 'tabstop'</td><td>1, 2</td></tr>
+      <tr><td><code>scope/init.lua</code></td><td>drop <code>debug</code> and <code>col</code> fallback; tab rule; <code>draw</code> takes indents</td><td>1, 2, 5</td></tr>
+      <tr><td><code>scope/indent.lua</code></td><td>drop <code>MIN_SIZE</code></td><td>1</td></tr>
+      <tr><td><code>init.lua</code></td><td><code>nvim_win_call</code>; <code>on_win</code>/<code>on_range</code>; shared indent, hoisted config, exclusion set</td><td>3, 4, 5</td></tr>
+      <tr><td><code>guide.lua</code></td><td>indent from text, one function for both passes</td><td>5</td></tr>
+      <tr><td><code>test/libs/indent/scope/{draw,treesitter}_spec.lua</code></td><td>tab-indented cases</td><td>2</td></tr>
+      <tr><td><code>test/libs/indent/provider_spec.lua</code> (new)</td><td>Screen specs: two windows; redrawn lines only</td><td>3, 4</td></tr>
+      <tr><td><code>docs/CODEMAP/libraries.md</code>, <code>nvim-0.13/TRACKER.md</code></td><td>codemap, tracker row</td><td>6</td></tr>
+    </table>
+    <p class="muted">Lib paths are under <code>lua/beast/libs/indent/</code>.</p>
+  </section>
+
+  <section data-spec="phases">
+    <h2>Phases</h2>
+    <p class="muted">Each phase ends in its own commit; lib tests and <code>stylua --check</code> pass before the next.</p>
+
+    <div class="card" data-spec="phase-1">
+      <h3>1 - Dead code <span class="badge">Change 1 (P3)</span><span class="badge risk-low">Low</span></h3>
+      <ol><li>Delete <code>M.invalidate</code> (<code>scope/treesitter.lua:42</code>), <code>M.debug</code> (<code>scope/init.lua:50</code>), the <code>scope.col or ...</code> fallback (<code>:155</code>), <code>MIN_SIZE</code> and its check (<code>scope/indent.lua:34,114-115</code>). <code>find_by_*</code> stay.</li></ol>
+      <p class="muted">Verify: 57/57; bench unchanged.</p>
+    </div>
+
+    <div class="card" data-spec="phase-2">
+      <h3>2 - Tab width from 'tabstop' <span class="badge">Change 2 (P2)</span><span class="badge risk-low">Low</span></h3>
+      <ol>
+        <li><code>scope/treesitter.lua</code>: <code>find</code> passes <code>vim.bo[buf].tabstop</code> to <code>str_indent</code> (<code>:232</code>, <code>:241</code>) and <code>collect_segments</code> (<code>:112</code>); <code>sw</code> stays for the fallback step.</li>
+        <li><code>scope/init.lua:177</code>: underline loop uses 'tabstop'.</li>
+        <li>Specs (Lua fixture, bundled parser, runs in CI): <code>tabstop=8 shiftwidth=4</code> tab-indented gives <code>col = 8</code>, agreeing with the indent finder; equal values unchanged.</li>
+      </ol>
+      <p class="muted">Verify: PM scenario 1.</p>
+    </div>
+
+    <div class="card" data-spec="phase-3">
+      <h3>3 - Each window draws with its own view <span class="badge">Change 3 (P1)</span><span class="badge risk-med">Medium</span></h3>
+      <ol>
+        <li><code>init.lua</code>: one <code>nvim_win_call(win, ...)</code> replaces the two <code>nvim_buf_call(buf, ...)</code>; <code>leftcol</code> read inside. Fallback if unstable in a provider: only <code>leftcol</code> through <code>nvim_win_call</code>.</li>
+        <li><code>provider_spec.lua</code> (new): two windows, left scrolled sideways: its guides follow its own scroll; focusing the right changes nothing; a fold closed only in the left keeps its underline correct. Fails on the old code.</li>
+      </ol>
+      <p class="muted">Verify: PM scenario 2; random redraws and window switches leave <code>:messages</code> empty.</p>
+    </div>
+
+    <div class="card" data-spec="phase-4">
+      <h3>4 - Draw only the redrawn lines <span class="badge">Change 4 (P4)</span><span class="badge risk-med">Medium</span></h3>
+      <ol>
+        <li><code>on_win</code> returns <code>false</code> for an excluded buffer or <code>sw &lt;= 0</code>, else stores <code>{sw, leftcol}</code> per window. <code>on_range(_, win, buf, br, bc, er, ec)</code>: <code>first = br + 1</code>, <code>last = ec == 0 and er or er + 1</code>; in <code>nvim_win_call(win)</code> draws guides for <code>first..last</code> and calls <code>scope.draw(...)</code>. Register <code>{ on_win, on_range }</code>.</li>
+        <li>Screen specs: full redraw shows guides everywhere; one edited line calls <code>guide.draw</code> for that line only and other guides remain; moving into another block moves the scope line; paging draws new lines.</li>
+        <li>Measure before (phase 3 commit) and after, scratch Screen spec: 5 runs of 100 <code>redraw!</code> and of 100 typed characters. Pass: full redraw inside the baseline range, typing lower; clearly worse = stop and report.</li>
+      </ol>
+      <p class="muted">Verify: PM scenario 3.</p>
+    </div>
+
+    <div class="card" data-spec="phase-5">
+      <h3>5 - Cheaper work per drawn line <span class="badge">Change 5 (P5)</span><span class="badge risk-low">Low-Medium</span></h3>
+      <ol>
+        <li><code>Guide.indent_of(text, tabwidth)</code> (pure Lua; one shared tab rule, reused by <code>str_indent</code>, no copy; <code>vim.fn.indent</code> fallback when 'vartabstop' is set). <code>on_range</code> fetches the range with one <code>nvim_buf_get_lines</code>, computes each indent once (blank lines keep the neighbour rule), draws guides from it and passes the table to <code>scope.draw</code>.</li>
+        <li>Config read once per call; <code>exclude_filetypes</code> as a set built in <code>setup</code>.</li>
+        <li><b>Gate</b>: measure against the phase 4 commit; keep only if full redraw and typing are not worse, else revert and say so in the PR.</li>
+      </ol>
+      <p class="muted">Verify: specs for <code>indent_of</code> (spaces, tabs at 2/4/8, empty line).</p>
+    </div>
+
+    <div class="card" data-spec="phase-6">
+      <h3>6 - Docs and tracker <span class="badge">Change 6</span><span class="badge risk-low">Low</span></h3>
+      <ol>
+        <li>Codemap indent section (<code>libraries.md:895-914</code>).</li>
+        <li>Tracker row: <code>done</code>, scope <code>indent-nvim-013 (#PR)</code>, Notes: P6 dropped (no public replacement for <code>nvim__redraw</code>; real marks considered), rejected ideas with reasons, the phase 5 result.</li>
+        <li>After merge, outside the PR: delete <code>nvim-0.13/proposals/indent.*</code>.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section data-spec="testing-strategy">
+    <h2>Testing strategy</h2>
+    <ul>
+      <li><b>Tests</b>: <code>make test TEST_FILE=test/libs/indent</code> after every phase (57 today); new: tab cases, <code>provider_spec</code>, <code>indent_of</code>.</li>
+      <li><b>Bench</b>: <code>bench-indent-scope.lua</code> after phases 1, 2, 5; Screen-measured redraw before and after phases 4 and 5 (medians of 5).</li>
+      <li><b>Manual</b> in <code>NVIM_APPNAME=BeastVim-nvim013-indent nvim</code>: PM scenarios 1 to 3.</li>
+    </ul>
+  </section>
+
+  <section data-spec="success-criteria">
+    <h2>Success criteria</h2>
+    <ul>
+      <li>&#9744; 57 existing tests plus the new specs pass.</li>
+      <li>&#9744; Two windows: each follows its own scroll and folds (fails on old code).</li>
+      <li>&#9744; Wider-tab code: scope line at the opener's column (fails on old code).</li>
+      <li>&#9744; Typing draws one line; moving between blocks moves the scope line without flicker; paging draws new lines.</li>
+      <li>&#9744; Everything else looks the same.</li>
+      <li>&#9744; Bench: finding unchanged; full redraw not above the baseline; typing lower; phase 5 kept only if not worse.</li>
+      <li>&#9744; Tracker row <code>done</code> in the same PR.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
