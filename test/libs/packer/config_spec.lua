@@ -52,7 +52,7 @@ t.describe("packer config", function()
 
 		t.it("defaults to smoothing 0.25 and the two shipped drawings", function()
 			t.eq(
-				{ 0.25, { "assets/logo.txt", "assets/logo-compact.txt", "assets/logo-small.txt" } },
+				{ 0.25, { "assets/logo.txt", "assets/logo-compact.txt", "assets/logo-small.txt", "assets/logo-braille.txt", "assets/logo-tiny.txt" } },
 				n.exec_lua(function()
 					local config = require("beast.libs.packer.config")
 					return { config.install_smoothing(), config.install.logos }

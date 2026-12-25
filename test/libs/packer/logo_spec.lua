@@ -297,6 +297,26 @@ t.describe("packer logo", function()
 			t.eq({ 50, 28, true, true }, shape("assets/logo-compact.txt"))
 		end)
 
+		t.it("assets/logo-braille.txt is 25 x 14 and is only braille dots and spaces", function()
+			t.eq(
+				{ 25, 14, true },
+				n.exec_lua(function()
+					local lines = vim.fn.readfile(vim.api.nvim_get_runtime_file("assets/logo-braille.txt", false)[1])
+					local logo = require("beast.libs.packer.logo").parse(table.concat(lines, "\n"))
+					local ok = true
+					for _, l in ipairs(lines) do
+						for _, c in ipairs(vim.fn.split(l, "\\zs")) do
+							local cp = vim.fn.char2nr(c)
+							if c ~= " " and (cp < 0x2801 or cp > 0x28FF) then
+								ok = false
+							end
+						end
+					end
+					return { logo.width, logo.height, ok }
+				end)
+			)
+		end)
+
 		t.it("assets/logo-small.txt is 42 x 24, only block characters and spaces", function()
 			t.eq({ 42, 24, true, true }, shape("assets/logo-small.txt"))
 		end)
