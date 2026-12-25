@@ -84,10 +84,24 @@ Replace `scored_root_dir` (`lua/beast/libs/lsp/init.lua:44-72`, a 30-line marker
 
 # Success Criteria
 
-- [ ] Scenarios 1, 3, 4, 5 of the PM spec give the same root as before (pinned in Phase 1)
-- [ ] Scenario 2 gives the nested package as the root, in both the ordered list and the equal-group form
-- [ ] Unnamed buffer still gives no root
-- [ ] The register docs describe the new rule
-- [ ] lsp and bigfile tests pass, full suite and `stylua --check` clean, CI lint passes
-- [ ] No bench regression
-- [ ] Tracker row `lsp` is `done`
+- [x] Scenarios 1, 3, 4, 5 of the PM spec give the same root as before (pinned in Phase 1)
+- [x] Scenario 2 gives the nested package as the root, in both the ordered list and the equal-group form
+- [x] Unnamed buffer still gives no root
+- [x] The register docs describe the new rule
+- [x] lsp and bigfile tests pass, full suite and `stylua --check` clean, CI lint passes
+- [x] No bench regression
+- [x] Tracker row `lsp` is `done`
+
+# Completed
+
+2026-12-25. All three phases done in `~/.config/BeastVim-lsp-native-roots` on `feat/lsp-native-roots`, branched from `origin/main` after PR #34 merged.
+
+- Phase 1: `test/libs/lsp/roots_spec.lua` pins the roots that must not change on a monorepo built on disk. Phase 2: `scored_root_dir` replaced by `vim.fs.root` (unnamed-buffer guard kept), docs comment rewritten, tests for the two changed roots. Phase 3: tracker row `lsp` done, one codemap sentence.
+
+Commits:
+- `f5dcfa8` docs(lsp): add the native roots specs
+- `3f9904c` test(lsp): pin the roots chosen for a nested package and a monorepo
+- `8efd596` refactor(lsp): find a server root with vim.fs.root instead of the marker count
+- `db8d139` docs(nvim-0.13): mark the lsp lib done and note the root lookup in the codemap
+
+Verification: lsp 35 of 35 (5 pinned + 2 changed in `roots_spec.lua`), bigfile 49 of 49, full `make test-parallel` 2381 tests pass, `stylua --check lua test scripts` clean; the two changed-root cases were run against the old lookup before the swap and failed (both returned the repository root), then passed; lsp bench 249 us in one run (earlier runs of the same checkout 151 to 250 us, the capabilities path is untouched, threshold 1000 us); code-reviewer: PASS WITH WARNINGS, no blocking issues.
