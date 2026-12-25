@@ -169,6 +169,25 @@ Verify: golden spec passes unchanged; PM scenarios 3 and 4 by hand (Lua, Markdow
 
 ---
 
+## Phase 9: Indent scans only the rows it depends on (added after review of the core design)
+
+Found while reviewing the lib beyond the context float: `indent.lua` scanned the whole tree for `indents` captures on the first indent after every edit (cache keyed by the tree root id, invalidated by every edit): 213 us at 93 lines, 1.9 ms at 930, 10 ms at 4650.
+
+1. **Ranged capture scan** (File: `lua/beast/libs/treesitter/indent.lua`)
+   - Action: `get_captures(bufnr, root, lang, lnum)` scans rows `[min(lnum, prevnonblank(lnum)) - 1, lnum + 1)` (`iter_captures` also yields the ancestors that overlap them); in a tree with errors it scans the whole top-level node the line is in, because the walk reads the children of each ancestor there. The per-buffer cache (and its never-cleared state) is removed.
+   - Verify: after an edit `get_indent` is 17 to 39 us at any size; 0 differing lines against the old implementation over about 43000 line checks (Lua, TSX, TypeScript, JavaScript, C, C++, Python, clean and 10 broken variants each, two seeds). A first version without the error widening differed on 78 C and 128 Python lines of broken code; the widening fixed it.
+   - Trade-off: bulk re-indent (`gg=G` on 930 lines) goes from about 11 ms to about 17 ms.
+2. **ERROR-node test** (File: `test/libs/treesitter/indent_errors_spec.lua`, fixtures `broken.c` and `queries/c/indents.scm`)
+   - Action: 46 lines of C with a stray `(`; every line must indent like the whole-tree scan did (line 36: 12, not 8). The test fails with the widening removed.
+
+## Phase 10: One `get_lang`
+
+1. **Share it** (Files: `parsers.lua`, `init.lua`, `context/init.lua`): `get_lang(buf)` was copied in `init.lua` and `context/init.lua`; it now lives in `parsers.lua` and both call it.
+
+## Phase 11: Log what `indentexpr` swallows
+
+1. **Log the error** (File: `lua/beast/libs/treesitter/indent.lua`, test in `indent_spec.lua`): `M.indentexpr` returned -1 on any error with no trace. It now logs `indent failed` with the whole error, the line and the buffer (a failure path, not a hot path). The test forces an error and checks one entry.
+
 # Testing Strategy
 
 - Headless tests: `make test TEST_FILE=test/libs/treesitter` after every phase. New: `install_spec.lua` (phases 3 to 5), `options_spec.lua` (phase 6), `context_highlight_spec.lua` (phase 7). Existing 9 stay green throughout.
@@ -212,5 +231,5 @@ Notes found while implementing:
 - `bench-context.lua` needed a `Log` stub once the installer took a logger (own commit).
 - An empty 200 response to a query download is no longer rejected (the old code unlinked 0-byte files); raw.githubusercontent.com answers 404 for a missing file.
 
-Verification: `make test TEST_FILE=test/libs/treesitter` 21/21 (9 before). `stylua --check lua test scripts` clean. A real install of the `gitignore` parser through the new downloader in a scratch data dir succeeded (parser and queries written, missing language left no folder).
+Verification: `make test TEST_FILE=test/libs/treesitter` 24/24 (9 before; phases 9 to 11 added `indent_errors_spec` and an indent failure test). `stylua --check lua test scripts` clean. A real install of the `gitignore` parser through the new downloader in a scratch data dir succeeded (parser and queries written, missing language left no folder).
 Bench (`scripts/bench-context.lua`, median of 3, threshold 2000 us): before Phase 7 get 25.8 us, render_full 110.2 us, single 142.1 us, multiwin3 478.7 us. After Phase 7 get 26.9 us, render_full 115.8 us, single 148.2 us, multiwin3 453.2 us. RenderFull is about 5 percent above before, inside the 10 percent budget. A first version of the swap asked `get_captures` for whole rows through `end_row + 1`, which also fetched the next row when a header ends at column 0 (46 captures fetched, 29 used) and measured 155 us; passing exact `{row, col}` start and stop positions fixed it (`vim.treesitter.get_captures` itself costs about 0.1 us more per capture than the old loop, measured on 315 captures).

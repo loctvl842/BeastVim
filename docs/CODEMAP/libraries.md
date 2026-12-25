@@ -610,8 +610,8 @@ treesitter/
 ├── init.lua             ← setup(opts), enable()/disable(), start_buf + auto-install trigger
 ├── config.lua           ← ensure_installed + fold/highlight/indent/context toggles
 ├── install.lua          ← async parser install + upstream query sync (incl. indents.scm); downloads through `vim.net.request`, folders through `vim.fs`, notices through Toast + Log (a failed install: short warning toast, whole error in the log)
-├── parsers.lua          ← parser URL/revision registry + status (unlisted langs fall back to tree-sitter/tree-sitter-<lang>, which does not exist for e.g. xml: list those with `location`; parsers Neovim bundles, such as `diff`, need no entry)
-├── indent.lua           ← indentexpr(): indents.scm capture-walking algorithm (no core equivalent)
+├── parsers.lua          ← parser URL/revision registry + `get_lang(buf)` + status (unlisted langs fall back to tree-sitter/tree-sitter-<lang>, which does not exist for e.g. xml: list those with `location`; parsers Neovim bundles, such as `diff`, need no entry)
+├── indent.lua           ← indentexpr(): indents.scm capture-walking algorithm (no core equivalent); scans only the rows a line depends on (the whole top-level node in a tree with errors), logs the errors it swallows
 ├── query_predicates.lua ← registers `kind-eq?` (needed by ecma indents.scm's #not-kind-eq?)
 ├── highlights.lua       ← BeastTreesitter* groups
 ├── health.lua           ← :checkhealth beast.libs.treesitter
@@ -621,7 +621,7 @@ treesitter/
 
 API: `treesitter.setup(opts)`, `treesitter.enable()`, `treesitter.disable()`
 Loaded via: `packer.lazy()` on FileType (deferred)
-Tests/bench: `test/libs/treesitter/` (`indent`, `install`, `options`, `context_fold`, `context_highlight` specs; the last pins the header's extmarks for Lua, Markdown inline and TSX), `scripts/bench-context.lua`
+Tests/bench: `test/libs/treesitter/` (`indent`, `indent_errors`, `install`, `options`, `context_fold`, `context_highlight` specs; the last pins the header's extmarks for Lua, Markdown inline and TSX), `scripts/bench-context.lua`
 Indent: `start_buf` assigns `vim.bo[buf].indentexpr` (the Lua function itself, not a `v:lua` string; `foldexpr` is `vim.treesitter.foldexpr` the same way) only when `vim.treesitter.query.get(lang, "indents")` exists — buffers without one never have it touched, so filetypes without a parser/indents query keep Neovim's default indenting untouched
 
 ---
