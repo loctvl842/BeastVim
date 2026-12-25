@@ -77,23 +77,27 @@ t.describe("packer install page", function()
 		end, group)
 	end
 
-	t.it("opens a centered window sized to the drawing, with a dimmed backdrop, and nothing focusable", function()
-		-- small drawing 5 x 3 -> window 21 x 13 + border on a 100 x 40 screen
+	t.it("opens a centered, borderless window sized to the drawing with the editor background, nothing focusable", function()
+		-- small drawing 5 x 3 -> window 21 x 13 on a 100 x 40 screen
 		t.eq(
-			{ width = 21, height = 13, row = 12, col = 38, focusable = false, border = true, backdrop = { 100, 40 }, current = 1000 },
+			{ width = 21, height = 13, row = 13, col = 39, focusable = false, border = false, background = "Normal:Normal", floats = 1, current = 1000 },
 			n.exec_lua(function()
 				local before = vim.api.nvim_get_current_win()
 				_G.pg_open({ "art/small.txt" }, 100, 40)
 				local main = _G.pg_main().config
-				local back = _G.pg_floats()[100].config
+				local floats = 0
+				for _ in pairs(_G.pg_floats()) do
+					floats = floats + 1
+				end
 				return {
 					width = main.width,
 					height = main.height,
 					row = main.row,
 					col = main.col,
 					focusable = main.focusable,
-					border = main.border ~= nil,
-					backdrop = { back.width, back.height },
+					border = type(main.border) == "table" and vim.tbl_contains(main.border, "─"),
+					background = vim.wo[_G.pg_main().win].winhighlight,
+					floats = floats,
 					current = vim.api.nvim_get_current_win() == before and 1000 or 0,
 				}
 			end)
@@ -294,7 +298,7 @@ t.describe("packer install page", function()
 
 	t.it("a resize picks the other drawing and recenters", function()
 		t.eq(
-			{ { 26, 16, 11, 36 }, { 21, 13, 0, 1 } },
+			{ { 26, 16, 12, 37 }, { 21, 13, 1, 2 } },
 			n.exec_lua(function()
 				-- big 10 x 6 needs 28 x 18, small 5 x 3 needs 23 x 15
 				_G.pg_open({ "art/big.txt", "art/small.txt" }, 100, 40)
@@ -310,7 +314,7 @@ t.describe("packer install page", function()
 
 	t.it("opening twice keeps one page", function()
 		t.eq(
-			2,
+			1,
 			n.exec_lua(function()
 				_G.pg_open({ "art/small.txt" }, 100, 40)
 				require("beast.libs.packer.install").open()

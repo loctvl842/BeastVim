@@ -17,7 +17,6 @@ local FINISH_MAX_MS = 5000
 ---@field logo? Beast.Packer.Logo the one that fits the terminal now
 ---@field shown number percent on screen (eased)
 ---@field main Beast.View.Instance
----@field backdrop Beast.View.Instance
 ---@field ns integer
 ---@field timer? uv.uv_timer_t
 ---@field width integer content width of the window
@@ -124,15 +123,8 @@ local function layout(p)
 		relative = "editor",
 		width = width,
 		height = height,
-		row = math.floor((vim.o.lines - height - 2) / 2),
-		col = math.floor((vim.o.columns - width - 2) / 2),
-	})
-	vim.api.nvim_win_set_config(p.backdrop.win --[[@as integer]], {
-		relative = "editor",
-		row = 0,
-		col = 0,
-		width = vim.o.columns,
-		height = vim.o.lines,
+		row = math.floor((vim.o.lines - height) / 2),
+		col = math.floor((vim.o.columns - width) / 2),
 	})
 end
 
@@ -234,7 +226,6 @@ function M.close()
 	stop_timer()
 	pcall(vim.api.nvim_del_augroup_by_name, "BeastPackerInstall")
 	page.main:close()
-	page.backdrop:close()
 	page = nil
 end
 
@@ -264,7 +255,7 @@ local function on_resize()
 	vim.cmd("redraw")
 end
 
---- Open the page: a dimmed backdrop and a window sized to the logo, centered. Safe to call twice.
+--- Open the page: a borderless window sized to the logo, centered, with the editor's own background. Safe to call twice.
 function M.open()
 	if page then
 		return
@@ -272,20 +263,6 @@ function M.open()
 	-- The packer highlights are applied at the end of setup(), after the install: this page opens before.
 	require("beast").apply_highlights("beast.libs.packer.highlights")
 	target = 0
-
-	local backdrop_buf = View.buf.new("beast-backdrop")
-	local backdrop_win = vim.api.nvim_open_win(backdrop_buf, false, {
-		relative = "editor",
-		row = 0,
-		col = 0,
-		width = vim.o.columns,
-		height = vim.o.lines,
-		style = "minimal",
-		focusable = false,
-		zindex = 100,
-	})
-	View.win.wo(backdrop_win, "winblend", config.ui.backdrop)
-	View.win.wo(backdrop_win, "winhighlight", "Normal:BeastPackerBackdrop")
 
 	local main_buf = View.buf.new("beast-packer-install")
 	local main_win = vim.api.nvim_open_win(main_buf, false, {
@@ -295,12 +272,11 @@ function M.open()
 		width = 1,
 		height = 1,
 		style = "minimal",
-		border = "rounded",
 		focusable = false,
 		zindex = 101,
 	})
 	View.win.wo(main_win, "wrap", false)
-	View.win.wo(main_win, "winhighlight", "Normal:BeastPackerNormal,FloatBorder:BeastPackerBorder")
+	View.win.wo(main_win, "winhighlight", "Normal:Normal")
 
 	local logos = M.load_logos()
 	page = {
@@ -308,7 +284,6 @@ function M.open()
 		logo = M.choose(logos),
 		shown = 0,
 		main = View(main_buf, main_win),
-		backdrop = View(backdrop_buf, backdrop_win),
 		ns = vim.api.nvim_create_namespace("beast_packer_install"),
 		width = 0,
 		top = 0,
