@@ -254,4 +254,58 @@ t.describe("bigfile", function()
 			)
 		end)
 	end)
+
+	t.describe("health", function()
+		---Run the health check with `vim.health` recorded, return "kind: message" lines.
+		---@return string[]
+		local function report()
+			return n.exec_lua(function()
+				local out = {}
+				for _, kind in ipairs({ "start", "ok", "warn", "info", "error" }) do
+					vim.health[kind] = function(msg)
+						out[#out + 1] = kind .. ": " .. msg
+					end
+				end
+				require("beast.libs.bigfile.health").check()
+				return out
+			end)
+		end
+
+		---@param lines string[]
+		---@param needle string
+		---@return boolean
+		local function has(lines, needle)
+			for _, l in ipairs(lines) do
+				if l:find(needle, 1, true) then
+					return true
+				end
+			end
+			return false
+		end
+
+		t.it("shows the size limit in the unit of the notice", function()
+			local limit = n.exec_lua("return Bigfile.human(1000)")
+			t.eq(true, has(report(), "big when over " .. limit))
+		end)
+
+		t.it("lists no big buffer when every file is small", function()
+			n.exec_lua("open('small.txt', { 'x' })")
+			t.eq(true, has(report(), "big buffers: none"))
+		end)
+
+		t.it("lists the big buffers with their size", function()
+			n.exec_lua("open('big.txt', { string.rep('x', 2000) })")
+			local lines = report()
+			t.eq(true, has(lines, "big buffers: "))
+			t.eq(true, has(lines, "big.txt (2 KB)"))
+			t.eq(false, has(lines, "big buffers: none"))
+		end)
+
+		t.it("only warns when the lib is disabled", function()
+			n.exec_lua("Bigfile.setup({ enabled = false })")
+			local lines = report()
+			t.eq(true, has(lines, "warn: disabled"))
+			t.eq(false, has(lines, "big buffers"))
+		end)
+	end)
 end)
