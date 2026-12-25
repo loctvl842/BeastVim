@@ -89,7 +89,7 @@ local function run_cmd(spec)
   -- stylua: ignore
   if cmd == nil then return end
 
-	local is_win = (vim.loop.os_uname().version or ""):match("Windows") ~= nil or vim.fn.has("win32") == 1
+	local is_win = vim.fn.has("win32") == 1
 	-- Helper to ensure plugin is loaded before running Ex commands
 	local function ensure_loaded()
 		if not state.loaded_plugins[name] then
@@ -116,27 +116,15 @@ local function run_cmd(spec)
 			end
 			return
 		end
-		if vim.system then
-			local sh = is_win and { "cmd", "/C", c } or { "sh", "-lc", c }
-			vim.system(sh, { cwd = dir, text = true }, function(res)
-				if res.code ~= 0 then
-					vim.schedule(function()
-						log.error("plugin build failed", { name = name, cmd = bin, code = res.code, err = res.stderr or res.stdout or "" })
-						vim.notify("Build failed for " .. name .. ": " .. (res.stderr or res.stdout or ""), vim.log.levels.ERROR, { title = "BeastVim" })
-					end)
-				end
-			end)
-		else
-			-- Fallback to systemlist (synchronous)
-			local cwd_save = vim.fn.getcwd()
-			vim.cmd(("lcd %s"):format(dir))
-			local out = vim.fn.systemlist(c)
-			vim.cmd(("lcd %s"):format(cwd_save))
-			if vim.v.shell_error ~= 0 then
-				log.error("plugin build failed", { name = name, cmd = bin, code = vim.v.shell_error, err = table.concat(out, "\n") })
-				vim.notify("Build failed for " .. name .. ": " .. table.concat(out, "\n"), vim.log.levels.ERROR, { title = "BeastVim" })
+		local sh = is_win and { "cmd", "/C", c } or { "sh", "-lc", c }
+		vim.system(sh, { cwd = dir, text = true }, function(res)
+			if res.code ~= 0 then
+				vim.schedule(function()
+					log.error("plugin build failed", { name = name, cmd = bin, code = res.code, err = res.stderr or res.stdout or "" })
+					vim.notify("Build failed for " .. name .. ": " .. (res.stderr or res.stdout or ""), vim.log.levels.ERROR, { title = "BeastVim" })
+				end)
 			end
-		end
+		end)
 	end
 	if type(cmd) == "string" then
 		run_one(cmd)
