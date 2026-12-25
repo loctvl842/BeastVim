@@ -60,14 +60,14 @@ end
 
 ---Decoration provider callback - called for each range the screen redraws (a line while typing,
 ---the lines of a scope that changed, every line after a scroll).
----@param _ any
+---@param _tick any
 ---@param win integer
 ---@param buf integer
 ---@param begin_row integer 0-indexed
----@param _ integer begin_col
+---@param _begin_col integer
 ---@param end_row integer 0-indexed, exclusive: `(row, 0)` ends the previous line
 ---@param end_col integer
-local function on_range(_, win, buf, begin_row, _, end_row, end_col)
+local function on_range(_tick, win, buf, begin_row, _begin_col, end_row, end_col)
 	local v = view[win]
 	-- stylua: ignore
 	if not v then return end
