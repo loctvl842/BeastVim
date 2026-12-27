@@ -7,8 +7,8 @@
 --     Used by the fold producer in Phase 3.
 --
 -- All access is pcall-guarded. On non-LuaJIT or ABI drift, the lib degrades:
--- tick stays at 0 (cache never invalidates on tick alone — only on
--- WinClosed/explicit invalidation), and fold_info returns nil.
+-- tick stays at 0 (the window state is then rebuilt on every line), and
+-- fold_info returns nil.
 
 local M = {}
 
@@ -62,8 +62,8 @@ local function load_ffi()
 end
 
 --- Current display tick (bumped every redraw).
---- Returns 0 when FFI is unavailable — caller must treat 0 as a constant
---- (i.e. cache never auto-invalidates and relies on explicit drops).
+--- Returns 0 when FFI is unavailable — caller must treat 0 as "no tick" and
+--- not reuse anything across calls.
 ---@return integer
 function M.tick()
 	load_ffi()
