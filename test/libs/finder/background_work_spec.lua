@@ -282,10 +282,11 @@ t.describe("finder background work", function()
 				{ false, 1000 },
 				n.exec_lua(function()
 					_G.load(200000)
-					local outer = vim.async.run(function()
+					local function scores_then_waits()
 						_G.score("file")
 						vim.async.sleep(10000)
-					end)
+					end
+					local outer = vim.async.run(scores_then_waits)
 					outer:close()
 					_G.settled()
 					return { _G.q.matching, #_G.q.matched }

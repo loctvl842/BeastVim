@@ -323,7 +323,7 @@ end
 ---@param topk_capacity? integer defaults to 1000
 ---@return vim.async.Task task `close()` stops the scoring; the caller observes its failure
 function M.run(items, filter, cfg, on_done, prev_state, topk_capacity)
-	local task = vim.async.run(function()
+	local function score()
 		local pattern = filter.pattern
 		local scores = {} ---@type table<integer, number>
 
@@ -400,7 +400,8 @@ function M.run(items, filter, cfg, on_done, prev_state, topk_capacity)
 		vim.schedule(function()
 			on_done(matched, { pattern = pattern, scores = scores, total = total })
 		end)
-	end)
+	end
+	local task = vim.async.run(score)
 	-- A scorer started from inside another task must not be closed with it.
 	return task:detach()
 end
