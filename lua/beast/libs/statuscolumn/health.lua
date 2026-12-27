@@ -198,11 +198,7 @@ function M.check()
 	health.info(string.format("Bench: %.2f µs/line (%d redraws of %d lines)", line_us, BENCH_REDRAWS, BENCH_LINES))
 	if line_us > FAIL_THRESHOLD_US then
 		health.error(
-			string.format(
-				"%.2f µs/line exceeds %d µs - run `nvim --headless -l scripts/bench-statuscolumn.lua` for details",
-				line_us,
-				FAIL_THRESHOLD_US
-			)
+			string.format("%.2f µs/line exceeds %d µs - run `nvim --headless -l scripts/bench-statuscolumn.lua` for details", line_us, FAIL_THRESHOLD_US)
 		)
 	else
 		health.ok(string.format("%.2f µs/line - within budget", line_us))
