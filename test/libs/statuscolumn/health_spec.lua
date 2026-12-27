@@ -44,4 +44,24 @@ t.describe("statuscolumn health", function()
 		end)
 		t.eq(true, vim.tbl_contains(report().ok, "statuscolumn wired to render()"))
 	end)
+
+	t.it("times lines that the lib really renders", function()
+		local r = n.exec_lua(function()
+			local stc = require("beast.libs.statuscolumn")
+			local render, calls, empty = stc.render, 0, 0
+			stc.render = function()
+				local out = render()
+				calls = calls + 1
+				empty = empty + (out == "" and 1 or 0)
+				return out
+			end
+			local windows = #vim.api.nvim_list_wins()
+			-- the report's own window is a "nofile" buffer, for which the lib renders nothing
+			vim.bo.buftype = "nofile"
+			require("beast.libs.statuscolumn.health").check()
+			stc.render = render
+			return { calls > 0, empty, #vim.api.nvim_list_wins() - windows }
+		end)
+		t.eq({ true, 0, 0 }, r)
+	end)
 end)
