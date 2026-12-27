@@ -84,7 +84,7 @@ STATE 3 - filtering failed (should never happen)
 ╭──────────────── Files ────────────────╮        ┌ Finder ─────────────────────┐
 │ file_04                  100000/100000│        │ Search failed, see the log  │
 ├───────────────────────────────────────┤        └─────────────────────────────┘
-│▌  (the previous results stay)         │
+│▌  (the results shown so far stay)         │
 ╰───────────────────────────────────────╯
 ```
 
@@ -142,7 +142,7 @@ Step 2: keep working
 ```
 Step 1: an unexpected error happens while filtering
   one notice: "Search failed, see the log"
-  the previous results stay on screen
+  the results shown so far stay on screen
 
 Step 2: type another letter
   filtering is tried again

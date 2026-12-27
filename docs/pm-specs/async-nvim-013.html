@@ -54,7 +54,7 @@ pre.ui{line-height:1.25;overflow-x:auto;white-space:pre;overflow-wrap:normal}ol.
 ╰──────────────────────────────────╯</pre></div><div><div class="muted">Failed (should never happen)</div><pre class="ui">╭───────────── Files ──────────────╮
 │ file_04             100000/100000│
 ├──────────────────────────────────┤
-│▌  (previous results stay)        │
+│▌  (results so far stay)        │
 ╰──────────────────────────────────╯
 
 notice, title Finder:
@@ -65,7 +65,7 @@ notice, title Finder:
 <details class="card" data-spec="scenario-2" ><summary>2. Keep typing while it filters</summary><ol class="steps"><li><b>Type f, i, l, e quickly</b><br><span class='muted'>every letter appears without delay</span></li><li><b>Stop</b><br><span class='muted'>results are for “file”, never an earlier query</span></li></ol></details>
 <details class="card" data-spec="scenario-3" ><summary>3. Type while still loading</summary><ol class="steps"><li><b>Open and type at once</b><br><span class='muted'>matches from items loaded so far</span></li><li><b>Loading finishes</b><br><span class='muted'>results cover every item, including later ones</span></li></ol></details>
 <details class="card" data-spec="scenario-4" ><summary>4. Close in the middle</summary><ol class="steps"><li><b>Type, then press Esc before it finishes</b><br><span class='muted'>the picker closes at once</span></li><li><b>Keep working</b><br><span class='muted'>nothing keeps running, no message</span></li></ol></details>
-<details class="card" data-spec="scenario-5" ><summary>5. Filtering fails</summary><ol class="steps"><li><b>An unexpected error while filtering</b><br><span class='muted'>one notice, previous results stay</span></li><li><b>Type another letter</b><br><span class='muted'>filtering is tried again</span></li></ol></details></section>
+<details class="card" data-spec="scenario-5" ><summary>5. Filtering fails</summary><ol class="steps"><li><b>An unexpected error while filtering</b><br><span class='muted'>one notice, the results shown so far stay</span></li><li><b>Type another letter</b><br><span class='muted'>filtering is tried again</span></li></ol></details></section>
 <section data-spec="behavior-rules"><h2>Behavior rules</h2><ul><li>Results never need a further keypress to finish.</li><li>The editor gets control many times per second while filtering.</li><li>A newer query replaces an older one at once; an old answer never overwrites a newer one.</li><li>Long lists still show partial results.</li><li>Full failure details go to the log; the notice stays short.</li><li>Neovim 0.13 is required.</li></ul></section>
 <section data-spec="success-criteria"><h2>Success criteria</h2><ul style="list-style:'☐  '"><li>On 100,000 files, typing to final count takes less than half of today's 0.32 s.</li><li>A long filter finishes with no input and nothing else running.</li><li>Typing stays smooth and the screen updates while it runs.</li><li>Opening a picker is no slower.</li><li>Apart from speed and the failure notice, pickers behave as before.</li><li>No existing finder test or benchmark gets worse.</li></ul></section>
 <section data-spec="out-of-scope"><h2>Out of scope</h2><ul><li>Moving other parts of BeastVim to the new tool: their own reviews.</li><li>Live search and the pull request, merge request and issue pickers.</li><li>A spinner or progress bar while filtering.</li><li>Neovim 0.12 support.</li></ul></section>

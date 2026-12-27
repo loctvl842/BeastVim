@@ -9,7 +9,7 @@ Progress per lib: [`TRACKER.md`](TRACKER.md).
 
 - No hard blockers, but two P0 items would break things on 0.13: `BufModifiedSet` (removed) and the ui2 config keys in `libs/messages`.
 - Both P0 fixes can be applied now on 0.12 with no behavior change.
-- Your four favorites: multicursor (adopt, P1), `vim.pack` manifest (`pkg.json`, mostly already delegated, wait on the bvim repos), `vim.async` (keep our time-sliced scheduler, adopt for new code), `vim.ui.img` (Kitty-only and still moving, defer).
+- Your four favorites: multicursor (adopt, P1), `vim.pack` manifest (`pkg.json`, mostly already delegated, wait on the bvim repos), `vim.async` (adopt for new code; our time-sliced scheduler was later removed, see `TRACKER.md` row `async`), `vim.ui.img` (Kitty-only and still moving, defer).
 - Everything here is research. No repo code outside `nvim-0.13/` was changed. Many upstream details are marked UNVERIFIED in the individual files because 0.13 is not installed; re-verify after install.
 
 ## Reports
@@ -21,7 +21,7 @@ Progress per lib: [`TRACKER.md`](TRACKER.md).
 | 07 | [ui2-messages](07-ui2-messages.md) | P0 | S | `ui2.enable()` errors on removed keys; `libs/messages/config.lua` would break startup |
 | 01 | [multicursor](01-multicursor.md) | P1 | S | Merged. Nothing breaks. `<C-l>` mapping shadows the new clear-cursors key |
 | 10 | [lua-stdlib-api](10-lua-stdlib-api.md) | P1/P2 | S | `vim.uri_to_fname` rename, `vim.fs.find` symlink semantics, `nvim_win_resize`, `vim.fs.mkdir` |
-| 03 | [vim-async](03-vim-async.md) | P2 | M | Keep `libs/async` (CPU time-slicer). Adopt `vim.async` for I/O in new code |
+| 03 | [vim-async](03-vim-async.md) | P2 | M | `libs/async` removed (it stalled when the editor was idle). Adopt `vim.async` for I/O in new code |
 | 04 | [vim-pack-manifest](04-vim-pack-manifest.md) | P2 | S | `pkg.json` packspec merged. Packer already delegates install/update/lockfile |
 | 05 | [lsp](05-lsp.md) | P2 | S | Almost all additive. Smoke test `client/registerCapability` wrapper and cmd cwd = root_dir |
 | 06 | [treesitter](06-treesitter.md) | P2 | S | One deprecated call (`autopairs/skip.lua:48`). `select()`, `@noconceal`, injection perf |
@@ -60,7 +60,7 @@ Progress per lib: [`TRACKER.md`](TRACKER.md).
 1. Install 0.13 side by side, run `NVIM_APPNAME=BeastVim nvim` and `:checkhealth`. Check startup errors against the P0 items.
 2. Re-run `make test`, the headless benches and `bench-ux.sh all`; compare to a 0.12.6 baseline (finder cancel latency and key-to-paint matter most for report 03).
 3. Verify the UNVERIFIED items per report (each has a list).
-4. Migrate feature by feature, one dev spec per feature: multicursor first, then `libs/async` I/O adoption, `dir`/session, `vim.pack` extras.
+4. Migrate feature by feature, one dev spec per feature: multicursor first, then `vim.async` I/O adoption, `dir`/session, `vim.pack` extras.
 
 ## Open upstream items to watch
 
