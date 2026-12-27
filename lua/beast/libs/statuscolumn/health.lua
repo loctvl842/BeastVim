@@ -106,7 +106,7 @@ function M.check()
 	if stc_value == STC_EXPR then
 		health.ok("statuscolumn wired to render()")
 	elseif stc_value == "" then
-		health.warn("vim.go.statuscolumn empty — setup() not called, or option was cleared")
+		health.warn("vim.go.statuscolumn empty - setup() not called, or option was cleared")
 	else
 		health.warn(string.format("vim.go.statuscolumn = %q (not the Beast renderer)", stc_value))
 	end
@@ -191,7 +191,7 @@ function M.check()
 
 	local line_us = bench_line_us()
 	if not line_us then
-		health.warn("render() returned nothing — skipping bench")
+		health.warn("render() returned nothing - skipping bench")
 		return
 	end
 
@@ -199,13 +199,13 @@ function M.check()
 	if line_us > FAIL_THRESHOLD_US then
 		health.error(
 			string.format(
-				"%.2f µs/line exceeds %d µs — run `nvim --headless -l scripts/bench-statuscolumn.lua` for details",
+				"%.2f µs/line exceeds %d µs - run `nvim --headless -l scripts/bench-statuscolumn.lua` for details",
 				line_us,
 				FAIL_THRESHOLD_US
 			)
 		)
 	else
-		health.ok(string.format("%.2f µs/line — within budget", line_us))
+		health.ok(string.format("%.2f µs/line - within budget", line_us))
 	end
 end
 

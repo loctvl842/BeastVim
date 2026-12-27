@@ -62,7 +62,7 @@ local function load_ffi()
 end
 
 --- Current display tick (bumped every redraw).
---- Returns 0 when FFI is unavailable — caller must treat 0 as "no tick" and
+--- Returns 0 when FFI is unavailable - caller must treat 0 as "no tick" and
 --- not reuse anything across calls.
 ---@return integer
 function M.tick()

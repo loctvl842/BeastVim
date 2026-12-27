@@ -843,7 +843,7 @@ statuscolumn/
 ├── config.lua     ← segments (slot lists), git, fold, ft_ignore, bt_ignore; window defaults keep foldmethod=expr (set by treesitter/LSP) instead of forcing indent; `CmdwinEnter` leaves the command-line window without a gutter
 ├── ffi.lua        ← cdef for display_tick, fold_info, find_window_by_handle (pcall-guarded)
 ├── cache.lua      ← per-window state for one redraw: window facts + lnum → signs
-├── number.lua     ← format(state,lnum,relnum,virtnum) — hybrid &nu/&rnu support
+├── number.lua     ← format(state,lnum,relnum,virtnum) - hybrid &nu/&rnu support
 ├── signs.lua      ← row(buf,lnum) once per drawn line; classify by namespace then name pattern
 ├── fold.lua       ← icon(win,lnum,virtnum,show_open) via FFI fold_info; fillchars glyphs
 ├── highlights.lua ← BeastStc* groups (Number/Diag*/Git*/Fold) link to existing defaults
