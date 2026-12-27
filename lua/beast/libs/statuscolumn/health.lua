@@ -154,30 +154,34 @@ function M.check()
 	-- =====================================================================
 	health.start("beast.libs.statuscolumn — performance")
 
-	if not stc.render then
-		health.warn("render() missing — skipping bench")
-		return
+	-- render() answers only inside a statuscolumn evaluation, so go through one
+	local win = vim.api.nvim_get_current_win()
+	local function render_line()
+		vim.api.nvim_eval_statusline(STC_EXPR, { winid = win, use_statuscol_lnum = vim.api.nvim_win_get_cursor(win)[1] })
 	end
 
 	for _ = 1, 10 do
-		stc.render()
+		render_line()
 	end
 
 	collectgarbage("collect")
 	local t0 = vim.uv.hrtime()
 	for _ = 1, BENCH_RENDERS do
-		stc.render()
+		render_line()
 	end
-	local hot_us = (vim.uv.hrtime() - t0) / 1e3 / BENCH_RENDERS
+	local line_us = (vim.uv.hrtime() - t0) / 1e3 / BENCH_RENDERS
 
-	health.info(string.format("Bench (cache hit): %.2f µs/render (mean of %d)", hot_us, BENCH_RENDERS))
-	health.info(string.format("Hard threshold: %d µs (cache-miss path)", FAIL_THRESHOLD_US))
-	if hot_us > FAIL_THRESHOLD_US then
+	health.info(string.format("Bench: %.2f µs/line (mean of %d)", line_us, BENCH_RENDERS))
+	if line_us > FAIL_THRESHOLD_US then
 		health.error(
-			string.format("Cache hit %.2f µs exceeds hard threshold — run `nvim --headless -l scripts/bench-statuscolumn.lua` for details", hot_us)
+			string.format(
+				"%.2f µs/line exceeds %d µs — run `nvim --headless -l scripts/bench-statuscolumn.lua` for details",
+				line_us,
+				FAIL_THRESHOLD_US
+			)
 		)
 	else
-		health.ok(string.format("%.2f µs/render — within budget", hot_us))
+		health.ok(string.format("%.2f µs/line — within budget", line_us))
 	end
 end
 
