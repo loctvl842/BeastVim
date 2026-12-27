@@ -7,7 +7,7 @@ local number = require("beast.libs.statuscolumn.number")
 local signs = require("beast.libs.statuscolumn.signs")
 
 local v, g = vim.v, vim.g
-local api, bo = vim.api, vim.bo
+local api = vim.api
 
 ---@class Beast.Statuscolumn.State
 ---@field augroup? integer
@@ -111,8 +111,8 @@ end
 
 ---@type table<string, Beast.Statuscolumn.Producer>
 local producers = {
-	number = function(win, _, lnum, relnum, virtnum)
-		return number.format(win, lnum, relnum, virtnum)
+	number = function(_, _, lnum, relnum, virtnum, ws)
+		return number.format(ws, lnum, relnum, virtnum)
 	end,
 	diagnostic = function(_, _, lnum, _, virtnum, ws, width)
 		if virtnum ~= 0 then
@@ -174,8 +174,9 @@ local function rebuild_slots()
 end
 
 ---@param slot Beast.Statuscolumn.NormalizedSlot
----@param signs_off boolean Big buffer: sign producers are skipped and sign slots take no room
-local function render_slot(slot, win, buf, lnum, relnum, virtnum, ws, signs_off)
+local function render_slot(slot, win, buf, lnum, relnum, virtnum, ws)
+	-- Big buffer: sign producers are skipped and sign slots take no room.
+	local signs_off = ws.signs_off
 	local list = slot.producers
 	for i = 1, #list do
 		local p = producers[list[i]]
@@ -217,14 +218,24 @@ local function buffer_disabled(buf)
 	if vim.b[buf].beast_statuscolumn_disabled then
 		return true
 	end
-	local b = bo[buf]
-	if bt_ignore_set[b.buftype] then
-		return true
+	local opts = { buf = buf }
+	return bt_ignore_set[api.nvim_get_option_value("buftype", opts)] or ft_ignore_set[api.nvim_get_option_value("filetype", opts)] or false
+end
+
+--- What every line of `ws` needs to know about its window, read once per redraw.
+---@param ws Beast.Statuscolumn.WinState
+---@param win integer
+local function read_window(ws, win)
+	ws.disabled = buffer_disabled(ws.buf)
+	if ws.disabled then
+		return
 	end
-	if ft_ignore_set[b.filetype] then
-		return true
-	end
-	return false
+	local opts = { win = win }
+	ws.number = api.nvim_get_option_value("number", opts)
+	ws.relativenumber = api.nvim_get_option_value("relativenumber", opts)
+	ws.numberwidth = api.nvim_get_option_value("numberwidth", opts)
+	ws.signs_off = Bigfile.disabled(ws.buf, "signs")
+	ws.signs_by_lnum_by_class = ws.signs_off and {} or signs.collect(ws.buf)
 end
 
 -- =========================================================================
@@ -238,18 +249,15 @@ local function render_inner()
 		return ""
 	end
 	local buf = api.nvim_win_get_buf(win)
-	if buffer_disabled(buf) then
+	local ws, invalidated = cache.bump_window(win, ffi.tick(), buf)
+	if invalidated then
+		read_window(ws, win)
+	end
+	if ws.disabled then
 		return ""
 	end
 
 	local lnum, relnum, virtnum = v.lnum, v.relnum, v.virtnum
-	local tick = ffi.tick()
-	local signs_off = Bigfile.disabled(buf, "signs")
-
-	local ws, invalidated = cache.bump_window(win, tick, buf)
-	if invalidated then
-		ws.signs_by_lnum_by_class = signs_off and {} or signs.collect(buf)
-	end
 
 	local segments = slots_cache
 	local n = #segments
@@ -259,11 +267,11 @@ local function render_inner()
 
 	-- Avoid table.concat allocation for the common single-slot case.
 	if n == 1 then
-		return render_slot(segments[1], win, buf, lnum, relnum, virtnum, ws, signs_off)
+		return render_slot(segments[1], win, buf, lnum, relnum, virtnum, ws)
 	end
 	local parts = {}
 	for i = 1, n do
-		parts[i] = render_slot(segments[i], win, buf, lnum, relnum, virtnum, ws, signs_off)
+		parts[i] = render_slot(segments[i], win, buf, lnum, relnum, virtnum, ws)
 	end
 	return table.concat(parts)
 end
@@ -314,6 +322,8 @@ function M.setup(opts)
 	require("beast").apply_highlights("beast.libs.statuscolumn.highlights")
 	rebuild_ignore_sets()
 	rebuild_slots()
+	-- states hold answers from the previous config
+	cache.reset()
 	fold.refresh_glyphs(config.fold and config.fold.icons or nil)
 	ensure_autocmds()
 	-- Set the global default so new windows inherit the renderer.

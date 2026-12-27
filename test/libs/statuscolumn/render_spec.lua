@@ -138,4 +138,37 @@ t.describe("statuscolumn render", function()
 			end)
 		)
 	end)
+
+	t.it("follows an option or buffer flag changed between redraws", function()
+		gutter(1, 1)
+		n.exec_lua(function()
+			vim.wo.number = false
+		end)
+		t.eq({ " a  line", "Ec  line" }, gutter(1, 2))
+		n.exec_lua(function()
+			vim.wo.number = true
+			vim.b.beast_statuscolumn_disabled = true
+		end)
+		-- the column stays, empty
+		t.eq({ "       l", "       l" }, gutter(1, 2))
+	end)
+
+	t.it("applies a new config without waiting for a redraw", function()
+		t.eq(
+			{ "", true },
+			n.exec_lua(function()
+				local stc = require("beast.libs.statuscolumn")
+				local function line()
+					return vim.api.nvim_eval_statusline(vim.go.statuscolumn, { winid = 0, use_statuscol_lnum = 1 }).str
+				end
+				vim.bo.filetype = "text"
+				vim.cmd("redraw!")
+				assert(line() ~= "")
+				stc.setup({ ft_ignore = { "text" } })
+				local ignored = vim.trim(line())
+				stc.setup({})
+				return { ignored, vim.trim(line()) ~= "" }
+			end)
+		)
+	end)
 end)
