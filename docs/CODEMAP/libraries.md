@@ -107,7 +107,7 @@ finder/
 ├── config.lua     ← width, height, preview_ratio, debounce, matcher opts
 ├── query.lua      ← Query class: items, matched (best `limit`), total, loading, matching, filter; opts.preloaded_items
 ├── filter.lua     ← Filter class: pattern + cwd state; `files` (scoped grep), `ctx` (what a level needs from the one it was opened from)
-├── matcher.lua    ← fuzzy matching (smartcase, scoring, positions)
+├── matcher.lua    ← fuzzy matching (smartcase, scoring, positions); `run` scores in a detached `vim.async` task that sleeps 0 ms after each 1 ms of work, `close()` stops it
 ├── score.lua      ← scoring algorithm (bonus tables, gap penalties)
 ├── topk.lua       ← top-K min-heap for fast ranking
 ├── queue.lua      ← priority queue helper
@@ -121,7 +121,7 @@ finder/
 ├── highlights.lua ← BeastFinder* groups; freeze() snapshots them into per-window namespaces (opts.freeze_colors, survives :colorscheme); swatch(hex) per-color groups
 ├── layout.lua     ← window layout calculations; calc(has_preview, "cards") = two separate narrow boxes
 ├── pipeline/
-│   ├── match.lua  ← match engine: start/run/reload/abort/matches(query, host); UI-free, stale-callback guarded; query.total/matches() give the FULL match set (matched is only the best `limit`)
+│   ├── match.lua  ← match engine: start/run/reload/abort/matches(query, host); UI-free, stale-callback guarded; query.total/matches() give the FULL match set (matched is only the best `limit`); items are taken in the source's callback (no loader task; redraws at most every 16 ms); a failed scorer is logged and Toasted
 │   └── stream.lua ← stream engine (same API); opt-in per source: retain_results (old list stays until first new item), run_when_empty, count label, title refresh; drops callbacks of cancelled runs (run_id)
 ├── source/
 │   ├── init.lua       ← lazy registry (__index → require source.<name> → normalize()); ASource contract: get + format/header/group/open/preview_highlight/reload_on (defaults filled here)

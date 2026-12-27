@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: finder results without waiting</title><style>
+:root{--bg:#fbfaf7;--fg:#1c1b19;--muted:#6b675f;--line:#dcd8cf;--card:#fff;--accent:#b4540a;--bad:#b3261e;--good:#2e7d32}
+@media (prefers-color-scheme:dark){:root{--bg:#161513;--fg:#ece8df;--muted:#a29d92;--line:#3a3732;--card:#1f1d1a;--accent:#e08a3c;--bad:#f2776d;--good:#81c784}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:24px 16px 80px}section{margin:32px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:12px 0}
+summary{cursor:pointer;font-weight:600}.pid{color:var(--accent)}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.b{font-size:12px;border:1px solid var(--line);border-radius:99px;padding:1px 9px;font-weight:500}
+.b.high{border-color:var(--bad);color:var(--bad)}.b.dec{border-color:var(--accent);color:var(--accent)}
+.row{display:grid;grid-template-columns:130px minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+@media (max-width:560px){.row{grid-template-columns:1fr;gap:2px}}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+.scroll{overflow-x:auto}code,pre{font-family:ui-monospace,Menlo,monospace;font-size:13px;overflow-wrap:anywhere}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;white-space:pre-wrap}
+.muted{color:var(--muted);font-size:14px}a{color:var(--accent)}
+.bar{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0}.bar span{width:120px;flex:none}.bar i{height:14px;border-radius:3px;background:var(--muted)}
+.bar i.bad{background:var(--bad)}.bar i.good{background:var(--good)}.bar em{font-style:normal;white-space:nowrap}
+svg{width:100%;height:auto;color:var(--fg)}
+pre.ui{line-height:1.25;overflow-x:auto;white-space:pre;overflow-wrap:normal}ol.steps li{margin:4px 0}.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}.states>div{min-width:0}</style></head><body><main>
+<header data-spec="summary"><h1>Finder results without waiting</h1>
+<p>When the finder filters a long list, the work can sit half done while the editor waits for something unrelated to happen. This fixes that and removes the home-made background scheduler behind it.</p></header>
+<section data-spec="problem"><h2>The problem</h2><p>The matching itself takes a few hundredths of a second, but after each small piece of work the editor can fall asleep until a key or timer wakes it. A job needing a twentieth of a second can still be unfinished after three seconds.</p>
+<div class="card"><b>Type <code>file_04</code> on 100,000 files, your configuration</b><div class="bar"><span>today</span><i class="bad" style="width:55.0%"></i><em>about 0.32 s</em></div><div class="bar"><span>expected</span><i class="good" style="width:20.6%"></i><em>about 0.12 s</em></div>
+<div class="muted">Expected comes from a trial fix; it must be measured again on the finished work. Opening the full list (about 0.12 s) should not change.</div></div>
+<p class="muted">Why now: Neovim 0.13 has its own background-work tool, already used elsewhere in BeastVim, without this problem.</p></section>
+<section data-spec="changes"><h2>Changes, in order</h2>
+<p><b>Affected:</b> files, buffers, help, colorschemes, code locations, git commits and branches and their files, GitHub commits and changed files, and the file explorer's <code>/</code> search (same engine). <b>Not affected:</b> live search, pull request, merge request and issue pickers.</p>
+<div class="card" data-spec="change-1"><h3>1. The list is taken in as it arrives <span class="b">P4</span></h3>
+<p><b>Today:</b> items are collected, then processed by a separate job that sleeps and wakes.<br><b>After:</b> each item is handled as it arrives. It looks and behaves as before.</p>
+<div class="states"><div><div class="muted">Still loading</div><pre class="ui">╭───────────── Files ──────────────╮
+│                             35200│
+├──────────────────────────────────┤
+│▌  file_0324.lua  dir019          │
+│   file_0442.lua  dir019          │
+╰──────────────────────────────────╯</pre></div><div><div class="muted">Loading finished</div><pre class="ui">╭───────────── Files ──────────────╮
+│                            100000│
+├──────────────────────────────────┤
+│▌  file_0324.lua  dir019          │
+│   file_0442.lua  dir019          │
+╰──────────────────────────────────╯</pre></div></div></div>
+<div class="card" data-spec="change-2"><h3>2. Filtering runs to the end without waiting <span class="b">P1 P2 P3</span></h3>
+<p><b>Today:</b> filtering can pause until something wakes the editor.<br><b>After:</b> it keeps going until done, and still lets every keypress through.</p>
+<div class="states"><div><div class="muted">Filtering, early matches shown (count changes at the end)</div><pre class="ui">╭───────────── Files ──────────────╮
+│ file_04              100000│
+├──────────────────────────────────┤
+│▌  file_0442.lua  dir019          │
+│   file_0456.lua  dir019          │
+╰──────────────────────────────────╯</pre></div><div><div class="muted">Finished, no key pressed</div><pre class="ui">╭───────────── Files ──────────────╮
+│ file_04              35200/100000│
+├──────────────────────────────────┤
+│▌  file_0442.lua  dir019          │
+│   file_0456.lua  dir019          │
+╰──────────────────────────────────╯</pre></div><div><div class="muted">Failed (should never happen)</div><pre class="ui">╭───────────── Files ──────────────╮
+│ file_04             100000/100000│
+├──────────────────────────────────┤
+│▌  (previous results stay)        │
+╰──────────────────────────────────╯
+
+notice, title Finder:
+  Search failed, see the log</pre></div></div>
+<p class="muted">Also removes the home-made scheduler and adds an automated check that fails if filtering ever waits for a wake-up again.</p></div></section>
+<section data-spec="scenarios"><h2>Scenarios</h2>
+<details class="card" data-spec="scenario-1" open><summary>1. Type and wait</summary><ol class="steps"><li><b>Open the file picker on a large project, wait</b><br><span class='muted'>the count shows every file</span></li><li><b>Type file_04 and touch nothing</b><br><span class='muted'>first matches appear at once</span></li><li><b>Wait</b><br><span class='muted'>final count in about a tenth of a second</span></li></ol></details>
+<details class="card" data-spec="scenario-2" ><summary>2. Keep typing while it filters</summary><ol class="steps"><li><b>Type f, i, l, e quickly</b><br><span class='muted'>every letter appears without delay</span></li><li><b>Stop</b><br><span class='muted'>results are for “file”, never an earlier query</span></li></ol></details>
+<details class="card" data-spec="scenario-3" ><summary>3. Type while still loading</summary><ol class="steps"><li><b>Open and type at once</b><br><span class='muted'>matches from items loaded so far</span></li><li><b>Loading finishes</b><br><span class='muted'>results cover every item, including later ones</span></li></ol></details>
+<details class="card" data-spec="scenario-4" ><summary>4. Close in the middle</summary><ol class="steps"><li><b>Type, then press Esc before it finishes</b><br><span class='muted'>the picker closes at once</span></li><li><b>Keep working</b><br><span class='muted'>nothing keeps running, no message</span></li></ol></details>
+<details class="card" data-spec="scenario-5" ><summary>5. Filtering fails</summary><ol class="steps"><li><b>An unexpected error while filtering</b><br><span class='muted'>one notice, previous results stay</span></li><li><b>Type another letter</b><br><span class='muted'>filtering is tried again</span></li></ol></details></section>
+<section data-spec="behavior-rules"><h2>Behavior rules</h2><ul><li>Results never need a further keypress to finish.</li><li>The editor gets control many times per second while filtering.</li><li>A newer query replaces an older one at once; an old answer never overwrites a newer one.</li><li>Long lists still show partial results.</li><li>Full failure details go to the log; the notice stays short.</li><li>Neovim 0.13 is required.</li></ul></section>
+<section data-spec="success-criteria"><h2>Success criteria</h2><ul style="list-style:'☐  '"><li>On 100,000 files, typing to final count takes less than half of today's 0.32 s.</li><li>A long filter finishes with no input and nothing else running.</li><li>Typing stays smooth and the screen updates while it runs.</li><li>Opening a picker is no slower.</li><li>Apart from speed and the failure notice, pickers behave as before.</li><li>No existing finder test or benchmark gets worse.</li></ul></section>
+<section data-spec="out-of-scope"><h2>Out of scope</h2><ul><li>Moving other parts of BeastVim to the new tool: their own reviews.</li><li>Live search and the pull request, merge request and issue pickers.</li><li>A spinner or progress bar while filtering.</li><li>Neovim 0.12 support.</li></ul></section>
+</main></body></html>
