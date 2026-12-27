@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798229770396,
+  "lastUpdate": 1798368450219,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5285,6 +5285,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 42.794774000000004,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "035b9e53d8cd8d9bd86a38fa948a8b05c65c1b5f",
+          "message": "Merge pull request #41 from loctvl842/feat/statuscolumn-nvim-013\n\nfeat(statuscolumn): Neovim 0.13 upgrade",
+          "timestamp": "2026-12-27T17:47:03+07:00",
+          "tree_id": "c80ef6c15c4e2bd35feff8b1613e26ec07f9fbb4",
+          "url": "https://github.com/loctvl842/BeastVim/commit/035b9e53d8cd8d9bd86a38fa948a8b05c65c1b5f"
+        },
+        "date": 1798368449596,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 52.944364300000004,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 51.254417000000004,
             "unit": "ms"
           }
         ]
