@@ -336,10 +336,11 @@ function M.setup(opts)
 	-- Apply to all existing non-floating windows. Their window-local was
 	-- captured (as "") when they were created before setup ran, so they
 	-- won't pick up the new global until we re-stamp. Skip floats: most
-	-- are intentionally minimal (packer UI, finder preview, etc.).
+	-- are intentionally minimal (packer UI, finder preview, etc.), and the
+	-- command-line window, whose own 'statuscolumn' draws its ":".
 	for _, win in ipairs(vim.api.nvim_list_wins()) do
 		local cfg = vim.api.nvim_win_get_config(win)
-		if cfg.relative == "" then
+		if cfg.relative == "" and vim.fn.win_gettype(win) ~= "command" then
 			vim.api.nvim_set_option_value("statuscolumn", STC_EXPR, { win = win })
 		end
 	end

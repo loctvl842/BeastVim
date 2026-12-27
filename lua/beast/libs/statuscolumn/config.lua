@@ -152,9 +152,23 @@ function methods.setup(opts)
 	-- defaults (e.g. nonumber/foldcolumn=0 on one split).
 	apply_window_defaults()
 
+	local group = vim.api.nvim_create_augroup("BeastStatuscolumnWindow", { clear = true })
+
+	-- The command-line window draws its ":" through its own 'statuscolumn'. The defaults above
+	-- would pad it with an empty gutter.
+	vim.api.nvim_create_autocmd("CmdwinEnter", {
+		group = group,
+		callback = function()
+			local wo = vim.wo[0][0]
+			wo.number = false
+			wo.signcolumn = "no"
+			wo.foldcolumn = "0"
+		end,
+	})
+
 	-- Windows that held no file at setup time get stamped when one lands in them.
 	vim.api.nvim_create_autocmd("BufWinEnter", {
-		group = vim.api.nvim_create_augroup("BeastStatuscolumnWindow", { clear = true }),
+		group = group,
 		callback = function()
 			stamp_window(vim.api.nvim_get_current_win())
 		end,
