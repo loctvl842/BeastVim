@@ -60,7 +60,7 @@ end
 -- Seed realistic sign load: 10 diagnostic + 20 git extmarks scattered through
 -- the buffer so the diagnostic/git producers have work on cache miss.
 local function seed_signs()
-	local diag_ns = vim.api.nvim_create_namespace("vim.diagnostic.bench")
+	local diag_ns = vim.api.nvim_create_namespace("nvim.bench.diagnostic.signs")
 	local git_ns = vim.api.nvim_create_namespace("gitsigns_extmark_signs_bench")
 	for i = 1, 10 do
 		vim.api.nvim_buf_set_extmark(buf, diag_ns, (i * 17) % LINES, 0, {
