@@ -1,8 +1,8 @@
 -- Sign collection + classification.
 --
--- Walks `nvim_buf_get_extmarks(buf, -1, 0, -1, { type = "sign", details = true })`
--- once per (win, tick) and bucketises the results into classes used by the
--- statuscolumn producers: "diagnostic", "git", "other".
+-- Reads the sign extmarks of one line (the caller does it once per drawn line and
+-- redraw) and sorts them into the classes used by the statuscolumn producers:
+-- "diagnostic", "git", "other".
 --
 -- Classification rules (first match wins):
 --   1. Namespace pattern on the extmark's ns_id (resolved through
@@ -11,9 +11,8 @@
 --   2. Sign name / hl_group pattern. Catches legacy `DiagnosticSign*`
 --      and named gitsigns variants that older plugin versions still ship.
 --
--- Within each class, the highest-priority sign per lnum wins. Ties resolved
--- in extmark order (first one to win sticks — extmarks are returned in
--- insertion order which is "close enough" deterministic for our needs).
+-- Within each class, the highest-priority sign of the line wins. On a tie the
+-- first one `nvim_buf_get_extmarks` returns sticks.
 
 local api = vim.api
 
@@ -28,7 +27,7 @@ local M = {}
 
 -- Namespace patterns (matched with `string.find`, pattern-aware).
 local NS_PATTERNS = {
-	{ class = "diagnostic", pattern = "^vim%.diagnostic" },
+	{ class = "diagnostic", pattern = "%.diagnostic%.signs$" },
 	{ class = "git", pattern = "^beast_git_signs" },
 	{ class = "git", pattern = "^gitsigns" },
 }
@@ -97,7 +96,7 @@ function M.classify(ns_id, name)
 end
 
 -- =========================================================================
--- Collection (one extmark walk per redraw)
+-- Collection (one extmark query per drawn line)
 -- =========================================================================
 
 -- =========================================================================
@@ -146,21 +145,22 @@ local function resolve_beast_git(sign_hl_group)
 	return glyph, entry.hl
 end
 
+--- The sign to draw on line `lnum` for each class: the highest priority wins, the first one Neovim returns on a tie.
 ---@param buf integer
----@return table<Beast.Statuscolumn.SignClass, table<integer, Beast.Statuscolumn.Sign>>
-function M.collect(buf)
-	---@type table<Beast.Statuscolumn.SignClass, table<integer, Beast.Statuscolumn.Sign>>
-	local out = { diagnostic = {}, git = {}, other = {} }
+---@param lnum integer 1-based
+---@return table<Beast.Statuscolumn.SignClass, Beast.Statuscolumn.Sign>
+function M.row(buf, lnum)
+	---@type table<Beast.Statuscolumn.SignClass, Beast.Statuscolumn.Sign>
+	local out = {}
 
-	local ok, extmarks = pcall(api.nvim_buf_get_extmarks, buf, -1, 0, -1, { type = "sign", details = true })
+	local row = lnum - 1
+	local ok, extmarks = pcall(api.nvim_buf_get_extmarks, buf, -1, { row, 0 }, { row, -1 }, { type = "sign", details = true })
 	if not ok then
 		return out
 	end
 
 	for i = 1, #extmarks do
-		local em = extmarks[i]
-		local lnum = em[2] + 1
-		local d = em[4]
+		local d = extmarks[i][4]
 		local text = d.sign_text
 		local hl = d.sign_hl_group or ""
 
@@ -176,10 +176,9 @@ function M.collect(buf)
 			local name = hl ~= "" and hl or (d.sign_name or "")
 			local class = M.classify(d.ns_id or 0, name)
 			local prio = d.priority or 0
-			local bucket = out[class]
-			local existing = bucket[lnum]
+			local existing = out[class]
 			if not existing or prio > existing.priority then
-				bucket[lnum] = {
+				out[class] = {
 					text = text,
 					hl = hl,
 					priority = prio,

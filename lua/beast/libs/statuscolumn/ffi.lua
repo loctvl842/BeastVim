@@ -7,13 +7,15 @@
 --     Used by the fold producer in Phase 3.
 --
 -- All access is pcall-guarded. On non-LuaJIT or ABI drift, the lib degrades:
--- tick stays at 0 (cache never invalidates on tick alone — only on
--- WinClosed/explicit invalidation), and fold_info returns nil.
+-- tick stays at 0 (the window state is then rebuilt on every line), and
+-- fold_info returns nil.
 
 local M = {}
 
 ---@type ffi.namespace*?
 local C = nil
+---@type ffi.cdata*? Reused by every lookup. Only written for an invalid window handle.
+local err = nil
 local loaded = false
 local symbols = { display_tick = false, fold_info = false, find_window_by_handle = false }
 
@@ -32,7 +34,8 @@ local function load_ffi()
 		ffi.cdef,
 		[[
 		uint64_t display_tick;
-		typedef struct {} Error;
+		// Neovim's `Error { ErrorType type; char *msg; }`, under a name no other plugin declares.
+		typedef struct { int type; char *msg; } BeastStcError;
 		typedef struct {} win_T;
 		typedef struct {
 			int start;
@@ -41,7 +44,7 @@ local function load_ffi()
 			int lines;
 		} foldinfo_T;
 		foldinfo_T fold_info(win_T *wp, int lnum);
-		win_T *find_window_by_handle(int Window, Error *err);
+		win_T *find_window_by_handle(int Window, BeastStcError *err);
 	]]
 	)
 	if not cdef_ok then
@@ -49,6 +52,7 @@ local function load_ffi()
 	end
 
 	C = ffi.C
+	err = ffi.new("BeastStcError")
 
 	for sym in pairs(symbols) do
 		symbols[sym] = pcall(function()
@@ -58,8 +62,8 @@ local function load_ffi()
 end
 
 --- Current display tick (bumped every redraw).
---- Returns 0 when FFI is unavailable — caller must treat 0 as a constant
---- (i.e. cache never auto-invalidates and relies on explicit drops).
+--- Returns 0 when FFI is unavailable - caller must treat 0 as "no tick" and
+--- not reuse anything across calls.
 ---@return integer
 function M.tick()
 	load_ffi()
@@ -79,8 +83,6 @@ function M.fold_info(win, lnum)
 	if not C or not symbols.fold_info or not symbols.find_window_by_handle then
 		return nil
 	end
-	local ffi = require("ffi")
-	local err = ffi.new("Error")
 	local wp = C.find_window_by_handle(win, err)
 	if wp == nil then
 		return nil

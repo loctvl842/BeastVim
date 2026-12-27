@@ -811,7 +811,7 @@ or still the BufReadPre placeholder. Filetype is never changed. Features: treesi
 (all `true` except `indent = false`). Guards (each one call to `disabled`): `treesitter/init.lua start_buf` + `context can_show`,
 `indent/scope/init.lua find` (skips ts, caps walk at 1000 lines; `is_excluded` honors `disable.indent`), `scroll buf_disabled`,
 `lsp/init.lua register` (wraps `root_dir`) + `lsp/attach.lua` (detach backstop), `git buffer_eligible`,
-`breadcrumb/symbols` (trail `{}`, no refresh), `statuscolumn` (number slot only, no sign collect).
+`breadcrumb/symbols` (trail `{}`, no refresh), `statuscolumn` (number slot only, no sign lookup).
 Tests: `test/libs/bigfile/{bigfile,guards}_spec.lua`. Bench: `bench-ux.sh scroll|edit` with `FIXTURE_LANG=xml`.
 
 ---
@@ -840,11 +840,11 @@ Loaded via: `packer.lazy()` on VimEnter (deferred)
 ```
 statuscolumn/
 ├── init.lua       ← setup(), render() (hot path, pcall-wrapped), producer dispatch, autocmds
-├── config.lua     ← segments (slot lists), git, fold, ft_ignore, bt_ignore; window defaults keep foldmethod=expr (set by treesitter/LSP) instead of forcing indent
+├── config.lua     ← segments (slot lists), git, fold, ft_ignore, bt_ignore; window defaults keep foldmethod=expr (set by treesitter/LSP) instead of forcing indent; `CmdwinEnter` leaves the command-line window without a gutter
 ├── ffi.lua        ← cdef for display_tick, fold_info, find_window_by_handle (pcall-guarded)
-├── cache.lua      ← per-(win,tick,buf) sign-map + per-line interned strings
-├── number.lua     ← format(win,lnum,relnum,virtnum) — hybrid &nu/&rnu support
-├── signs.lua      ← collect(buf) once per (win,tick); classify by namespace then name pattern
+├── cache.lua      ← per-window state for one redraw: window facts + lnum → signs
+├── number.lua     ← format(state,lnum,relnum,virtnum) - hybrid &nu/&rnu support
+├── signs.lua      ← row(buf,lnum) once per drawn line; classify by namespace then name pattern
 ├── fold.lua       ← icon(win,lnum,virtnum,show_open) via FFI fold_info; fillchars glyphs
 ├── highlights.lua ← BeastStc* groups (Number/Diag*/Git*/Fold) link to existing defaults
 └── health.lua     ← :checkhealth — modules, FFI, wiring, segments, highlights, inline bench
@@ -855,12 +855,12 @@ Slot syntax: `segments = { {"diagnostic"}, {"number"}, {"git"}, {"fold"} }`
   — each entry is a slot; each slot is a producer priority list.
   Producers: `number | diagnostic | git | fold` (fixed enum, ADR-019).
 Per-buffer opt-out: `vim.b[buf].beast_statuscolumn_disabled = true`.
-Loaded via: `packer.lazy()` on VimEnter (deferred)
+Loaded via: `packer.lazy()` on BufWinEnter (deferred)
 
 ### Performance
-- Cache key: `(win, display_tick, buf)` → sign map; `(lnum, virtnum, relnum)` → string.
-- `display_tick` from FFI bumps once per redraw; one extmark walk per tick.
-- Bench `scripts/bench-statuscolumn.lua`: hit ~1.7 µs, miss ~1.8 µs, 200-line redraw ~330 µs.
+- State per `(win, display_tick, buf)`; no string cache (Neovim asks for each row once per redraw). Tick 0 (nothing drawn yet, or no FFI) rebuilds on every line.
+- Signs are read with one extmark query per drawn line, so cost follows the rows on screen, not the marks in the file.
+- Bench `scripts/bench-statuscolumn.lua` (whole redraws): ~3 µs per line, 45 rows ~155 µs, about the same with 5000 signs in the file.
 - Zero plugin dependencies (ADR-020): gitsigns/mini.diff/vim.diagnostic detected by extmark namespace + name patterns.
 
 ---

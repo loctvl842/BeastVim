@@ -14,8 +14,6 @@
 -- Virtual / wrapped continuation lines (virtnum ~= 0) emit blank padding of
 -- the same width so the column does not jump on wrapped rows.
 
-local wo = vim.wo
-
 local M = {}
 
 ---@param s string
@@ -29,22 +27,18 @@ local function right_pad(s, width)
 	return (" "):rep(need) .. s
 end
 
----@param win integer
+---@param ws Beast.Statuscolumn.WinState
 ---@param lnum integer
 ---@param relnum integer
 ---@param virtnum integer
 ---@return string
-function M.format(win, lnum, relnum, virtnum)
-	local wopt = wo[win]
-	local nu, rnu = wopt.number, wopt.relativenumber
+function M.format(ws, lnum, relnum, virtnum)
+	local nu, rnu = ws.number, ws.relativenumber
 	if not nu and not rnu then
 		return ""
 	end
 
-	local nw = wopt.numberwidth
-	if not nw or nw < 1 then
-		nw = 4
-	end
+	local nw = ws.numberwidth
 	local digit_w = nw - 1
 
 	if virtnum ~= 0 then

@@ -2,19 +2,49 @@ local M = {}
 
 local STC_EXPR = "%!v:lua.require'beast.libs.statuscolumn'.render()"
 local FAIL_THRESHOLD_US = 5 -- per-line, matches scripts/bench-statuscolumn.lua
-local BENCH_RENDERS = 1000
+local BENCH_REDRAWS = 20
+local BENCH_LINES = 45
 
 local VALID_PRODUCERS = { number = true, diagnostic = true, git = true, fold = true }
+
+--- Time per line of whole redraws of a hidden window. It needs its own buffer: the current one during
+--- `:checkhealth` is the report, a "nofile" buffer the lib renders nothing for.
+---@return number? us nil when the lib renders nothing there either
+local function bench_line_us()
+	local cache = require("beast.libs.statuscolumn.cache")
+	local buf = vim.api.nvim_create_buf(false, true)
+	vim.bo[buf].buftype = ""
+	vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(("line\n"):rep(BENCH_LINES), "\n", { trimempty = true }))
+	local win = vim.api.nvim_open_win(buf, false, { relative = "editor", row = 0, col = 0, width = 20, height = 1, hide = true })
+	vim.wo[win][0].number = true
+
+	local rendered = true
+	collectgarbage("collect")
+	local t0 = vim.uv.hrtime()
+	for _ = 1, BENCH_REDRAWS do
+		-- what a new redraw does: the window is asked about again
+		cache.drop_win(win)
+		for lnum = 1, BENCH_LINES do
+			local line = vim.api.nvim_eval_statusline(STC_EXPR, { winid = win, use_statuscol_lnum = lnum })
+			rendered = rendered and line.str ~= ""
+		end
+	end
+	local elapsed_ns = vim.uv.hrtime() - t0
+
+	vim.api.nvim_win_close(win, true)
+	vim.api.nvim_buf_delete(buf, { force = true })
+	return rendered and elapsed_ns / 1e3 / BENCH_REDRAWS / BENCH_LINES or nil
+end
 
 function M.check()
 	local health = vim.health
 
 	health.start("beast.libs.statuscolumn")
 
-	if vim.fn.has("nvim-0.10") == 1 then
-		health.ok("Neovim >= 0.10")
+	if vim.fn.has("nvim-0.13") == 1 then
+		health.ok("Neovim >= 0.13")
 	else
-		health.error("Neovim 0.10+ required (extmark `type=sign` API)")
+		health.error("Neovim 0.13+ required")
 		return
 	end
 
@@ -54,7 +84,7 @@ function M.check()
 	local ffi = require("beast.libs.statuscolumn.ffi")
 	local report = ffi.report()
 	if not report.available then
-		health.warn("FFI unavailable (no LuaJIT?). Fold producer + tick-based cache invalidation disabled.")
+		health.warn("FFI unavailable (no LuaJIT?). Folds are not drawn and window state is rebuilt on every line.")
 	else
 		health.ok("FFI loaded")
 		for sym, present in pairs(report.symbols) do
@@ -71,12 +101,14 @@ function M.check()
 	-- =====================================================================
 	health.start("beast.libs.statuscolumn — wiring")
 
-	if vim.o.statuscolumn == STC_EXPR then
-		health.ok("vim.o.statuscolumn wired to render()")
-	elseif vim.o.statuscolumn == "" then
-		health.warn("vim.o.statuscolumn empty — setup() not called, or option was cleared")
+	-- The global value is what setup() writes; vim.o would read the current window's local one.
+	local stc_value = vim.go.statuscolumn
+	if stc_value == STC_EXPR then
+		health.ok("statuscolumn wired to render()")
+	elseif stc_value == "" then
+		health.warn("vim.go.statuscolumn empty - setup() not called, or option was cleared")
 	else
-		health.warn(string.format("vim.o.statuscolumn = %q (not the Beast renderer)", vim.o.statuscolumn))
+		health.warn(string.format("vim.go.statuscolumn = %q (not the Beast renderer)", stc_value))
 	end
 
 	local groups = vim.api.nvim_get_autocmds({ group = "BeastStatuscolumn" })
@@ -130,7 +162,6 @@ function M.check()
 	health.start("beast.libs.statuscolumn — highlights")
 
 	local expected = {
-		"BeastStcNumber",
 		"BeastStcDiagError",
 		"BeastStcGitAdd",
 		"BeastStcFold",
@@ -149,7 +180,7 @@ function M.check()
 	end
 
 	-- =====================================================================
-	-- Performance (cache-hit inline bench)
+	-- Performance (inline bench)
 	-- =====================================================================
 	health.start("beast.libs.statuscolumn — performance")
 
@@ -158,25 +189,19 @@ function M.check()
 		return
 	end
 
-	for _ = 1, 10 do
-		stc.render()
+	local line_us = bench_line_us()
+	if not line_us then
+		health.warn("render() returned nothing - skipping bench")
+		return
 	end
 
-	collectgarbage("collect")
-	local t0 = vim.uv.hrtime()
-	for _ = 1, BENCH_RENDERS do
-		stc.render()
-	end
-	local hot_us = (vim.uv.hrtime() - t0) / 1e3 / BENCH_RENDERS
-
-	health.info(string.format("Bench (cache hit): %.2f µs/render (mean of %d)", hot_us, BENCH_RENDERS))
-	health.info(string.format("Hard threshold: %d µs (cache-miss path)", FAIL_THRESHOLD_US))
-	if hot_us > FAIL_THRESHOLD_US then
+	health.info(string.format("Bench: %.2f µs/line (%d redraws of %d lines)", line_us, BENCH_REDRAWS, BENCH_LINES))
+	if line_us > FAIL_THRESHOLD_US then
 		health.error(
-			string.format("Cache hit %.2f µs exceeds hard threshold — run `nvim --headless -l scripts/bench-statuscolumn.lua` for details", hot_us)
+			string.format("%.2f µs/line exceeds %d µs - run `nvim --headless -l scripts/bench-statuscolumn.lua` for details", line_us, FAIL_THRESHOLD_US)
 		)
 	else
-		health.ok(string.format("%.2f µs/render — within budget", hot_us))
+		health.ok(string.format("%.2f µs/line - within budget", line_us))
 	end
 end
 
