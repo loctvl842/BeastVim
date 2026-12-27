@@ -11,10 +11,10 @@ function M.check()
 
 	health.start("beast.libs.statuscolumn")
 
-	if vim.fn.has("nvim-0.10") == 1 then
-		health.ok("Neovim >= 0.10")
+	if vim.fn.has("nvim-0.13") == 1 then
+		health.ok("Neovim >= 0.13")
 	else
-		health.error("Neovim 0.10+ required (extmark `type=sign` API)")
+		health.error("Neovim 0.13+ required")
 		return
 	end
 
@@ -71,12 +71,14 @@ function M.check()
 	-- =====================================================================
 	health.start("beast.libs.statuscolumn — wiring")
 
-	if vim.o.statuscolumn == STC_EXPR then
-		health.ok("vim.o.statuscolumn wired to render()")
-	elseif vim.o.statuscolumn == "" then
-		health.warn("vim.o.statuscolumn empty — setup() not called, or option was cleared")
+	-- The global value is what setup() writes; vim.o would read the current window's local one.
+	local stc_value = vim.go.statuscolumn
+	if stc_value == STC_EXPR then
+		health.ok("statuscolumn wired to render()")
+	elseif stc_value == "" then
+		health.warn("vim.go.statuscolumn empty — setup() not called, or option was cleared")
 	else
-		health.warn(string.format("vim.o.statuscolumn = %q (not the Beast renderer)", vim.o.statuscolumn))
+		health.warn(string.format("vim.go.statuscolumn = %q (not the Beast renderer)", stc_value))
 	end
 
 	local groups = vim.api.nvim_get_autocmds({ group = "BeastStatuscolumn" })
