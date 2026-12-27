@@ -104,6 +104,10 @@ local function run_sync(pattern, prev_state)
 	vim.wait(30000, function()
 		return done
 	end, 5000)
+	if not done then
+		print("BENCH name=finder-matcher status=FAIL no answer within 30 s for pattern '" .. pattern .. "'")
+		vim.cmd("cquit 1")
+	end
 	local elapsed_ms = (uv.hrtime() - start) / 1e6
 
 	return elapsed_ms, result_state, result_matched

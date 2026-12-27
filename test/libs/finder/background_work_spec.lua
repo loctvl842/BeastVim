@@ -208,16 +208,49 @@ t.describe("finder background work", function()
 	end)
 
 	t.describe("cancelling while scoring", function()
-		t.it("renders, logs and toasts nothing more", function()
+		---Record how every scorer started from now on ends.
+		local function record()
+			n.exec_lua(function()
+				_G.load(200000)
+				_G.ends = {}
+				local matcher = require("beast.libs.finder.matcher")
+				local run = matcher.run
+				matcher.run = function(...)
+					local task = run(...)
+					local index = #_G.ends + 1
+					_G.ends[index] = "running"
+					task:on_complete(function(err)
+						_G.ends[index] = err or "finished"
+					end)
+					return task
+				end
+			end)
+		end
+
+		t.it("stops the scorer and renders, logs and toasts nothing more", function()
+			record()
 			t.eq(
-				{ 0, 0, 0 },
+				{ { "closed" }, 0, 0, 0 },
 				n.exec_lua(function()
-					_G.load(200000)
 					_G.score("file1")
 					_G.match.abort(_G.q)
 					local renders = _G.renders
 					FH.settle(500)
-					return { _G.renders - renders, #_G.errors, #FH.toasts }
+					return { _G.ends, _G.renders - renders, #_G.errors, #FH.toasts }
+				end)
+			)
+		end)
+
+		t.it("stops the scorer that a newer pattern replaces", function()
+			record()
+			t.eq(
+				{ "closed", "finished" },
+				n.exec_lua(function()
+					_G.score("file1")
+					_G.score("file2")
+					_G.settled()
+					FH.settle(100)
+					return _G.ends
 				end)
 			)
 		end)
@@ -258,6 +291,22 @@ t.describe("finder background work", function()
 				{ { "Search failed, see the log" }, false },
 				n.exec_lua(function()
 					return { FH.toasts, _G.q.matching }
+				end)
+			)
+		end)
+
+		t.it("is handled the same when it fails after the first slice", function()
+			t.eq(
+				{ 1, 1, false },
+				n.exec_lua(function()
+					_G.load(200000)
+					_G.q.items[200000].text = 42
+					_G.score("file")
+					FH.wait(function()
+						return #_G.errors > 0
+					end, 5000)
+					FH.settle(100)
+					return { #_G.errors, #FH.toasts, _G.q.matching }
 				end)
 			)
 		end)
