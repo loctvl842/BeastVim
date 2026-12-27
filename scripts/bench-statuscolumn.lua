@@ -8,17 +8,15 @@
 --   * Final stdout line begins with `BENCH ` and includes name=statuscolumn,
 --     primary metric, and threshold.
 --   * Exit code: 0 PASS, 1 FAIL (threshold), 2 setup error.
+--
+-- Every measurement is a whole redraw: the window state is dropped, then each row is rendered once, as
+-- Neovim does. Rendering the same row twice within one redraw never happens in the editor.
 -- =========================================================================
 
-local FAIL_THRESHOLD_US = 5 -- per-line median, full segment dispatch
-local WARN_THRESHOLD_US = 2 -- soft target for Phase 1 (eval_statusline adds ~1µs overhead)
-local LINES = 200
-local RENDERS_PER_RUN = 1000
-local RUNS = 3
-
--- =========================================================================
--- Setup
--- =========================================================================
+local FAIL_THRESHOLD_US = 5 -- per line
+local LINES = 5000
+local RUNS = 5
+local REDRAWS = 50
 
 vim.opt.runtimepath:prepend(vim.fn.getcwd())
 package.path = "./lua/?.lua;./lua/?/init.lua;" .. package.path
@@ -29,169 +27,97 @@ if not ok_stc then
 	io.stderr:write("BENCH ERROR could not load beast.libs.statuscolumn: " .. tostring(stc) .. "\n")
 	os.exit(2)
 end
+local cache = require("beast.libs.statuscolumn.cache")
 
--- Scratch buffer with LINES lines so v:lnum is realistic.
 local buf = vim.api.nvim_create_buf(false, true)
 local lines = {}
 for i = 1, LINES do
 	lines[i] = string.format("line %d - some content here", i)
 end
 vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+-- the lib renders nothing for a "nofile" buffer, so the scratch buffer must pass as a normal one
+vim.bo[buf].buftype = ""
 vim.api.nvim_win_set_buf(0, buf)
-
-stc.setup({
-	segments = { { "number" } },
-})
-
--- Use nvim_eval_statusline so v:lnum / v:relnum / v:virtnum are set the same
--- way Neovim sets them for an actual statuscolumn evaluation. We bind to the
--- render fn directly afterwards for the tight inner loop — eval_statusline
--- adds ~1 µs of parser overhead per call which we don't want in the hot path.
 local winid = vim.api.nvim_get_current_win()
-vim.g.statusline_winid = winid
+
+stc.setup({})
+vim.wo.number = true
+-- without a first redraw display_tick is 0, which the lib reads as "no tick": rebuild on every row
+vim.cmd("redraw")
 
 local function eval_line(lnum)
-	vim.api.nvim_eval_statusline("%!v:lua.require'beast.libs.statuscolumn'.render()", {
-		winid = winid,
-		use_statuscol_lnum = lnum,
-	})
+	return vim.api.nvim_eval_statusline(vim.go.statuscolumn, { winid = winid, use_statuscol_lnum = lnum }).str
 end
 
--- Seed realistic sign load: 10 diagnostic + 20 git extmarks scattered through
--- the buffer so the diagnostic/git producers have work on cache miss.
-local function seed_signs()
-	local diag_ns = vim.api.nvim_create_namespace("nvim.bench.diagnostic.signs")
-	local git_ns = vim.api.nvim_create_namespace("gitsigns_extmark_signs_bench")
-	for i = 1, 10 do
-		vim.api.nvim_buf_set_extmark(buf, diag_ns, (i * 17) % LINES, 0, {
-			sign_text = "E ",
-			sign_hl_group = "DiagnosticSignError",
-			priority = 20,
-		})
-	end
-	for i = 1, 20 do
-		vim.api.nvim_buf_set_extmark(buf, git_ns, (i * 7) % LINES, 0, {
-			sign_text = "▎",
-			sign_hl_group = "GitSignsAdd",
-			priority = 6,
-		})
-	end
-end
-seed_signs()
-
--- =========================================================================
--- Bench helpers
--- =========================================================================
-
-local function median(xs)
-	local s = {}
-	for i, v in ipairs(xs) do
-		s[i] = v
-	end
-	table.sort(s)
-	local n = #s
-	if n % 2 == 1 then
-		return s[(n + 1) / 2]
-	end
-	return (s[n / 2] + s[n / 2 + 1]) / 2
+if eval_line(1) == "" then
+	io.stderr:write("BENCH ERROR the statuscolumn renders nothing, the numbers would mean nothing\n")
+	os.exit(2)
 end
 
----@param fn fun(i: integer)
----@return number us_per_render
-local function bench(fn)
+--- Median time of one redraw of `rows` rows, in µs.
+---@param rows integer
+---@return number
+local function redraw_us(rows)
 	local samples = {}
 	for _ = 1, RUNS do
 		collectgarbage("collect")
 		local t0 = vim.uv.hrtime()
-		for i = 1, RENDERS_PER_RUN do
-			fn(i)
+		for _ = 1, REDRAWS do
+			cache.drop_win(winid)
+			for lnum = 1, rows do
+				eval_line(lnum)
+			end
 		end
-		local elapsed_ns = vim.uv.hrtime() - t0
-		samples[#samples + 1] = elapsed_ns / 1e3 / RENDERS_PER_RUN
+		samples[#samples + 1] = (vim.uv.hrtime() - t0) / 1e3 / REDRAWS
 	end
-	return median(samples)
+	table.sort(samples)
+	return samples[math.ceil(#samples / 2)]
 end
 
--- =========================================================================
--- Scenario 1: one line, number-only (sweep lines within one redraw)
--- =========================================================================
-
-local cache = require("beast.libs.statuscolumn.cache")
-
-stc.setup({ segments = { { "number" } } })
-cache.drop_win(winid)
-
-local line_us = bench(function(i)
-	eval_line(((i - 1) % LINES) + 1)
-end)
-print(string.format("Line           %.3f µs/render (median of %d×%d)", line_us, RUNS, RENDERS_PER_RUN))
-
--- =========================================================================
--- Scenario 2: one line, 3 slots {number, git, diagnostic}
--- =========================================================================
-
-stc.setup({
-	segments = { { "number" }, { "git" }, { "diagnostic" } },
-})
-cache.drop_win(winid)
-
-local full_us = bench(function(i)
-	eval_line(((i - 1) % LINES) + 1)
-end)
-print(string.format("3Slot+Signs    %.3f µs/render (median of %d×%d)", full_us, RUNS, RENDERS_PER_RUN))
-
--- =========================================================================
--- Scenario 3: full redraw = signs.collect + LINES line renders, amortised
--- =========================================================================
---
--- Models a buffer redraw: drop the whole per-window state, render all lines
--- once, divide by LINES. This is what the "<500 µs / 80-line window" budget
--- in the spec measures.
-
-local function full_redraw()
-	cache.drop_win(winid)
-	for lnum = 1, LINES do
-		eval_line(lnum)
+--- Sign extmarks, shaped like the real ones, until the buffer holds `count`.
+local seeded = 0
+local diag_ns = vim.api.nvim_create_namespace("nvim.bench.diagnostic.signs")
+local git_ns = vim.api.nvim_create_namespace("beast_git_signs_unstaged")
+local function seed_signs(count)
+	for i = seeded + 1, count do
+		local diagnostic = i % 3 == 0
+		vim.api.nvim_buf_set_extmark(buf, diagnostic and diag_ns or git_ns, i - 1, 0, {
+			sign_text = diagnostic and "E " or "•",
+			sign_hl_group = diagnostic and "DiagnosticSignError" or "BeastGitAdd",
+			priority = diagnostic and 20 or 6,
+		})
 	end
+	seeded = count
 end
 
-local samples = {}
-for _ = 1, RUNS do
-	collectgarbage("collect")
-	local t0 = vim.uv.hrtime()
-	for _ = 1, 10 do
-		full_redraw()
-	end
-	local elapsed_ns = vim.uv.hrtime() - t0
-	samples[#samples + 1] = elapsed_ns / 1e3 / 10 -- µs per full redraw
-end
-table.sort(samples)
-local redraw_us = samples[math.ceil(#samples / 2)]
-print(string.format("FullRedraw     %.1f µs/redraw (%d lines, median of %d×10)", redraw_us, LINES, RUNS))
+local bare45 = redraw_us(45)
+seed_signs(30)
+local redraw45 = redraw_us(45)
+local redraw200 = redraw_us(200)
+seed_signs(LINES)
+local many45 = redraw_us(45)
 
--- =========================================================================
--- Summary line + exit code
--- =========================================================================
+print(string.format("45 rows, no signs      %8.1f µs/redraw", bare45))
+print(string.format("45 rows, 30 signs      %8.1f µs/redraw", redraw45))
+print(string.format("200 rows, 30 signs     %8.1f µs/redraw", redraw200))
+print(string.format("45 rows, %d signs    %8.1f µs/redraw", LINES, many45))
 
+local line_us = redraw200 / 200
 print(
 	string.format(
-		"BENCH name=statuscolumn line=%.3fus full=%.3fus redraw%d=%.1fus threshold=%dus",
+		"BENCH name=statuscolumn line=%.3fus bare45=%.1fus redraw45=%.1fus redraw200=%.1fus signs%d_45=%.1fus threshold=%dus",
 		line_us,
-		full_us,
+		bare45,
+		redraw45,
+		redraw200,
 		LINES,
-		redraw_us,
+		many45,
 		FAIL_THRESHOLD_US
 	)
 )
 
-local worst = math.max(line_us, full_us)
-if worst > FAIL_THRESHOLD_US then
-	io.stderr:write(string.format("FAIL: %.3f µs > %d µs threshold\n", worst, FAIL_THRESHOLD_US))
+if line_us > FAIL_THRESHOLD_US then
+	io.stderr:write(string.format("FAIL: %.3f µs/line > %d µs threshold\n", line_us, FAIL_THRESHOLD_US))
 	os.exit(1)
 end
-
-if worst > WARN_THRESHOLD_US then
-	io.stderr:write(string.format("WARN: %.3f µs > %d µs soft target — investigate before adding segments\n", worst, WARN_THRESHOLD_US))
-end
-
 os.exit(0)
