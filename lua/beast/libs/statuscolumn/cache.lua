@@ -4,7 +4,7 @@
 --     tick                   = integer, -- display_tick the state was built for
 --     buf                    = integer, -- buffer at that time
 --     disabled, signs_off, number, relativenumber, numberwidth, -- facts every line needs
---     signs_by_lnum_by_class = table,   -- filled by signs.lua
+--     signs = table,                    -- lnum -> signs.row(), filled as lines are drawn
 --   }
 --
 -- `bump_window(win, tick, buf)` is called once per rendered line and returns true when the state is new
@@ -21,7 +21,7 @@ local M = {}
 ---@field number boolean
 ---@field relativenumber boolean
 ---@field numberwidth integer
----@field signs_by_lnum_by_class table
+---@field signs table<integer, table<Beast.Statuscolumn.SignClass, Beast.Statuscolumn.Sign>>
 
 ---@type table<integer, Beast.Statuscolumn.WinState>
 local per_win = {}
@@ -37,7 +37,7 @@ function M.bump_window(win, tick, buf)
 		return entry, false
 	end
 
-	entry = { tick = tick, buf = buf, signs_by_lnum_by_class = {} }
+	entry = { tick = tick, buf = buf, signs = {} }
 	per_win[win] = entry
 	return entry, true
 end

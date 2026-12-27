@@ -98,11 +98,12 @@ end
 ---@param width integer
 ---@return string?
 local function sign_in_class(ws, class, lnum, width)
-	local cls = ws.signs_by_lnum_by_class[class]
-	if not cls then
-		return nil
+	local row = ws.signs[lnum]
+	if not row then
+		row = signs.row(ws.buf, lnum)
+		ws.signs[lnum] = row
 	end
-	local s = cls[lnum]
+	local s = row[class]
 	if not s then
 		return nil
 	end
@@ -235,7 +236,6 @@ local function read_window(ws, win)
 	ws.relativenumber = api.nvim_get_option_value("relativenumber", opts)
 	ws.numberwidth = api.nvim_get_option_value("numberwidth", opts)
 	ws.signs_off = Bigfile.disabled(ws.buf, "signs")
-	ws.signs_by_lnum_by_class = ws.signs_off and {} or signs.collect(ws.buf)
 end
 
 -- =========================================================================
