@@ -144,12 +144,44 @@ Worktree and branch: `git worktree add ~/.config/BeastVim-nvim013-statuscolumn -
 - Manual: `NVIM_APPNAME=BeastVim-nvim013-statuscolumn nvim` in tmux, PM scenarios 1 to 4, a file with diagnostics, staged and unstaged git changes and folds, and `:checkhealth beast.libs.statuscolumn`.
 
 # Success Criteria
-- [ ] `q:`, `q/` and `q?` show the command right after the leading character
-- [ ] File windows look exactly as before, including diagnostics, git marks (staged and unstaged) and fold arrows
-- [ ] With 5000 signs, a 45-row redraw costs under 0.1 ms more than with none
-- [ ] Drawing one line is faster than on `main` (about 4.7 us)
-- [ ] A 200-line redraw is not slower than on `main` (about 940 us)
-- [ ] The health report asks for 0.13 and reports no false warning
-- [ ] All specs, lint and format pass
+- [x] `q:`, `q/` and `q?` show the command right after the leading character
+- [x] File windows look exactly as before, including diagnostics, git marks (staged and unstaged) and fold arrows
+- [x] With 5000 signs, a 45-row redraw costs under 0.1 ms more than with none
+- [x] Drawing one line is faster than on `main` (about 4.7 us)
+- [x] A 200-line redraw is not slower than on `main` (about 940 us)
+- [x] The health report asks for 0.13 and reports no false warning
+- [x] All specs, lint and format pass
 
 > Correction (2026-12-27, found during implementation): the "1.7 µs per line" and "0.37 ms per 200 lines" baselines came from a bench that rendered a buffer the lib ignores. With a bench that renders for real, `main` takes about 4.7 µs per line and 940 µs per 200 lines; this branch about 3.0 µs and 600 µs.
+
+## Completed
+
+2026-12-27. All eight phases shipped in PR #41.
+
+- `032bf95` fix(statuscolumn): health checks Neovim 0.13 and the global statuscolumn
+- `449e38d` fix(statuscolumn): health no longer expects an undefined highlight
+- `edeb126` test(statuscolumn): cover the health report
+- `9de96c6` fix(statuscolumn): match the real diagnostic sign namespace
+- `37ffe76` test(statuscolumn): classify diagnostic signs by namespace
+- `01e7260` fix(statuscolumn): declare the real layout of Neovim's Error in FFI
+- `8c726a0` test(statuscolumn): cover the FFI declarations
+- `328237b` test(statuscolumn): pin what the gutter shows
+- `c0ab579` perf(statuscolumn): drop the line cache that never hit
+- `5c0c06d` fix(statuscolumn): health bench measures a real line render
+- `f7d5f30` test(statuscolumn): bench whole redraws of a buffer the lib really renders
+- `365bef8` perf(statuscolumn): read window facts once per redraw
+- `f2ff13b` perf(statuscolumn): look up signs only for drawn lines
+- `c6e5673` fix(statuscolumn): no gutter in the command-line window
+- `e8bd4a9` test(statuscolumn): cover the command-line window
+- `bf302c6` fix(statuscolumn): health bench renders its own buffer
+- `da8c237` test(statuscolumn): the health bench must render something
+- `567bd04` docs(statuscolumn): say what a zero tick means now
+- `5ed6575` fix(statuscolumn): number option changes drop the window state
+- `8de84e6` test(statuscolumn): see a number option changed between redraws
+- `e671d74` docs(statuscolumn): specs, codemap and tracker for the 0.13 upgrade
+- `bb586c8` docs(statuscolumn): accurate notes on OptionSet and missing FFI
+- `f32b2f7` docs(statuscolumn): correct codemap and success criteria wording
+- `79c5d44` style(statuscolumn): plain hyphens in the changed lines
+- `160017a` style(statuscolumn): stylua after the hyphen change
+
+Verification: 25 statuscolumn and 49 bigfile specs pass, lua-language-server 3.19.2 and stylua clean. Whole redraws, main to branch: 4.7 to 3.0 us per line, 45 rows with 5000 signs 2300 to 175 us.
