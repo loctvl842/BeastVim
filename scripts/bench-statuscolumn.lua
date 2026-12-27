@@ -79,11 +79,6 @@ local function seed_signs()
 end
 seed_signs()
 
--- Pre-warm: hit the cache once per line.
-for i = 1, LINES do
-	eval_line(i)
-end
-
 -- =========================================================================
 -- Bench helpers
 -- =========================================================================
@@ -118,52 +113,35 @@ local function bench(fn)
 end
 
 -- =========================================================================
--- Scenario 1: cache hits, number-only (same line every call)
+-- Scenario 1: one line, number-only (sweep lines within one redraw)
 -- =========================================================================
-
-stc.setup({ segments = { { "number" } } })
-require("beast.libs.statuscolumn.cache").drop_win(winid)
-eval_line(1) -- warm
-
-local hit_us = bench(function()
-	eval_line(1)
-end)
-print(string.format("CacheHit       %.3f µs/render (median of %d×%d)", hit_us, RUNS, RENDERS_PER_RUN))
-
--- =========================================================================
--- Scenario 2: cache misses, number-only (sweep lines on same tick)
--- =========================================================================
---
--- Models the realistic flow: signs.collect runs once per redraw, then all
--- visible lines reuse it. Per-line cost should be just slot dispatch.
 
 local cache = require("beast.libs.statuscolumn.cache")
-local sweep_us = bench(function(i)
-	local lnum = ((i - 1) % LINES) + 1
-	cache.drop_lines(winid)
-	eval_line(lnum)
+
+stc.setup({ segments = { { "number" } } })
+cache.drop_win(winid)
+
+local line_us = bench(function(i)
+	eval_line(((i - 1) % LINES) + 1)
 end)
-print(string.format("CacheMiss      %.3f µs/render (median of %d×%d)", sweep_us, RUNS, RENDERS_PER_RUN))
+print(string.format("Line           %.3f µs/render (median of %d×%d)", line_us, RUNS, RENDERS_PER_RUN))
 
 -- =========================================================================
--- Scenario 3: 3-slot layout {number, git, diagnostic} (sweep, same tick)
+-- Scenario 2: one line, 3 slots {number, git, diagnostic}
 -- =========================================================================
 
 stc.setup({
 	segments = { { "number" }, { "git" }, { "diagnostic" } },
 })
 cache.drop_win(winid)
-eval_line(1) -- warm signs.collect once for this layout
 
 local full_us = bench(function(i)
-	local lnum = ((i - 1) % LINES) + 1
-	cache.drop_lines(winid)
-	eval_line(lnum)
+	eval_line(((i - 1) % LINES) + 1)
 end)
 print(string.format("3Slot+Signs    %.3f µs/render (median of %d×%d)", full_us, RUNS, RENDERS_PER_RUN))
 
 -- =========================================================================
--- Scenario 4: full redraw = signs.collect + LINES line renders, amortised
+-- Scenario 3: full redraw = signs.collect + LINES line renders, amortised
 -- =========================================================================
 --
 -- Models a buffer redraw: drop the whole per-window state, render all lines
@@ -197,9 +175,8 @@ print(string.format("FullRedraw     %.1f µs/redraw (%d lines, median of %d×10)
 
 print(
 	string.format(
-		"BENCH name=statuscolumn hit=%.3fus miss=%.3fus full=%.3fus redraw%d=%.1fus threshold=%dus",
-		hit_us,
-		sweep_us,
+		"BENCH name=statuscolumn line=%.3fus full=%.3fus redraw%d=%.1fus threshold=%dus",
+		line_us,
 		full_us,
 		LINES,
 		redraw_us,
@@ -207,7 +184,7 @@ print(
 	)
 )
 
-local worst = math.max(sweep_us, full_us)
+local worst = math.max(line_us, full_us)
 if worst > FAIL_THRESHOLD_US then
 	io.stderr:write(string.format("FAIL: %.3f µs > %d µs threshold\n", worst, FAIL_THRESHOLD_US))
 	os.exit(1)

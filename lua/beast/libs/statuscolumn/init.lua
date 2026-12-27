@@ -251,33 +251,21 @@ local function render_inner()
 		ws.signs_by_lnum_by_class = signs_off and {} or signs.collect(buf)
 	end
 
-	local key = lnum .. ":" .. virtnum .. ":" .. relnum
-	local cached = cache.get_line(win, buf, key)
-	if cached ~= nil then
-		return cached
-	end
-
 	local segments = slots_cache
 	local n = #segments
 	if n == 0 then
-		cache.set_line(win, buf, key, "")
 		return ""
 	end
 
 	-- Avoid table.concat allocation for the common single-slot case.
-	local out
 	if n == 1 then
-		out = render_slot(segments[1], win, buf, lnum, relnum, virtnum, ws, signs_off)
-	else
-		local parts = {}
-		for i = 1, n do
-			parts[i] = render_slot(segments[i], win, buf, lnum, relnum, virtnum, ws, signs_off)
-		end
-		out = table.concat(parts)
+		return render_slot(segments[1], win, buf, lnum, relnum, virtnum, ws, signs_off)
 	end
-
-	cache.set_line(win, buf, key, out)
-	return out
+	local parts = {}
+	for i = 1, n do
+		parts[i] = render_slot(segments[i], win, buf, lnum, relnum, virtnum, ws, signs_off)
+	end
+	return table.concat(parts)
 end
 
 ---@return string
@@ -308,13 +296,6 @@ local function ensure_autocmds()
 			if win then
 				cache.drop_win(win)
 			end
-		end,
-	})
-
-	api.nvim_create_autocmd({ "BufWipeout", "BufDelete" }, {
-		group = state.augroup,
-		callback = function(args)
-			cache.drop_buf(args.buf)
 		end,
 	})
 
