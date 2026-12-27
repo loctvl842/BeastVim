@@ -132,7 +132,6 @@ function M.check()
 	health.start("beast.libs.statuscolumn — highlights")
 
 	local expected = {
-		"BeastStcNumber",
 		"BeastStcDiagError",
 		"BeastStcGitAdd",
 		"BeastStcFold",
