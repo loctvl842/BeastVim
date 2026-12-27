@@ -156,4 +156,30 @@ t.describe("finder background work", function()
 			)
 		end)
 	end)
+
+	t.describe("with nothing else waking the editor", function()
+		t.it("finishes loading a large list", function()
+			n.exec_lua(function()
+				local items = {}
+				for i = 1, 200000 do
+					items[i] = { idx = i, score = 0, text = "file" .. i }
+				end
+				_G.start()
+				for i = 1, #items do
+					_G.cbs[1](items[i])
+				end
+				_G.cbs[1](nil)
+			end)
+			-- Deliberately sleep here and send the child nothing: a `vim.wait` in the child would wake
+			-- its event loop and hide a stall.
+			vim.uv.sleep(2000)
+			-- `renders` shows the scheduled end of the load ran too.
+			t.eq(
+				{ false, 1000, true },
+				n.exec_lua(function()
+					return { _G.q.loading, #_G.q.matched, _G.renders > 0 }
+				end)
+			)
+		end)
+	end)
 end)
