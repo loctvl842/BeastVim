@@ -811,7 +811,7 @@ or still the BufReadPre placeholder. Filetype is never changed. Features: treesi
 (all `true` except `indent = false`). Guards (each one call to `disabled`): `treesitter/init.lua start_buf` + `context can_show`,
 `indent/scope/init.lua find` (skips ts, caps walk at 1000 lines; `is_excluded` honors `disable.indent`), `scroll buf_disabled`,
 `lsp/init.lua register` (wraps `root_dir`) + `lsp/attach.lua` (detach backstop), `git buffer_eligible`,
-`breadcrumb/symbols` (trail `{}`, no refresh), `statuscolumn` (number slot only, no sign collect).
+`breadcrumb/symbols` (trail `{}`, no refresh), `statuscolumn` (number slot only, no sign lookup).
 Tests: `test/libs/bigfile/{bigfile,guards}_spec.lua`. Bench: `bench-ux.sh scroll|edit` with `FIXTURE_LANG=xml`.
 
 ---
@@ -858,7 +858,7 @@ Per-buffer opt-out: `vim.b[buf].beast_statuscolumn_disabled = true`.
 Loaded via: `packer.lazy()` on BufWinEnter (deferred)
 
 ### Performance
-- State per `(win, display_tick, buf)`; no string cache (Neovim asks for each row once per redraw). Tick 0 (first paint, or no FFI) rebuilds on every line.
+- State per `(win, display_tick, buf)`; no string cache (Neovim asks for each row once per redraw). Tick 0 (nothing drawn yet, or no FFI) rebuilds on every line.
 - Signs are read with one extmark query per drawn line, so cost follows the rows on screen, not the marks in the file.
 - Bench `scripts/bench-statuscolumn.lua` (whole redraws): ~3 µs per line, 45 rows ~155 µs, about the same with 5000 signs in the file.
 - Zero plugin dependencies (ADR-020): gitsigns/mini.diff/vim.diagnostic detected by extmark namespace + name patterns.

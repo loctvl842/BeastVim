@@ -150,7 +150,7 @@ Step 1: the gutter is set up while the history window is open
 
 - [ ] `q:`, `q/` and `q?` show the command right after the leading character
 - [ ] File windows look exactly as before, including diagnostics, git marks (staged and unstaged) and fold arrows
-- [ ] With 5000 changed lines, gutter work per refresh is under 0.1 ms (about 2 ms today)
+- [ ] With 5000 changed lines, a refresh costs under 0.1 ms more than with none (about 2 ms more today)
 - [ ] Drawing one line is faster than on `main` (about 4.7 µs)
 - [ ] A 200-line refresh is not slower than on `main` (about 0.94 ms)
 - [ ] The health report asks for 0.13 and reports no false warning
@@ -164,4 +164,4 @@ Step 1: the gutter is set up while the history window is open
 - Command-line colouring breaking after the `vim` language files are downloaded: a problem in the syntax lib, found during this review, to be fixed separately.
 - Keeping Neovim 0.12 working: 0.13 is the floor.
 
-> Correction (2026-12-27, found during implementation): the "1.7 µs per line" and "0.37 ms per 200 lines" baselines came from a bench that rendered a buffer the lib ignores. With a bench that renders for real, `main` takes about 4.7 µs per line and 940 µs per 200 lines; this branch about 3.0 µs and 600 µs.
+> Correction (2026-12-27, found during implementation): the "1.7 µs per line" and "0.37 ms per 200 lines" baselines came from a bench that rendered a buffer the lib ignores. With a bench that renders for real, `main` takes about 4.7 µs per line and 940 µs per 200 lines; this branch about 3.0 µs and 600 µs. The same applies to the Change 6 table: its figures are the mark lookup alone, not the whole redraw.
