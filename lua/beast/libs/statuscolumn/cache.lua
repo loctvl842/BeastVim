@@ -9,7 +9,8 @@
 --
 -- `bump_window(win, tick, buf)` is called once per rendered line and returns true when the state is new
 -- (the tick or the buffer changed, or there is no tick to compare: 0 without FFI). The caller fills a new state.
--- `drop_win(win)` is called from WinClosed, `reset()` from setup().
+-- `drop_win(win)` is called from WinClosed, `reset()` from setup() and when a
+-- number option is set.
 
 local M = {}
 

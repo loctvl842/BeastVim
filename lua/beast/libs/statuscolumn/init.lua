@@ -307,6 +307,16 @@ local function ensure_autocmds()
 		end,
 	})
 
+	-- The window state holds these until the next redraw, but nvim_eval_statusline (the
+	-- treesitter sticky header) can ask before one.
+	api.nvim_create_autocmd("OptionSet", {
+		group = state.augroup,
+		pattern = { "number", "relativenumber", "numberwidth" },
+		callback = function()
+			cache.reset()
+		end,
+	})
+
 	api.nvim_create_autocmd("OptionSet", {
 		group = state.augroup,
 		pattern = "fillchars",
