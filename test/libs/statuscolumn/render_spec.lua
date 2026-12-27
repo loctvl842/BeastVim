@@ -171,4 +171,21 @@ t.describe("statuscolumn render", function()
 			end)
 		)
 	end)
+
+	-- the treesitter sticky header evaluates the statuscolumn between redraws
+	t.it("sees a number option changed since the last redraw", function()
+		t.eq(
+			{ "1", "" },
+			n.exec_lua(function()
+				local function number_of_line_1()
+					local str = vim.api.nvim_eval_statusline(vim.go.statuscolumn, { winid = 0, use_statuscol_lnum = 1 }).str
+					return str:match("%d+") or ""
+				end
+				vim.cmd("redraw!")
+				local before = number_of_line_1()
+				vim.wo.number = false
+				return { before, number_of_line_1() }
+			end)
+		)
+	end)
 end)
