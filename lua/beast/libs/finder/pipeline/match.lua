@@ -14,6 +14,9 @@ local M = {}
 
 local log = Log.get("finder")
 
+--- The list is redrawn at most this often while items are still arriving.
+local REDRAW_MS = 16
+
 --- Per-query pipeline state (keyed by query reference).
 --- `matcher_task` re-scores cached items (replaced on every `run`). Loading has no task: the
 --- source's callback takes each item as it arrives, so a `run` cannot disturb a load.
@@ -153,6 +156,7 @@ function M.start(query, host)
 	local count = 0
 	local done = false
 	local redraw_pending = false
+	local redrawn_at = 0
 
 	--- One more item of this load: it takes part in the unfiltered list.
 	---@param item Beast.Finder.Item
@@ -173,7 +177,21 @@ function M.start(query, host)
 		if done or stale(s, host) or s.load_id ~= load_id or query.filter.pattern ~= "" then return end
 		query.matched = topk:sorted()
 		query.total = count
+		redrawn_at = vim.uv.hrtime()
 		host.render()
+	end
+
+	--- Redraw now, or once the current frame is over. May run in a fast event.
+	local function request_redraw()
+		-- stylua: ignore
+		if redraw_pending or query.filter.pattern ~= "" then return end
+		redraw_pending = true
+		local wait = REDRAW_MS - (vim.uv.hrtime() - redrawn_at) / 1e6
+		if wait > 0 then
+			vim.defer_fn(redraw, math.ceil(wait))
+		else
+			vim.schedule(redraw)
+		end
 	end
 
 	--- The source has delivered everything. May run in a fast event.
@@ -232,10 +250,7 @@ function M.start(query, host)
 		end
 		items[#items + 1] = item
 		take(item)
-		if not redraw_pending and query.filter.pattern == "" then
-			redraw_pending = true
-			vim.schedule(redraw)
-		end
+		request_redraw()
 	end)
 end
 

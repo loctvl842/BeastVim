@@ -134,6 +134,23 @@ t.describe("finder background work", function()
 			)
 		end)
 
+		t.it("redraws at most once per frame while items stream in", function()
+			t.eq(
+				true,
+				n.exec_lua(function()
+					_G.start()
+					local began = vim.uv.hrtime()
+					for i = 1, 100 do
+						_G.push({ "item" .. i })
+						vim.wait(1)
+					end
+					local frames = (vim.uv.hrtime() - began) / 16e6
+					-- A frame to spare on each side; unlimited, it redraws once per push.
+					return _G.renders <= math.ceil(frames) + 2
+				end)
+			)
+		end)
+
 		t.it("ignores a second end of stream", function()
 			t.eq(
 				{ 0, 1 },
