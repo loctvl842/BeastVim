@@ -65,7 +65,12 @@ local function setup()
 				_G.cbs[#_G.cbs]({ idx = i, score = 0, text = "file" .. i })
 			end
 			_G.finish()
+			_G.loaded()
+		end
+		---Wait for the load's scheduled last step too: it re-scores when a pattern is already typed.
+		_G.loaded = function()
 			_G.settled()
+			FH.settle(100)
 		end
 		---Start scoring `pattern` over the loaded list.
 		_G.score = function(pattern)
@@ -191,12 +196,64 @@ t.describe("finder background work", function()
 				{ 0, 0, 0 },
 				n.exec_lua(function()
 					_G.load(200000)
-					FH.settle(100)
 					_G.score("file1")
 					_G.match.abort(_G.q)
 					local renders = _G.renders
 					FH.settle(500)
 					return { _G.renders - renders, #_G.errors, #FH.toasts }
+				end)
+			)
+		end)
+	end)
+
+	t.describe("when scoring fails", function()
+		---A list whose second item cannot be scored: its text is not a string.
+		local function fail()
+			n.exec_lua(function()
+				_G.start()
+				_G.push({ "x1", "x2" })
+				_G.finish()
+				_G.loaded()
+				-- After loading, so that only the scorer meets it.
+				_G.q.items[2].text = 42
+				_G.score("x")
+				FH.wait(function()
+					return #_G.errors > 0
+				end, 2000)
+				FH.settle(100)
+			end)
+		end
+
+		t.it("logs it once, with the traceback", function()
+			fail()
+			t.eq(
+				{ 1, "scoring failed", true },
+				n.exec_lua(function()
+					local first = _G.errors[1] or {}
+					return { #_G.errors, first.message, (first.err or ""):find("stack traceback", 1, true) ~= nil }
+				end)
+			)
+		end)
+
+		t.it("says so once and stops matching", function()
+			fail()
+			t.eq(
+				{ { "Search failed, see the log" }, false },
+				n.exec_lua(function()
+					return { FH.toasts, _G.q.matching }
+				end)
+			)
+		end)
+
+		t.it("scores again at the next pattern", function()
+			fail()
+			t.eq(
+				{ "x1" },
+				n.exec_lua(function()
+					_G.q.items[2].text = "other"
+					_G.score("x1")
+					_G.settled()
+					return _G.names()
 				end)
 			)
 		end)

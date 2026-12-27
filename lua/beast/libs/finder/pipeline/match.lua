@@ -12,6 +12,8 @@ local matcher = require("beast.libs.finder.matcher")
 ---@class Beast.Finder.Pipeline.Match
 local M = {}
 
+local log = Log.get("finder")
+
 --- Per-query pipeline state (keyed by query reference).
 --- `matcher_task` re-scores cached items (replaced on every `run`). Loading has no task: the
 --- source's callback takes each item as it arrives, so a `run` cannot disturb a load.
@@ -62,6 +64,29 @@ local function update_count(query, host)
 	end
 end
 
+--- A scorer that fails says nothing by itself: log why, tell the user, and stop waiting for it.
+---@param task vim.async.Task
+---@param query Beast.Finder.Query
+---@param host Beast.Finder.Host
+---@param s Beast.Finder.Pipeline.Match.State
+---@param generation integer the run `task` belongs to
+local function watch(task, query, host, s, generation)
+	task:on_complete(function(err)
+		-- `close()` ends a task with "closed". This can run in a fast event.
+		-- stylua: ignore
+		if not err or err == "closed" then return end
+		local trace = task:traceback(tostring(err))
+		vim.schedule(function()
+			log.error("scoring failed", { err = trace })
+			-- stylua: ignore
+			if stale(s, host) or generation ~= s.generation then return end
+			query.matching = false
+			host.render()
+			Toast("Search failed, see the log", vim.log.levels.ERROR, { title = "Finder" })
+		end)
+	end)
+end
+
 --- Re-score all cached items against the current pattern.
 --- Aborts any previous scorer to avoid stale work consuming CPU. Never disturbs a load in
 --- progress: if items are still arriving, the end of the load re-runs `run` (or renders the full
@@ -92,6 +117,7 @@ function M.run(query, host)
 		end
 		host.render()
 	end, s.match_state, query.limit)
+	watch(s.matcher_task, query, host, s, generation)
 end
 
 --- Load items from the source (sync or async), then score.
