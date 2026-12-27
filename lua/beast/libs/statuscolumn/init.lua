@@ -308,7 +308,8 @@ local function ensure_autocmds()
 	})
 
 	-- The window state holds these until the next redraw, but nvim_eval_statusline (the
-	-- treesitter sticky header) can ask before one.
+	-- treesitter sticky header) can ask before one. A set inside a non-nested autocmd fires no
+	-- OptionSet: such a call then shows the old value until the redraw.
 	api.nvim_create_autocmd("OptionSet", {
 		group = state.augroup,
 		pattern = { "number", "relativenumber", "numberwidth" },

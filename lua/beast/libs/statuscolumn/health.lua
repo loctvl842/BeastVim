@@ -84,7 +84,7 @@ function M.check()
 	local ffi = require("beast.libs.statuscolumn.ffi")
 	local report = ffi.report()
 	if not report.available then
-		health.warn("FFI unavailable (no LuaJIT?). Fold producer + tick-based cache invalidation disabled.")
+		health.warn("FFI unavailable (no LuaJIT?). Folds are not drawn and window state is rebuilt on every line.")
 	else
 		health.ok("FFI loaded")
 		for sym, present in pairs(report.symbols) do
