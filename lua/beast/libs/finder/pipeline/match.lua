@@ -6,7 +6,6 @@
 --- per-query state) and stops as soon as that state is aborted or the host says it is
 --- no longer alive, so a late answer can never write into a query that replaced it.
 local TopK = require("beast.libs.finder.topk")
-local async = require("beast.libs.async")
 local config = require("beast.libs.finder.config")
 local matcher = require("beast.libs.finder.matcher")
 
@@ -18,7 +17,7 @@ local M = {}
 --- source's callback takes each item as it arrives, so a `run` cannot disturb a load.
 ---@class Beast.Finder.Pipeline.Match.State
 ---@field match_state? Beast.Finder.MatchState
----@field matcher_task? Beast.Async.Task
+---@field matcher_task? vim.async.Task
 ---@field aborted boolean set by `abort`; deferred callbacks check it
 ---@field generation integer bumped by every `run`, `reload` and `abort`; an older run's answer is dropped
 ---@field load_id integer identifies the latest load; callbacks of an older one are stale
@@ -72,7 +71,7 @@ end
 function M.run(query, host)
 	local s = get(query)
 	if s.matcher_task then
-		s.matcher_task:abort()
+		s.matcher_task:close()
 	end
 	s.generation = s.generation + 1
 	local generation = s.generation
@@ -220,7 +219,7 @@ end
 function M.reload(query, host)
 	local s = get(query)
 	if s.matcher_task then
-		s.matcher_task:abort()
+		s.matcher_task:close()
 		s.matcher_task = nil
 	end
 	restart_gc(s)
@@ -267,7 +266,7 @@ function M.abort(query)
 	s.aborted = true
 	s.generation = s.generation + 1
 	if s.matcher_task then
-		s.matcher_task:abort()
+		s.matcher_task:close()
 		s.matcher_task = nil
 	end
 	-- `loading` / `matching` stay as they were: a query aborted mid-work never reports a (partial) result set.

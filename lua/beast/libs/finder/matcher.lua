@@ -1,8 +1,12 @@
 local Score = require("beast.libs.finder.score")
 local TopK = require("beast.libs.finder.topk")
-local async = require("beast.libs.async")
 
 local M = {}
+
+--- Scoring works this long, then lets the event loop run.
+local SLICE_NS = 1e6
+--- Items between two looks at the clock.
+local SLICE_CHECK = 100
 
 -- ---------------------------------------------------------------------------
 -- Pattern parsing
@@ -317,8 +321,9 @@ end
 ---@param on_done fun(matched: Beast.Finder.Item[], state?: Beast.Finder.MatchState)
 ---@param prev_state? Beast.Finder.MatchState
 ---@param topk_capacity? integer defaults to 1000
+---@return vim.async.Task task `close()` stops the scoring; the caller observes its failure
 function M.run(items, filter, cfg, on_done, prev_state, topk_capacity)
-	return async.spawn(function()
+	local task = vim.async.run(function()
 		local pattern = filter.pattern
 		local scores = {} ---@type table<integer, number>
 
@@ -345,8 +350,6 @@ function M.run(items, filter, cfg, on_done, prev_state, topk_capacity)
 		local capacity = topk_capacity or 1000
 		local topk = TopK(capacity)
 		local total = 0
-		local yield = async.yielder(1)
-
 		-- Determine if we can use subset elimination
 		local use_subset = prev_state and is_superset(prev_state.pattern, pattern)
 		---@diagnostic disable-next-line: need-check-nil
@@ -355,6 +358,7 @@ function M.run(items, filter, cfg, on_done, prev_state, topk_capacity)
 		-- Progressive rendering: show partial results every ~16ms
 		local uv = vim.uv
 		local last_progress = uv.hrtime()
+		local slice_start = last_progress
 		local PROGRESS_NS = 16e6 -- 16ms (~60fps)
 
 		for i = 1, #items do
@@ -385,7 +389,11 @@ function M.run(items, filter, cfg, on_done, prev_state, topk_capacity)
 				end)
 			end
 
-			yield()
+			-- `sleep(0)` goes through a timer, so the loop turns (input, redraw) before the next slice.
+			if i % SLICE_CHECK == 0 and uv.hrtime() - slice_start > SLICE_NS then
+				vim.async.sleep(0)
+				slice_start = uv.hrtime()
+			end
 		end
 
 		local matched = topk:sorted()
@@ -393,6 +401,8 @@ function M.run(items, filter, cfg, on_done, prev_state, topk_capacity)
 			on_done(matched, { pattern = pattern, scores = scores, total = total })
 		end)
 	end)
+	-- A scorer started from inside another task must not be closed with it.
+	return task:detach()
 end
 
 return M

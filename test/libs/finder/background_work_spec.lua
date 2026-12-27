@@ -11,6 +11,20 @@ local F = require("test.libs.finder.helpers.finder")
 local function setup()
 	F.setup()
 	n.exec_lua(function()
+		-- Recorded, and in place before the engine takes its logger.
+		_G.errors = {}
+		_G.Log.get = function()
+			local function noop() end
+			return {
+				trace = noop,
+				debug = noop,
+				info = noop,
+				warn = noop,
+				error = function(message, context)
+					_G.errors[#_G.errors + 1] = { message = message, err = context.err }
+				end,
+			}
+		end
 		_G.match = require("beast.libs.finder.pipeline.match")
 		_G.cbs = {}
 		_G.renders = 0
@@ -43,6 +57,20 @@ local function setup()
 			return vim.tbl_map(function(item)
 				return item.text
 			end, _G.q.matched)
+		end
+		---A loaded list of `count` items named `file<i>`.
+		_G.load = function(count)
+			_G.start()
+			for i = 1, count do
+				_G.cbs[#_G.cbs]({ idx = i, score = 0, text = "file" .. i })
+			end
+			_G.finish()
+			_G.settled()
+		end
+		---Start scoring `pattern` over the loaded list.
+		_G.score = function(pattern)
+			_G.q.filter:update(pattern)
+			_G.match.run(_G.q, _G.host)
 		end
 		_G.settled = function()
 			return FH.wait(function()
@@ -157,7 +185,57 @@ t.describe("finder background work", function()
 		end)
 	end)
 
+	t.describe("cancelling while scoring", function()
+		t.it("renders, logs and toasts nothing more", function()
+			t.eq(
+				{ 0, 0, 0 },
+				n.exec_lua(function()
+					_G.load(200000)
+					FH.settle(100)
+					_G.score("file1")
+					_G.match.abort(_G.q)
+					local renders = _G.renders
+					FH.settle(500)
+					return { _G.renders - renders, #_G.errors, #FH.toasts }
+				end)
+			)
+		end)
+	end)
+
+	t.describe("scoring started inside another task", function()
+		t.it("goes on when that task is closed", function()
+			t.eq(
+				{ false, 1000 },
+				n.exec_lua(function()
+					_G.load(200000)
+					local outer = vim.async.run(function()
+						_G.score("file")
+						vim.async.sleep(10000)
+					end)
+					outer:close()
+					_G.settled()
+					return { _G.q.matching, #_G.q.matched }
+				end)
+			)
+		end)
+	end)
+
 	t.describe("with nothing else waking the editor", function()
+		t.it("finishes scoring a large list", function()
+			n.exec_lua(function()
+				_G.load(200000)
+				_G.score("file1")
+			end)
+			-- Deliberately sleep, see below.
+			vim.uv.sleep(3000)
+			t.eq(
+				false,
+				n.exec_lua(function()
+					return _G.q.matching
+				end)
+			)
+		end)
+
 		t.it("finishes loading a large list", function()
 			n.exec_lua(function()
 				local items = {}
