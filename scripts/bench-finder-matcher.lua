@@ -31,7 +31,6 @@ _G.Util = {
 
 local uv = vim.uv or vim.loop
 local Filter = require("beast.libs.finder.filter")
-local async = require("beast.libs.async")
 local matcher = require("beast.libs.finder.matcher")
 
 -- =========================================================================
@@ -100,11 +99,14 @@ local function run_sync(pattern, prev_state)
 		done = true
 	end, prev_state)
 
-	-- Spin event loop until done
-	while not done do
-		vim.wait(1, function()
-			return done
-		end, 1)
+	-- One long wait that the matcher's own events end. Polling every millisecond would wake the loop
+	-- and hide a matcher that stalls when nothing else does.
+	vim.wait(30000, function()
+		return done
+	end, 5000)
+	if not done then
+		print("BENCH name=finder-matcher status=FAIL no answer within 30 s for pattern '" .. pattern .. "'")
+		vim.cmd("cquit 1")
 	end
 	local elapsed_ms = (uv.hrtime() - start) / 1e6
 

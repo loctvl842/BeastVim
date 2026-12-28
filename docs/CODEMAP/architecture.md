@@ -58,7 +58,6 @@ lua/beast/
 │   │   ├── buf.lua       ← View.buf.new / View.buf.delete
 │   │   └── win.lua       ← View.win.wo / View.win.find_normal()
 │   ├── animate.lua       ← shared animation engine (pure math, M.tween)
-│   ├── async.lua         ← cooperative coroutine scheduler (uv check loop)
 │   ├── autopairs/        ← native insert-mode autopairs (no plugin)
 │   ├── breadcrumb/       ← winbar breadcrumb (filepath + symbol trail from LSP or treesitter)
 │   ├── confirm/          ← vim.fn.confirm drop-in (lazy via module trigger)
@@ -189,9 +188,6 @@ Beast.View / Beast.View.Module (view/init.lua + buf.lua + win.lua)
 
 animate.lua  (M.tween primitive)
   └── used by: notify/ui.lua, toast/ui.lua, scroll, indent
-
-async.lua    (coroutine scheduler, 10 ms time budget per tick)
-  └── used by: finder, explorer, git
 
 Util.colors.set_hl
   └── used by: every lib with highlights.lua

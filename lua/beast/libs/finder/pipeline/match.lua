@@ -5,25 +5,28 @@
 --- (see host.lua); every deferred callback captures its own `query` and `s` (the
 --- per-query state) and stops as soon as that state is aborted or the host says it is
 --- no longer alive, so a late answer can never write into a query that replaced it.
-local async = require("beast.libs.async")
+local TopK = require("beast.libs.finder.topk")
 local config = require("beast.libs.finder.config")
 local matcher = require("beast.libs.finder.matcher")
 
 ---@class Beast.Finder.Pipeline.Match
 local M = {}
 
+local log = Log.get("finder")
+
+--- The list is redrawn at most this often while items are still arriving.
+local REDRAW_MS = 16
+
 --- Per-query pipeline state (keyed by query reference).
---- `loader_task` streams items from the source (set once by `start`);
---- `matcher_task` re-scores cached items (replaced on every `run`). They use
---- separate slots so a keystroke's `run` never aborts an in-flight loader.
+--- `matcher_task` re-scores cached items (replaced on every `run`). Loading has no task: the
+--- source's callback takes each item as it arrives, so a `run` cannot disturb a load.
 ---@class Beast.Finder.Pipeline.Match.State
 ---@field match_state? Beast.Finder.MatchState
----@field loader_task? Beast.Async.Task
----@field matcher_task? Beast.Async.Task
+---@field matcher_task? vim.async.Task
 ---@field aborted boolean set by `abort`; deferred callbacks check it
 ---@field generation integer bumped by every `run`, `reload` and `abort`; an older run's answer is dropped
----@field load_id integer identifies the latest load; callbacks and loader tails of an older one are stale
----@field gc_stopped boolean the loader stopped the garbage collector and has not restarted it yet
+---@field load_id integer identifies the latest load; callbacks of an older one are stale
+---@field gc_stopped boolean a load stopped the garbage collector and has not restarted it yet
 ---@type table<Beast.Finder.Query, Beast.Finder.Pipeline.Match.State>
 local registry = setmetatable({}, { __mode = "k" })
 
@@ -37,8 +40,8 @@ local function get(query)
 end
 
 --- Also asks the host, so only call it from the main loop (`vim.schedule` callbacks), never from a
---- libuv callback or the loader coroutine (there, check `s.aborted` and `s.load_id` only): the host
---- may call API functions that forbid fast events.
+--- source callback (there, check `s.aborted` and `s.load_id` only): it can run in a fast event and
+--- the host may call API functions that forbid those.
 ---@param s Beast.Finder.Pipeline.Match.State
 ---@param host Beast.Finder.Host
 ---@return boolean
@@ -64,17 +67,39 @@ local function update_count(query, host)
 	end
 end
 
+--- A scorer that fails says nothing by itself: log why, tell the user, and stop waiting for it.
+---@param task vim.async.Task
+---@param query Beast.Finder.Query
+---@param host Beast.Finder.Host
+---@param s Beast.Finder.Pipeline.Match.State
+---@param generation integer the run `task` belongs to
+local function watch(task, query, host, s, generation)
+	task:on_complete(function(err)
+		-- `close()` ends a task with "closed". This can run in a fast event.
+		-- stylua: ignore
+		if not err or err == "closed" then return end
+		local trace = task:traceback(tostring(err))
+		vim.schedule(function()
+			log.error("scoring failed", { err = trace })
+			-- stylua: ignore
+			if stale(s, host) or generation ~= s.generation then return end
+			query.matching = false
+			host.render()
+			Toast("Search failed, see the log", vim.log.levels.ERROR, { title = "Finder" })
+		end)
+	end)
+end
+
 --- Re-score all cached items against the current pattern.
---- Aborts any previous scorer to avoid stale work consuming CPU. Never touches
---- the loader - if items are still streaming in, the loader re-runs `run` (or
---- renders the full empty-pattern list) on completion, so the final result is
---- correct even when a keystroke lands mid-load.
+--- Aborts any previous scorer to avoid stale work consuming CPU. Never disturbs a load in
+--- progress: if items are still arriving, the end of the load re-runs `run` (or renders the full
+--- empty-pattern list), so the final result is correct even when a keystroke lands mid-load.
 ---@param query Beast.Finder.Query
 ---@param host Beast.Finder.Host
 function M.run(query, host)
 	local s = get(query)
 	if s.matcher_task then
-		s.matcher_task:abort()
+		s.matcher_task:close()
 	end
 	s.generation = s.generation + 1
 	local generation = s.generation
@@ -95,6 +120,7 @@ function M.run(query, host)
 		end
 		host.render()
 	end, s.match_state, query.limit)
+	watch(s.matcher_task, query, host, s, generation)
 end
 
 --- Load items from the source (sync or async), then score.
@@ -118,87 +144,62 @@ function M.start(query, host)
 
 	-- A non-empty `items` here means the caller already fetched the full
 	-- result set (finder/preflight.lua, when it found more than one
-	-- result) - skip re-querying the source and drain straight into
-	-- scoring instead of streaming.
+	-- result) - skip re-querying the source and go straight to scoring.
 	local preloaded = #query.items > 0
 	local items = query.items
-	local finder_done = preloaded
 	query.loading = not preloaded
-	if preloaded and query.filter.pattern == "" then
-		query.total = #items
-	end
 	s.load_id = s.load_id + 1
 	local load_id = s.load_id
 
-	--- Wake the loader when it is waiting for the source.
-	local function wake()
-		if s.loader_task then
-			s.loader_task:resume()
+	local capacity = query.limit
+	local topk = TopK(capacity, source.keep_order)
+	local count = 0
+	local done = false
+	local redraw_pending = false
+	local redrawn_at = 0
+
+	--- One more item of this load: it takes part in the unfiltered list.
+	---@param item Beast.Finder.Item
+	local function take(item)
+		count = count + 1
+		item.score = 1
+		item.positions = nil
+		if count <= capacity then
+			topk:push(item)
 		end
 	end
 
-	if not preloaded then
-		host.busy(true)
-		collectgarbage("stop")
-		s.gc_stopped = true
-
-		-- Items arrive via cb()
-		source.get(query.filter, function(item)
-			-- stylua: ignore
-			if s.aborted or s.load_id ~= load_id then return end
-			if item == nil then
-				finder_done = true
-			else
-				items[#items + 1] = item
-			end
-			wake()
-		end)
+	--- Show what has arrived. With a pattern typed meanwhile, the scorer owns `matched`: items that
+	--- merely arrived have not been scored and must not replace its answer.
+	local function redraw()
+		redraw_pending = false
+		-- stylua: ignore
+		if done or stale(s, host) or s.load_id ~= load_id or query.filter.pattern ~= "" then return end
+		query.matched = topk:sorted()
+		query.total = count
+		redrawn_at = vim.uv.hrtime()
+		host.render()
 	end
 
-	-- Concurrent coroutine: collect items into TopK during streaming
-	s.loader_task = async.spawn(function()
-		local TopK = require("beast.libs.finder.topk")
-		local yield = async.yielder(1)
-		local match_idx = 0
-		local capacity = query.limit
-		local topk = TopK(capacity, query.source.keep_order)
-
-		while not finder_done or match_idx < #items do
-			-- stylua: ignore
-			if s.aborted or s.load_id ~= load_id then return end
-			while match_idx < #items do
-				match_idx = match_idx + 1
-				local it = items[match_idx]
-				it.score = 1
-				it.positions = nil
-				if match_idx <= capacity then
-					topk:push(it)
-				end
-				yield()
-			end
-
-			-- With a pattern typed meanwhile, the scorer owns `matched`: items that merely arrived have not
-			-- been scored and must not replace its answer (the final pass after loading scores them all).
-			if match_idx > 0 and query.filter.pattern == "" then
-				query.matched = topk:sorted()
-				query.total = match_idx
-				vim.schedule(function()
-					-- stylua: ignore
-					if stale(s, host) or s.load_id ~= load_id then return end
-					host.render()
-				end)
-			end
-
-			-- Nothing more to read for now: sleep until the source delivers or finishes.
-			if not finder_done and match_idx >= #items then
-				s.loader_task:suspend()
-				coroutine.yield()
-			end
+	--- Redraw now, or once the current frame is over. May run in a fast event.
+	local function request_redraw()
+		-- stylua: ignore
+		if redraw_pending or query.filter.pattern ~= "" then return end
+		redraw_pending = true
+		local wait = REDRAW_MS - (vim.uv.hrtime() - redrawn_at) / 1e6
+		if wait > 0 then
+			vim.defer_fn(redraw, math.ceil(wait))
+		else
+			vim.schedule(redraw)
 		end
+	end
 
+	--- The source has delivered everything. May run in a fast event.
+	local function finish()
+		done = true
 		if query.filter.pattern == "" then
 			query.matched = topk:sorted()
-			query.total = match_idx
+			query.total = count
 		else
 			-- Scores so far only cover the items that had arrived: the final pass below completes them,
 			-- and a partial answer the scorer already queued must not be mistaken for it.
@@ -225,6 +226,31 @@ function M.start(query, host)
 				update_count(query, host)
 			end
 		end)
+	end
+
+	if preloaded then
+		for _, item in ipairs(items) do
+			take(item)
+		end
+		finish()
+		return
+	end
+
+	host.busy(true)
+	collectgarbage("stop")
+	s.gc_stopped = true
+
+	-- Items arrive via the callback, `nil` last.
+	source.get(query.filter, function(item)
+		-- stylua: ignore
+		if done or s.aborted or s.load_id ~= load_id then return end
+		if item == nil then
+			finish()
+			return
+		end
+		items[#items + 1] = item
+		take(item)
+		request_redraw()
 	end)
 end
 
@@ -233,12 +259,8 @@ end
 ---@param host Beast.Finder.Host
 function M.reload(query, host)
 	local s = get(query)
-	if s.loader_task then
-		s.loader_task:abort()
-		s.loader_task = nil
-	end
 	if s.matcher_task then
-		s.matcher_task:abort()
+		s.matcher_task:close()
 		s.matcher_task = nil
 	end
 	restart_gc(s)
@@ -284,12 +306,8 @@ function M.abort(query)
 	if not s then return end
 	s.aborted = true
 	s.generation = s.generation + 1
-	if s.loader_task then
-		s.loader_task:abort()
-		s.loader_task = nil
-	end
 	if s.matcher_task then
-		s.matcher_task:abort()
+		s.matcher_task:close()
 		s.matcher_task = nil
 	end
 	-- `loading` / `matching` stay as they were: a query aborted mid-work never reports a (partial) result set.
