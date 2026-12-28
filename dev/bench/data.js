@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798435485081,
+  "lastUpdate": 1798435500086,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5353,6 +5353,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 55.29634300000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cbc3dd7cae59f5a90bd96e1bc53be82347bc1f9d",
+          "message": "Merge pull request #42 from loctvl842/fix/finder-background-work\n\nfix(finder): stop background work stalling, replace beast.libs.async with vim.async",
+          "timestamp": "2026-12-28T12:24:34+07:00",
+          "tree_id": "1ec98ff394c369ae97ae563ef6a925e785bdde88",
+          "url": "https://github.com/loctvl842/BeastVim/commit/cbc3dd7cae59f5a90bd96e1bc53be82347bc1f9d"
+        },
+        "date": 1798435499482,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 52.7895972,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 39.049057000000005,
             "unit": "ms"
           }
         ]
