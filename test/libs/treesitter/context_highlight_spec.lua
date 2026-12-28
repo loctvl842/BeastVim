@@ -8,29 +8,33 @@ local n = h.n
 -- without the header changing. The golden tables were captured from the implementation that
 -- walked the highlighter's private query.
 
--- Parsers and context queries installed by the real config (NVIM_APPNAME=BeastVim) live outside
--- the harness runtimepath, and the harness redirects stdpath("data").
-local DATA_HOME = vim.env.HOME .. "/.local/share"
+-- The queries are the spec's own (fixtures/context_highlight), so the tables below change only when
+-- the replay does, not with Neovim's bundled queries or the ones the config downloads. Lua and
+-- Markdown parsers come with Neovim; TSX needs the one the real config (NVIM_APPNAME=BeastVim)
+-- installed, which lives outside the harness, and that test is pending without it.
+local FIXTURE_DIR = "test/libs/treesitter/fixtures/context_highlight"
+local TSX_PARSER = vim.env.HOME .. "/.local/share/BeastVim/site/parser/tsx.so"
 
 -- { row, col, end_row, end_col, hl_group, priority, conceal }, sorted. Priorities count one slot per
--- drawn capture of a language layer, so their order is what matters; the helper captures that start
--- with `_` (never drawn) no longer take a slot, which lowers the numbers of the tsx rows below.
+-- drawn capture of a language layer, so their order is what matters; helper captures that start
+-- with `_` (never drawn) take no slot.
 local GOLDEN = {
 	lua = {
 		{ 0, 0, 0, 8, "@keyword.function.lua", 100 },
-		{ 0, 10, 0, 11, "@punctuation.delimiter.lua", 102 },
-		{ 0, 11, 0, 18, "@function.lua", 105 },
-		{ 0, 11, 0, 18, "@variable.lua", 103 },
-		{ 0, 11, 0, 18, "@variable.member.lua", 104 },
-		{ 0, 18, 0, 19, "@punctuation.bracket.lua", 106 },
-		{ 0, 19, 0, 24, "@variable.lua", 107 },
-		{ 0, 19, 0, 24, "@variable.parameter.lua", 108 },
-		{ 0, 24, 0, 25, "@punctuation.delimiter.lua", 109 },
-		{ 0, 26, 0, 30, "@variable.lua", 110 },
-		{ 0, 26, 0, 30, "@variable.parameter.lua", 111 },
-		{ 0, 30, 0, 31, "@punctuation.bracket.lua", 112 },
-		{ 0, 32, 0, 44, "@comment.lua", 113 },
-		{ 0, 32, 0, 44, "@spell.lua", 114 },
+		{ 0, 10, 0, 11, "@punctuation.delimiter.lua", 103 },
+		{ 0, 11, 0, 18, "@function.lua", 106 },
+		{ 0, 11, 0, 18, "@variable.lua", 104 },
+		{ 0, 11, 0, 18, "@variable.member.lua", 105 },
+		{ 0, 18, 0, 19, "@punctuation.bracket.lua", 107 },
+		{ 0, 19, 0, 24, "@variable.lua", 108 },
+		{ 0, 19, 0, 24, "@variable.parameter.lua", 109 },
+		{ 0, 24, 0, 25, "@punctuation.delimiter.lua", 110 },
+		{ 0, 26, 0, 30, "@variable.lua", 111 },
+		{ 0, 26, 0, 30, "@variable.parameter.lua", 112 },
+		{ 0, 30, 0, 31, "@punctuation.bracket.lua", 113 },
+		{ 0, 32, 0, 44, "@comment.lua", 114 },
+		{ 0, 32, 0, 44, "@spell.lua", 115 },
+		{ 0, 9, 0, 10, "@module.lua", 127 },
 		{ 0, 9, 0, 10, "@variable.lua", 101 },
 		{ 1, 0, 2, 0, "BeastTreesitterContextBottom", 4096 },
 		{ 1, 11, 1, 13, "@operator.lua", 102 },
@@ -53,37 +57,36 @@ local GOLDEN = {
 	},
 	tsx = {
 		{ 0, 0, 0, 6, "@keyword.import.tsx", 100 },
-		{ 0, 16, 0, 19, "@function.tsx", 104 },
-		{ 0, 16, 0, 19, "@type.tsx", 103 },
+		{ 0, 16, 0, 19, "@function.tsx", 103 },
+		{ 0, 16, 0, 19, "@type.tsx", 104 },
 		{ 0, 16, 0, 19, "@variable.tsx", 102 },
 		{ 0, 19, 0, 20, "@punctuation.bracket.tsx", 105 },
 		{ 0, 20, 0, 25, "@variable.parameter.tsx", 107 },
 		{ 0, 20, 0, 25, "@variable.tsx", 106 },
 		{ 0, 25, 0, 26, "@punctuation.delimiter.tsx", 108 },
-		{ 0, 25, 0, 26, "@punctuation.delimiter.tsx", 109 },
-		{ 0, 27, 0, 32, "@type.tsx", 110 },
-		{ 0, 32, 0, 33, "@punctuation.bracket.tsx", 111 },
-		{ 0, 34, 0, 35, "@punctuation.bracket.tsx", 112 },
+		{ 0, 27, 0, 32, "@type.tsx", 109 },
+		{ 0, 32, 0, 33, "@punctuation.bracket.tsx", 110 },
+		{ 0, 34, 0, 35, "@punctuation.bracket.tsx", 111 },
 		{ 0, 7, 0, 15, "@keyword.function.tsx", 101 },
 		{ 1, 13, 1, 22, "@tag.attribute.tsx", 105 },
 		{ 1, 13, 1, 22, "@variable.member.tsx", 104 },
 		{ 1, 22, 1, 23, "@operator.tsx", 106 },
 		{ 1, 23, 1, 28, "@string.tsx", 107 },
-		{ 1, 28, 1, 29, "@operator.tsx", 108 },
-		{ 1, 28, 1, 29, "@tag.delimiter.tsx", 109 },
-		{ 1, 4, 1, 5, "@operator.tsx", 100 },
-		{ 1, 4, 1, 5, "@tag.delimiter.tsx", 101 },
+		{ 1, 28, 1, 29, "@operator.tsx", 109 },
+		{ 1, 28, 1, 29, "@tag.delimiter.tsx", 108 },
+		{ 1, 4, 1, 5, "@operator.tsx", 101 },
+		{ 1, 4, 1, 5, "@tag.delimiter.tsx", 100 },
 		{ 1, 5, 1, 12, "@tag.builtin.tsx", 103 },
 		{ 1, 5, 1, 12, "@variable.tsx", 102 },
 		{ 2, 0, 3, 0, "BeastTreesitterContextBottom", 4096 },
 		{ 2, 10, 3, 0, "@none.tsx", 106 },
 		{ 2, 10, 3, 0, "@spell.tsx", 107 },
-		{ 2, 6, 2, 7, "@operator.tsx", 100 },
-		{ 2, 6, 2, 7, "@tag.delimiter.tsx", 101 },
+		{ 2, 6, 2, 7, "@operator.tsx", 101 },
+		{ 2, 6, 2, 7, "@tag.delimiter.tsx", 100 },
 		{ 2, 7, 2, 9, "@tag.builtin.tsx", 103 },
 		{ 2, 7, 2, 9, "@variable.tsx", 102 },
-		{ 2, 9, 2, 10, "@operator.tsx", 104 },
-		{ 2, 9, 2, 10, "@tag.delimiter.tsx", 105 },
+		{ 2, 9, 2, 10, "@operator.tsx", 105 },
+		{ 2, 9, 2, 10, "@tag.delimiter.tsx", 104 },
 	},
 }
 
@@ -142,25 +145,29 @@ local FIXTURES = {
 t.describe("treesitter context header highlights", function()
 	t.before_each(function()
 		h.clear()
-		n.exec_lua(function(data_home, fixtures)
-			vim.env.XDG_DATA_HOME = data_home
-			vim.env.NVIM_APPNAME = "BeastVim"
-			vim.opt.runtimepath:append(vim.fn.stdpath("data") .. "/site")
+		n.exec_lua(function(fixture_dir, tsx_parser, fixtures)
+			local queries = vim.fn.getcwd() .. "/" .. fixture_dir
+			-- First on the runtimepath, so these win over the bundled queries.
+			vim.opt.runtimepath:prepend(queries)
+			-- The context queries are read from the install dir.
+			require("beast.libs.treesitter.install").get_install_dir = function()
+				return queries
+			end
+			if vim.uv.fs_stat(tsx_parser) then
+				vim.treesitter.language.add("tsx", { path = tsx_parser })
+			end
 			vim.cmd("filetype on")
 			-- The config registers this alias through `ensure_installed`.
 			vim.treesitter.language.register("tsx", "typescriptreact")
 			require("beast.libs.treesitter.config").setup({ context = { line_numbers = false } })
 			vim.o.lines = 20
 			---Render the header for a fixture and return the extmarks of its content float, or nil
-			---when the language or its context query is not installed.
+			---when the language's parser is not installed.
 			---@return table[]?, string?
 			_G.header_marks = function(name, start)
 				local fx = fixtures[name]
 				local lang = fx.lang or vim.treesitter.language.get_lang(fx.ft)
 				if not lang or not pcall(vim.treesitter.language.inspect, lang) then
-					return nil
-				end
-				if not require("beast.libs.treesitter.context.query").has(lang) then
 					return nil
 				end
 				local buf = vim.api.nvim_create_buf(false, true)
@@ -205,7 +212,7 @@ t.describe("treesitter context header highlights", function()
 				end
 				return {}, ""
 			end
-		end, DATA_HOME, FIXTURES)
+		end, FIXTURE_DIR, TSX_PARSER, FIXTURES)
 	end)
 
 	for _, name in ipairs({ "lua", "markdown", "tsx" }) do
@@ -214,7 +221,7 @@ t.describe("treesitter context header highlights", function()
 				return (_G.header_marks(nm, true))
 			end, name)
 			if marks == nil then
-				t.pending(name .. " parser or context query unavailable")
+				t.pending(name .. " parser unavailable")
 			end
 			t.eq(GOLDEN[name], marks)
 		end)
@@ -226,7 +233,7 @@ t.describe("treesitter context header highlights", function()
 			return marks and { marks = marks, ft = ft }
 		end)
 		if res == nil then
-			t.pending("lua parser or context query unavailable")
+			t.pending("lua parser unavailable")
 		end
 		-- Only the underline of the last row: no code colors.
 		t.eq({ { 1, 0, 2, 0, "BeastTreesitterContextBottom", 4096 } }, res.marks)
