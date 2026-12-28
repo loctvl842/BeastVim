@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798368450219,
+  "lastUpdate": 1798435485081,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5319,6 +5319,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 51.254417000000004,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "03655b804c0e69c5faa773a15c188640e6324cc6",
+          "message": "Merge pull request #43 from loctvl842/fix/context-highlight-spec\n\ntest(treesitter): give the context highlight spec its own queries",
+          "timestamp": "2026-12-28T12:24:19+07:00",
+          "tree_id": "0ffa9646270a9b77307185695f147b8821d270cd",
+          "url": "https://github.com/loctvl842/BeastVim/commit/03655b804c0e69c5faa773a15c188640e6324cc6"
+        },
+        "date": 1798435484665,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 57.413295649999995,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 55.29634300000001,
             "unit": "ms"
           }
         ]
