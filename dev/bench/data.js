@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798435500086,
+  "lastUpdate": 1798722392906,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5387,6 +5387,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 39.049057000000005,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1cab64aa6489955f0e487346a9fb40ba1f64a1bf",
+          "message": "Merge pull request #44 from loctvl842/fix/window-zoom-resize\n\nfix(window): zoom survives a resize and never leaves cmdheight stuck",
+          "timestamp": "2026-12-31T20:06:05+07:00",
+          "tree_id": "3c75ead5ff18a2099a633f6936a9e8b56e2ca8d5",
+          "url": "https://github.com/loctvl842/BeastVim/commit/1cab64aa6489955f0e487346a9fb40ba1f64a1bf"
+        },
+        "date": 1798722392225,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 55.839308800000005,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 54.166894,
             "unit": "ms"
           }
         ]
