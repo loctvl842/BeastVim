@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798729805821,
+  "lastUpdate": 1798730024812,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5455,6 +5455,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 45.196566,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "180f00bef0cd60a3d837f6d34e0fe7d4c6cec86a",
+          "message": "Merge pull request #46 from loctvl842/feat/nvim013-image\n\nfix(image): place and redraw previews correctly, use vim.ui.img for PNG",
+          "timestamp": "2026-12-31T22:13:25+07:00",
+          "tree_id": "e5ee1d9ed078d2837ccce7805e8f410dd7313591",
+          "url": "https://github.com/loctvl842/BeastVim/commit/180f00bef0cd60a3d837f6d34e0fe7d4c6cec86a"
+        },
+        "date": 1798730024318,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 40.420872949999996,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 38.799559,
             "unit": "ms"
           }
         ]
