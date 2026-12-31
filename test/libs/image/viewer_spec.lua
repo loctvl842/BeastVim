@@ -43,7 +43,7 @@ t.describe("image viewer", function()
 
 	t.it("sends nothing when nothing changed", function()
 		run("edit $IMG")
-		t.eq({ draws = 0, erases = 0 }, run("doautocmd WinEnter"))
+		t.eq({ draws = 0, erases = 0 }, run("doautocmd BufWinEnter"))
 	end)
 
 	for _, case in ipairs({
@@ -69,5 +69,34 @@ t.describe("image viewer", function()
 		run("edit $IMG")
 		t.eq({ draws = 0, erases = 1 }, run("tabnew"))
 		t.eq(1, run("tabclose").draws)
+	end)
+
+	for _, event in ipairs({ "WinEnter", "FocusGained" }) do
+		t.it("sends it again on " .. event .. ", the way back from a lost image", function()
+			run("edit $IMG")
+			t.eq(1, run("doautocmd " .. event).draws)
+		end)
+	end
+
+	t.it("does not draw over a focused float", function()
+		run("edit $IMG")
+		n.exec_lua(function()
+			local buf = vim.api.nvim_create_buf(false, true)
+			vim.api.nvim_open_win(buf, true, { relative = "editor", row = 2, col = 30, width = 5, height = 3 })
+		end)
+		t.eq(0, run("doautocmd VimResized").draws)
+		t.eq(0, run("doautocmd BufWinEnter").draws)
+	end)
+
+	t.it("keeps the image when another image window is closed", function()
+		run("edit $IMG")
+		n.exec_lua(function()
+			_G.other = png(200, 100)
+			vim.cmd("vsplit " .. other)
+		end)
+		run("doautocmd BufWinEnter")
+		-- The image is in the new window: closing the old one must not erase it for good.
+		local seen = run("wincmd l | close")
+		t.eq(1, seen.draws)
 	end)
 end)

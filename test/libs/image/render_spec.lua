@@ -186,6 +186,20 @@ t.describe("image through vim.ui.img", function()
 		)
 	end)
 
+	t.it("sends the file again after a screen clear, which drops it from the terminal", function()
+		t.eq(
+			counts(1, 1, 1),
+			n.exec_lua(function()
+				local file = png(100, 100)
+				image.render(0, file)
+				kitty()
+				vim.cmd("doautocmd VimResized")
+				image.render(0, file)
+				return kitty()
+			end)
+		)
+	end)
+
 	t.it("deletes the previous image when the file changes", function()
 		t.eq(
 			counts(1, 1, 1),
