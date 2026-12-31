@@ -1,11 +1,16 @@
 --- What the builders share: the buffer text and the list of marks.
 ---@alias Beast.Markdown.Mark { [1]: integer, [2]: integer, [3]: vim.api.keyset.set_extmark }
+---@class Beast.Markdown.Spot
+---@field kind string
+---@field col integer screen column in the text area
 
 ---@class Beast.Markdown.Context
 ---@field buf integer
 ---@field width? integer
 ---@field lines string[]
 ---@field marks Beast.Markdown.Mark[]
+---@field spots table<integer, Beast.Markdown.Spot[]> per row, what depends on the window's width
+---@field callouts { first: integer, last: integer, col: integer, hl: string }[]
 local Context = {}
 Context.__index = Context
 
@@ -18,6 +23,8 @@ function Context.new(buf, opts)
 		width = opts.width,
 		lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false),
 		marks = {},
+		spots = {},
+		callouts = {},
 	}, Context)
 end
 
@@ -60,6 +67,14 @@ end
 ---@param priority integer above treesitter's 100
 function Context:highlight(row, col, end_row, end_col, hl, priority)
 	self:add(row, col, { end_row = end_row, end_col = end_col, hl_group = hl, priority = priority })
+end
+
+---Something drawn per window at redraw time (see paint.lua).
+---@param row integer
+---@param spot Beast.Markdown.Spot
+function Context:spot(row, spot)
+	self.spots[row] = self.spots[row] or {}
+	table.insert(self.spots[row], spot)
 end
 
 return Context

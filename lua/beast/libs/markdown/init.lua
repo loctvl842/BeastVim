@@ -4,6 +4,7 @@
 local api = vim.api
 local build = require("beast.libs.markdown.build")
 local config = require("beast.libs.markdown.config")
+local paint = require("beast.libs.markdown.paint")
 local queries = require("beast.libs.markdown.queries")
 
 local ns = api.nvim_create_namespace("beast.libs.markdown")
@@ -19,6 +20,7 @@ M.meta = { name = "markdown", description = "Draw markdown files in normal mode"
 ---@field shown boolean the marks are in the buffer
 ---@field width? integer wrap width the marks were built for
 ---@field formatlistpat string value to put back on detach
+---@field spots table<integer, Beast.Markdown.Spot[]>
 
 ---@type table<integer, Beast.Markdown.State>
 local states = {}
@@ -75,6 +77,7 @@ end
 local function clear(buf)
 	api.nvim_buf_clear_namespace(buf, ns, 0, -1)
 	states[buf].shown = false
+	states[buf].spots = {}
 end
 
 ---@param buf integer
@@ -83,12 +86,13 @@ local function render(buf, width)
 	local state = states[buf]
 	clear(buf)
 	state.dirty, state.width, state.shown = false, width, true
-	local ok, marks = pcall(build, buf, { width = width })
+	local ok, marks, spots = pcall(build, buf, { width = width })
 	if not ok then
 		-- once per change: `dirty` is only set again by the next one
 		log.error("build failed", { buf = buf, err = marks })
 		return
 	end
+	state.spots = spots
 	for _, mark in ipairs(marks) do
 		mark[3].strict = false
 		api.nvim_buf_set_extmark(buf, ns, mark[1], mark[2], mark[3])
@@ -221,7 +225,7 @@ end
 local function attach(buf)
 	-- stylua: ignore
 	if states[buf] or not api.nvim_buf_is_loaded(buf) or not is_drawable(buf) then return end
-	local state = { dirty = true, shown = false, formatlistpat = vim.bo[buf].formatlistpat }
+	local state = { dirty = true, shown = false, spots = {}, formatlistpat = vim.bo[buf].formatlistpat }
 	states[buf] = state
 	vim.b[buf].beast_markdown = true
 	vim.bo[buf].formatlistpat = LISTPAT
@@ -321,7 +325,15 @@ function M.setup(opts)
 	require("beast").apply_highlights("beast.libs.markdown.highlights")
 	queries.setup()
 	ensure_autocmds()
-	api.nvim_set_decoration_provider(ns, { on_start = on_start })
+	api.nvim_set_decoration_provider(ns, {
+		on_start = on_start,
+		on_win = function(_, _, buf)
+			return states[buf] ~= nil and next(states[buf].spots) ~= nil
+		end,
+		on_range = function(_, win, buf, first, _, last, last_col)
+			paint(ns, win, buf, states[buf].spots, first, last_col == 0 and last - 1 or last)
+		end,
+	})
 	-- the FileType that loaded the lib may have been for an already open buffer
 	for _, buf in ipairs(api.nvim_list_bufs()) do
 		attach(buf)

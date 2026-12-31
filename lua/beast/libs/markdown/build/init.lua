@@ -7,6 +7,7 @@ local inline = require("beast.libs.markdown.build.inline")
 ---@param buf integer
 ---@param opts { width?: integer } `width`: text width of the narrowest wrapping window
 ---@return Beast.Markdown.Mark[]
+---@return table<integer, Beast.Markdown.Spot[]>
 return function(buf, opts)
 	local parser = assert(vim.treesitter.get_parser(buf, "markdown"))
 	parser:parse(true)
@@ -26,5 +27,5 @@ return function(buf, opts)
 	for _, root in ipairs(trees.markdown) do
 		block(ctx, root)
 	end
-	return ctx.marks
+	return ctx.marks, ctx.spots
 end
