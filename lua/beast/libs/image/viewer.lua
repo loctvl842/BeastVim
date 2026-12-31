@@ -101,7 +101,7 @@ local function render_win(win)
 		-- Unsupported / unreadable: show a small text placeholder instead.
 		image_win = nil
 		vim.bo[buf].modifiable = true
-		pcall(vim.api.nvim_buf_set_lines, buf, 0, -1, false, { "", "  (" .. (reason or "cannot preview image: " .. name) .. ")" })
+		pcall(vim.api.nvim_buf_set_lines, buf, 0, -1, false, { "", "  (" .. (reason or ("cannot preview image: " .. name)) .. ")" })
 		vim.bo[buf].modifiable = false
 	end
 end

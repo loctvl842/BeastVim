@@ -243,7 +243,7 @@ end
 ---@param id integer
 local function delete_image(id)
 	pcall(with_passthrough, function()
-		vim.ui.img.del(id)
+		return vim.ui.img.del(id)
 	end)
 end
 
