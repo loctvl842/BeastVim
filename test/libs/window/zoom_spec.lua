@@ -234,3 +234,34 @@ t.describe("window resize during an animation", function()
 		t.eq("229x29 10x29", sizes())
 	end)
 end)
+
+for _, autowidth in ipairs({ false, true }) do
+	t.describe("window resize during an unzoom animation, autowidth " .. (autowidth and "on" or "off"), function()
+		t.before_each(function()
+			open_splits(true)
+			ex("split")
+			if autowidth then
+				run(function()
+					require("beast.libs.window").enable()
+				end)
+			end
+		end)
+
+		t.it("ends at equal heights for the new size", function()
+			zoom()
+			run(function()
+				require("beast.libs.window").maximize()
+				vim.wait(20, function()
+					return false
+				end)
+				vim.o.lines = 60
+			end)
+			local heights = n.exec_lua(function()
+				local layout = vim.fn.winlayout()
+				local column = layout[2][1][2]
+				return { vim.api.nvim_win_get_height(column[1][2]), vim.api.nvim_win_get_height(column[2][2]) }
+			end)
+			t.eq({ 29, 29 }, heights)
+		end)
+	end)
+end

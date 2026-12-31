@@ -991,7 +991,8 @@ window/
 │                    the only place that sets sizes, it leaves 'cmdheight' as it was
 ├── animate.lua    ← split-resize tween built on Beast.Animate.tween;
 │                    captures (w0, h0, dw, dh); snap-to-final on completion; single-flight;
-│                    finish() jumps to the targets, cancel() drops them (editor resized)
+│                    finish() jumps to the targets, cancel() drops them, abort() equalizes
+│                    (editor resized mid-animation)
 └── autocmds.lua   ← BufWinEnter/WinEnter/WinNew/VimResized/WinClosed/TabLeave
                      driving layout.autowidth; single-flight resize requests;
                      vim.defer_fn(setup_layout, 10) on WinEnter so BufWinEnter wins

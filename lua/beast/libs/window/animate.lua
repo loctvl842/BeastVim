@@ -70,9 +70,15 @@ function M.run(data, on_done)
 	local handle = { running = true }
 	current = handle
 	local ease = resolve_easing(config.animation.easing)
+	local columns, lines = vim.o.columns, vim.o.lines
 
 	tween_core.tween(config.animation.duration or 150, function(t)
 		if not handle.running then
+			return false
+		end
+		-- not every resize goes through an autocmd of this lib
+		if columns ~= vim.o.columns or lines ~= vim.o.lines then
+			M.abort()
 			return false
 		end
 		layout.apply(sizes_at(ease(t)))
@@ -95,6 +101,14 @@ function M.cancel()
 	if current then
 		current.cancelled = true
 		M.finish()
+	end
+end
+
+---The editor was resized under a running animation: end it on equal splits.
+function M.abort()
+	if current then
+		M.cancel()
+		layout.apply(layout.equalize_wins())
 	end
 end
 
