@@ -88,6 +88,11 @@ local function render_win(win)
 	if not is_viewer_buf(buf) or vim.api.nvim_win_get_tabpage(win) ~= vim.api.nvim_get_current_tabpage() then
 		return
 	end
+	-- A focused float (the finder, a dialog) is on top: drawing would paint over it.
+	local current = vim.api.nvim_get_current_win()
+	if current ~= win and vim.api.nvim_win_get_config(current).relative ~= "" then
+		return
+	end
 	local name = vim.api.nvim_buf_get_name(buf)
 	if name == "" then
 		return
@@ -148,9 +153,21 @@ function M.setup(user_opts)
 	})
 
 	-- Draw when an image buffer is shown in / focused on a window.
-	vim.api.nvim_create_autocmd({ "BufWinEnter", "WinEnter", "TabEnter" }, {
+	vim.api.nvim_create_autocmd({ "BufWinEnter", "TabEnter", "FocusGained" }, {
 		group = augroup,
 		callback = function()
+			request_draw(viewer_win())
+		end,
+	})
+
+	-- Entering the image window sends it again: a screen clear (CTRL-L) or a tmux
+	-- window switch loses it without an event, and this is how to get it back.
+	vim.api.nvim_create_autocmd("WinEnter", {
+		group = augroup,
+		callback = function()
+			if is_viewer_buf(vim.api.nvim_get_current_buf()) then
+				image.invalidate()
+			end
 			request_draw(viewer_win())
 		end,
 	})
@@ -176,7 +193,8 @@ function M.setup(user_opts)
 	vim.api.nvim_create_autocmd("BufWinLeave", {
 		group = augroup,
 		callback = function(ev)
-			if image_win and is_viewer_buf(ev.buf) then
+			-- Only for the image on screen, not another image buffer being hidden.
+			if image_win and vim.api.nvim_win_is_valid(image_win) and vim.api.nvim_win_get_buf(image_win) == ev.buf then
 				clear_image()
 			end
 		end,
