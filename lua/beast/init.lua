@@ -14,6 +14,7 @@ M.reload_highlights = hl.reload_highlights
 ---@field treesitter? Beast.Treesitter.Config
 ---@field finder? Beast.Finder.Config
 ---@field indent? Beast.Indent.Config
+---@field markdown? Beast.Markdown.Config
 ---@field breadcrumb? Beast.Breadcrumb.Config
 ---@field bigfile? Beast.Bigfile.Config
 ---@field scroll? Beast.Scroll.Config
@@ -439,6 +440,14 @@ function M.setup(opts)
 				desc = "Colorschemes",
 			},
 		},
+	})
+
+	-- Markdown drawing (lazy, sync: it must own conceal before treesitter highlights the buffer)
+	packer.lazy("beast.libs.markdown", {
+		filetype = "markdown",
+		setup = function(markdown)
+			markdown.setup(cfg.markdown or {})
+		end,
 	})
 
 	-- Smooth viewport scrolling (lazy — activate after first buffer read)

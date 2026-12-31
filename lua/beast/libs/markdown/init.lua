@@ -1,0 +1,331 @@
+-- Draws markdown buffers: marks are built from the parse trees (build/) and shown in normal mode
+-- only. All mutable state of the lib lives here.
+
+local api = vim.api
+local build = require("beast.libs.markdown.build")
+local config = require("beast.libs.markdown.config")
+local queries = require("beast.libs.markdown.queries")
+
+local ns = api.nvim_create_namespace("BeastMarkdown")
+local log = Log.get("markdown")
+
+local M = {}
+
+---@type Beast.Lib.Meta
+M.meta = { name = "markdown", description = "Draw markdown files in normal mode" }
+
+---@class Beast.Markdown.State
+---@field dirty boolean the text changed since the marks were built
+---@field shown boolean the marks are in the buffer
+---@field width? integer wrap width the marks were built for
+---@field formatlistpat string value to put back on detach
+
+---@type table<integer, Beast.Markdown.State>
+local states = {}
+
+---Window options the lib replaced, per window and buffer: they are set once per pair, so a later
+---`:set nowrap` stays.
+---@type table<integer, table<integer, table<string, any>>>
+local applied = {}
+
+-- the leading quote marks and list marker: wrapped rows are indented by their width
+local LISTPAT = [[^\s*\%(\%(>\s*\)\|\%([-*+]\|\d\+[.)]\)\s\+\)\+]]
+
+local WIN_OPTS = {
+	wrap = true,
+	linebreak = true,
+	breakindent = true,
+	breakindentopt = "list:-1",
+	conceallevel = 2,
+	concealcursor = "nc",
+}
+
+---@param win integer
+---@param name string
+local function get_opt(win, name)
+	return api.nvim_get_option_value(name, { scope = "local", win = win })
+end
+
+---@param mode string
+---@return boolean whether the text is shown as written: while typing or selecting
+local function is_raw_mode(mode)
+	return mode:find("^[iRvVsS\22\19]") ~= nil or mode:sub(1, 2) == "ni"
+end
+
+---@param buf integer
+local function is_raw(buf)
+	return buf == api.nvim_get_current_buf() and is_raw_mode(api.nvim_get_mode().mode)
+end
+
+--- The narrowest text width among the windows that wrap `buf`; nil when none wraps.
+---@param buf integer
+---@return integer?
+local function wrap_width(buf)
+	local width
+	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+		if get_opt(win, "wrap") then
+			local w = api.nvim_win_get_width(win) - vim.fn.getwininfo(win)[1].textoff
+			width = width and math.min(width, w) or w
+		end
+	end
+	return width
+end
+
+---@param buf integer
+local function clear(buf)
+	api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+	states[buf].shown = false
+end
+
+---@param buf integer
+---@param width? integer
+local function render(buf, width)
+	local state = states[buf]
+	clear(buf)
+	state.dirty, state.width, state.shown = false, width, true
+	local ok, marks = pcall(build, buf, { width = width })
+	if not ok then
+		-- once per change: `dirty` is only set again by the next one
+		log.error("build failed", { buf = buf, err = marks })
+		return
+	end
+	for _, mark in ipairs(marks) do
+		mark[3].strict = false
+		api.nvim_buf_set_extmark(buf, ns, mark[1], mark[2], mark[3])
+	end
+end
+
+---@param buf integer
+---@return boolean stale the marks do not match the text or the windows
+local function is_stale(buf)
+	local state = states[buf]
+	return state.dirty or not state.shown or state.width ~= wrap_width(buf)
+end
+
+---Show the lines above line 1 (the top border of a table): Neovim scrolls them out by default.
+---@param win integer
+local function show_top(win)
+	-- stylua: ignore
+	if not api.nvim_win_is_valid(win) then return end
+	local buf = api.nvim_win_get_buf(win)
+	local above = 0
+	for _, mark in ipairs(api.nvim_buf_get_extmarks(buf, ns, { 0, 0 }, { 0, -1 }, { details = true })) do
+		local details = mark[4]
+		above = above + (details.virt_lines_above and #details.virt_lines or 0)
+	end
+	-- stylua: ignore
+	if above == 0 then return end
+	api.nvim_win_call(win, function()
+		if vim.fn.winsaveview().topline == 1 then
+			vim.fn.winrestview({ topfill = above })
+		end
+	end)
+end
+
+---Bring the marks and `conceallevel` of `buf` in line with the current mode.
+---@param buf integer
+local function sync(buf)
+	local raw = is_raw(buf)
+	if raw then
+		if states[buf].shown then
+			clear(buf)
+		end
+	elseif is_stale(buf) then
+		render(buf, wrap_width(buf))
+	end
+	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+		if applied[win] and applied[win][buf] then
+			api.nvim_set_option_value("conceallevel", raw and 0 or WIN_OPTS.conceallevel, { scope = "local", win = win })
+			if not raw then
+				show_top(win)
+			end
+		end
+	end
+end
+
+---Run `change`, then scroll so the cursor is on the same screen row as before.
+---@param change fun()
+local function keep_row(change)
+	local above = vim.fn.winline()
+	change()
+	-- stylua: ignore
+	if vim.fn.winline() == above then return end
+	local win = api.nvim_get_current_win()
+	local lnum = api.nvim_win_get_cursor(win)[1]
+	local top = lnum
+	while top > 1 and api.nvim_win_text_height(win, { start_row = top - 2, end_row = lnum - 2 }).all < above do
+		top = top - 1
+	end
+	vim.fn.winrestview({ topline = top, topfill = 0 })
+	show_top(win)
+end
+
+---@param win integer
+local function apply_window(win)
+	local buf = api.nvim_win_get_buf(win)
+	-- stylua: ignore
+	if not states[buf] or (applied[win] and applied[win][buf]) then return end
+	local wrap = WIN_OPTS.wrap
+	-- a split keeps the wrap choice of the window it shows the same buffer as
+	for _, other in ipairs(vim.fn.win_findbuf(buf)) do
+		if applied[other] and applied[other][buf] then
+			wrap = get_opt(other, "wrap")
+		end
+	end
+	local saved = {}
+	for name, value in pairs(WIN_OPTS) do
+		saved[name] = get_opt(win, name)
+		if name == "wrap" then
+			value = wrap
+		end
+		api.nvim_set_option_value(name, value, { scope = "local", win = win })
+	end
+	applied[win] = applied[win] or {}
+	applied[win][buf] = saved
+end
+
+---@param buf integer
+local function detach(buf)
+	local state = states[buf]
+	-- stylua: ignore
+	if not state then return end
+	for win, buffers in pairs(applied) do
+		if buffers[buf] and api.nvim_win_is_valid(win) and api.nvim_win_get_buf(win) == buf then
+			for name, value in pairs(buffers[buf]) do
+				api.nvim_set_option_value(name, value, { scope = "local", win = win })
+			end
+		end
+		buffers[buf] = nil
+	end
+	if api.nvim_buf_is_valid(buf) then
+		clear(buf)
+		vim.b[buf].beast_markdown = nil
+		vim.bo[buf].formatlistpat = state.formatlistpat
+	end
+	states[buf] = nil
+end
+
+---Only files, and scratch buffers that ask for it: hover floats and popups stay as they are.
+---@param buf integer
+local function is_drawable(buf)
+	if vim.bo[buf].filetype ~= "markdown" then
+		return false
+	end
+	if vim.bo[buf].buftype ~= "" and not vim.b[buf].beast_markdown_allow then
+		return false
+	end
+	return not require("beast.libs.bigfile").disabled(buf, "markdown")
+end
+
+---@param buf integer
+local function attach(buf)
+	-- stylua: ignore
+	if states[buf] or not api.nvim_buf_is_loaded(buf) or not is_drawable(buf) then return end
+	local state = { dirty = true, shown = false, formatlistpat = vim.bo[buf].formatlistpat }
+	states[buf] = state
+	vim.b[buf].beast_markdown = true
+	vim.bo[buf].formatlistpat = LISTPAT
+	-- a highlighter that already ran has put conceal in the buffer
+	if vim.treesitter.highlighter.active[buf] then
+		vim.treesitter.stop(buf)
+		vim.treesitter.start(buf, "markdown")
+	end
+	local function changed()
+		if states[buf] ~= state then
+			return true -- detach
+		end
+		state.dirty = true
+	end
+	api.nvim_buf_attach(buf, false, {
+		on_lines = changed,
+		on_reload = changed,
+		on_detach = function()
+			if states[buf] == state then
+				states[buf] = nil
+			end
+		end,
+	})
+	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+		apply_window(win)
+	end
+	sync(buf)
+end
+
+---Rebuild, before a redraw, whatever changed in a buffer that is on screen. This is how edits,
+---resizes, splits and `:set nowrap` are picked up, in the same frame.
+local function on_start()
+	for buf in pairs(states) do
+		if not is_raw(buf) and #vim.fn.win_findbuf(buf) > 0 and is_stale(buf) then
+			render(buf, wrap_width(buf))
+		end
+	end
+end
+
+local function ensure_autocmds()
+	local group = api.nvim_create_augroup("BeastMarkdown", { clear = true })
+	api.nvim_create_autocmd("FileType", {
+		group = group,
+		callback = function(ev)
+			if ev.match == "markdown" then
+				attach(ev.buf)
+			else
+				detach(ev.buf)
+			end
+		end,
+	})
+	api.nvim_create_autocmd({ "BufWinEnter", "WinEnter", "BufEnter" }, {
+		group = group,
+		callback = function()
+			apply_window(api.nvim_get_current_win())
+			-- leaving a window while typing draws the buffer left behind
+			for buf in pairs(states) do
+				if #vim.fn.win_findbuf(buf) > 0 then
+					sync(buf)
+				end
+			end
+		end,
+	})
+	api.nvim_create_autocmd("ModeChanged", {
+		group = group,
+		callback = function()
+			local buf = api.nvim_get_current_buf()
+			-- stylua: ignore
+			if not states[buf] or states[buf].shown ~= is_raw(buf) then return end
+			keep_row(function()
+				sync(buf)
+			end)
+		end,
+	})
+	api.nvim_create_autocmd("WinScrolled", {
+		group = group,
+		callback = function()
+			for win, change in pairs(vim.v.event) do
+				-- only on the way up: from line 1 the user may scroll the border away
+				if win ~= "all" and change.topline < 0 then
+					show_top(tonumber(win) --[[@as integer]])
+				end
+			end
+		end,
+	})
+	api.nvim_create_autocmd("WinClosed", {
+		group = group,
+		callback = function(ev)
+			applied[tonumber(ev.match)] = nil
+		end,
+	})
+end
+
+---@param opts? Beast.Markdown.Config
+function M.setup(opts)
+	config.setup(opts)
+	require("beast").apply_highlights("beast.libs.markdown.highlights")
+	queries.setup()
+	ensure_autocmds()
+	api.nvim_set_decoration_provider(ns, { on_start = on_start })
+	-- the FileType that loaded the lib may have been for an already open buffer
+	for _, buf in ipairs(api.nvim_list_bufs()) do
+		attach(buf)
+	end
+end
+
+return M

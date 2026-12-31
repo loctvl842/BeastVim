@@ -1,0 +1,66 @@
+local t = require("test.testutil")
+local n = require("test.helper").n
+local m = require("test.libs.markdown.helper")
+
+local ONE, TWO = "󰼏", "󰎨"
+
+t.describe("markdown drawing by mode", function()
+	t.before_each(function()
+		m.clear()
+		m.open({ "# Title", "", "## Sub ##" })
+	end)
+
+	local drawn = { ONE .. "  Title", "", TWO .. "  Sub" }
+	local raw = { "# Title", "", "## Sub ##" }
+
+	t.it("draws in normal mode and leaves the buffer unmodified", function()
+		n.exec_lua("vim.bo.modified = false")
+		t.eq(drawn, m.rows())
+		t.eq(false, n.exec_lua("return vim.bo.modified"))
+	end)
+
+	t.it("shows the whole file as written while typing or selecting", function()
+		for _, key in ipairs({ "i", "R", "v", "V", "<C-v>" }) do
+			n.feed(key)
+			t.eq(raw, m.rows(), key)
+			n.feed("<Esc>")
+			t.eq(drawn, m.rows(), key)
+		end
+	end)
+
+	t.it("stays drawn on the command line and with a pending operator", function()
+		n.feed(":")
+		t.eq(drawn[1], m.rows()[1])
+		n.feed("<Esc>d")
+		t.eq(drawn[1], m.rows()[1])
+		n.feed("<Esc>")
+	end)
+
+	t.it("draws an edit made in normal mode", function()
+		n.feed("ggdd")
+		t.eq({ "", TWO .. "  Sub" }, m.rows())
+	end)
+
+	t.it("puts the window options back when the filetype changes", function()
+		local before = n.exec_lua("return { vim.wo.wrap, vim.wo.conceallevel }")
+		t.eq({ true, 2 }, before)
+		n.exec_lua("vim.bo.filetype = 'text'")
+		t.eq({ true, 0 }, n.exec_lua("return { vim.wo.wrap, vim.wo.conceallevel }"))
+		t.eq(raw, m.rows())
+	end)
+
+	t.it("keeps a later :set nowrap", function()
+		n.exec_lua("vim.cmd('set nowrap | enew | buffer #')")
+		t.eq(false, n.exec_lua("return vim.wo.wrap"))
+	end)
+
+	t.it("leaves scratch buffers alone", function()
+		n.exec_lua([[
+			vim.cmd('enew')
+			vim.bo.buftype = 'nofile'
+			vim.api.nvim_buf_set_lines(0, 0, -1, false, { "# Title" })
+			vim.bo.filetype = 'markdown'
+		]])
+		t.eq({ "# Title" }, m.rows())
+	end)
+end)
