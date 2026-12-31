@@ -69,6 +69,42 @@ t.describe("markdown drawing by mode", function()
 		t.eq(nil, table.concat(m.rows(), "\n"):find("▏", 1, true))
 	end)
 
+	--- A file of tables, which are twice as tall drawn as written, scrolled to the middle.
+	local function tables()
+		local lines = {}
+		for i = 1, 12 do
+			vim.list_extend(lines, { "| h |", "|---|", "| " .. i .. " |", "| x |", "" })
+		end
+		m.open(lines)
+		m.rows()
+		n.feed("32Gzz")
+		m.rows()
+	end
+
+	t.it("keeps the cursor on the same screen row when the text turns raw and back", function()
+		tables()
+		local function row()
+			m.rows()
+			return n.exec_lua("return { vim.fn.winline(), vim.fn.line('.') }")
+		end
+		local before = row()
+		for _, key in ipairs({ "i", "V" }) do
+			n.feed(key)
+			t.eq(before, row(), key)
+			n.feed("<Esc>")
+			t.eq(before, row(), key .. " back")
+		end
+	end)
+
+	t.it("turns both splits of a file raw while typing in one", function()
+		n.exec_lua("vim.cmd('vsplit')")
+		n.feed("i")
+		t.eq(2, select(2, table.concat(m.rows(), "\n"):gsub("# Title", "")))
+		n.feed("<Esc>")
+		t.eq(2, select(2, table.concat(m.rows(), "\n"):gsub("Title", "")))
+		t.eq(nil, table.concat(m.rows(), "\n"):find("# Title", 1, true))
+	end)
+
 	t.it("leaves scratch buffers alone", function()
 		n.exec_lua([[
 			vim.cmd('enew')

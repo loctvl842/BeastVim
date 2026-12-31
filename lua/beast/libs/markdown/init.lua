@@ -155,21 +155,39 @@ local function sync(buf)
 	end
 end
 
----Run `change`, then scroll so the cursor is on the same screen row as before.
+---Run `change`, then scroll so the cursor's line starts on the same screen row as before.
 ---@param change fun()
 local function keep_row(change)
-	local above = vim.fn.winline()
-	change()
-	-- stylua: ignore
-	if vim.fn.winline() == above then return end
 	local win = api.nvim_get_current_win()
 	local lnum = api.nvim_win_get_cursor(win)[1]
+	local before = vim.fn.screenpos(win, lnum, 1).row
+	change()
+	-- stylua: ignore
+	if before == 0 or vim.fn.screenpos(win, lnum, 1).row == before then return end
+
+	local info = vim.fn.getwininfo(win)[1]
+	-- screen rows the window has to show above the line
+	local want = before - info.winrow - info.winbar
+	---Virtual rows drawn above line `l` (table borders).
+	local function fill(l)
+		return api.nvim_win_text_height(win, { start_row = l - 1, end_row = l - 1 }).fill
+	end
+	---Rows from the first of line `top`, its filler included, to the text of the cursor's line.
+	local function rows_from(top)
+		local above = top < lnum and api.nvim_win_text_height(win, { start_row = top - 1, end_row = lnum - 2 }).all or 0
+		return above + fill(lnum)
+	end
 	local top = lnum
-	while top > 1 and api.nvim_win_text_height(win, { start_row = top - 2, end_row = lnum - 2 }).all < above do
+	while top > 1 and rows_from(top) < want do
 		top = top - 1
 	end
-	vim.fn.winrestview({ topline = top, topfill = 0 })
-	show_top(win)
+	-- too far by some rows: scroll into the filler of the top line, or else drop that line
+	local excess = math.max(0, rows_from(top) - want)
+	local topfill = fill(top) - excess
+	if topfill < 0 then
+		top, topfill = math.min(top + 1, lnum), 0
+	end
+	vim.fn.winrestview({ topline = top, topfill = topfill })
 end
 
 ---@param win integer
