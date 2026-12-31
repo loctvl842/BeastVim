@@ -60,6 +60,14 @@ t.describe("markdown tables", function()
 		}, m.rows())
 	end)
 
+	t.it("lines up a row that is indented further than the header", function()
+		m.open({ "a | b", "--|--", "\t1 | 2" })
+		t.eq(
+			{ "┌───┬───┐", "│ a │ b │", "├───┼───┤", "│ 1 │ 2 │", "└───┴───┘" },
+			m.rows()
+		)
+	end)
+
 	t.it("measures wide characters", function()
 		m.open({ "| 漢字 |", "|---|", "| ab |" })
 		t.eq({ "┌──────┐", "│ 漢字 │", "├──────┤", "│ ab   │", "└──────┘" }, m.rows())

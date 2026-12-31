@@ -10,6 +10,7 @@
 
 ---@class Beast.Markdown.Row
 ---@field row integer
+---@field col integer where the row starts
 ---@field cells Beast.Markdown.Cell[]
 ---@field pipes integer[] bytes of the pipes between cells
 ---@field open boolean the row starts with a pipe
@@ -63,7 +64,7 @@ local function read_row(ctx, row, col, columns)
 		local start = shown == 0 and from or from + lead
 		cells[i] = { from = from, to = to, start = start, stop = start + shown, width = ctx:width_of(row, start, start + shown) }
 	end
-	return { row = row, cells = cells, pipes = pipes, open = open, close = close }
+	return { row = row, col = col, cells = cells, pipes = pipes, open = open, close = close }
 end
 
 ---@param ctx Beast.Markdown.Context
@@ -95,6 +96,11 @@ end
 local function draw_row(ctx, row, widths, align)
 	local line = ctx:line(row.row)
 	local bar = { "│", "BeastMarkdownBorder" }
+	-- blanks between where the row starts and its first mark would push it off the borders
+	local first = row.open and row.cells[1].from - 1 or row.cells[1].from
+	if first > row.col then
+		ctx:conceal(row.row, row.col, first)
+	end
 	-- before the first cell's padding, which starts at the same byte
 	if not row.open then
 		ctx:inline(row.row, row.cells[1].from, { bar })
