@@ -11,7 +11,7 @@
 ---@field buf integer
 ---@field width? integer
 ---@field lines string[]
----@field marks Beast.Markdown.Mark[]
+---@field marks (Beast.Markdown.Mark|false)[] `false`: dropped again
 ---@field spots table<integer, Beast.Markdown.Spot[]> per row, what depends on the window's width
 ---@field callouts { first: integer, last: integer, col: integer, hl: string }[]
 ---@field private by_row table<integer, integer[]> indexes in `marks` of the marks that change a row's width

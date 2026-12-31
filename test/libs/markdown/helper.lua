@@ -22,6 +22,8 @@ function M.clear(width, height)
 				end
 			end,
 		}
+		-- `require("markdown")` (BeastVim/markdown, plugins/lang.lua) looks like the same file to LuaLS
+		---@diagnostic disable-next-line: different-requires
 		require("beast.libs.markdown").setup()
 	end)
 end

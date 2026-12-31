@@ -1,5 +1,5 @@
-local t = require("test.testutil")
 local m = require("test.libs.markdown.helper")
+local t = require("test.testutil")
 
 t.describe("markdown lists and separators", function()
 	t.before_each(function()

@@ -151,7 +151,21 @@ local function list_items(list)
 	return items, marker and (marker:type() == "list_marker_dot" or marker:type() == "list_marker_parenthesis") and marker or nil
 end
 
-local ROMAN = { { 1000, "m" }, { 900, "cm" }, { 500, "d" }, { 400, "cd" }, { 100, "c" }, { 90, "xc" }, { 50, "l" }, { 40, "xl" }, { 10, "x" }, { 9, "ix" }, { 5, "v" }, { 4, "iv" }, { 1, "i" } }
+local ROMAN = {
+	{ 1000, "m" },
+	{ 900, "cm" },
+	{ 500, "d" },
+	{ 400, "cd" },
+	{ 100, "c" },
+	{ 90, "xc" },
+	{ 50, "l" },
+	{ 40, "xl" },
+	{ 10, "x" },
+	{ 9, "ix" },
+	{ 5, "v" },
+	{ 4, "iv" },
+	{ 1, "i" },
+}
 
 ---`value` as written on the list `depth` (numbered lists around it): 1, then a, then i, then again.
 ---@param value integer
