@@ -124,23 +124,22 @@ local function normal_bg()
 	return nil
 end
 
---- A window's current screen rectangle (1-based row/col, cell width/height), or
---- nil if the window is gone.
+--- The screen cells of a window's text area: below the winbar, past the gutter
+--- and never beyond the window. nil when it has none on screen.
 ---@param win integer
----@return integer? row, integer? col, integer? w, integer? h
-local function win_region(win)
+---@return { row: integer, col: integer, cols: integer, rows: integer }? area 1-based origin
+local function text_area(win)
 	if not vim.api.nvim_win_is_valid(win) then
 		return nil
 	end
-	local sp = vim.fn.screenpos(win, 1, 1)
-	local row, col
-	if sp.row and sp.row > 0 then
-		row, col = sp.row, sp.col
-	else
-		local pos = vim.api.nvim_win_get_position(win)
-		row, col = pos[1] + 1, pos[2] + 1
+	local info = vim.fn.getwininfo(win)[1]
+	local rows, cols = info.height, info.width - info.textoff
+	-- The first text cell. Unlike `winrow`/`wincol` it is inside a float's border.
+	local first = vim.fn.screenpos(win, 1, 1)
+	if rows <= 0 or cols <= 0 or first.row == 0 then
+		return nil
 	end
-	return row, col, vim.api.nvim_win_get_width(win), vim.api.nvim_win_get_height(win)
+	return { row = first.row, col = first.col, cols = cols, rows = rows }
 end
 
 --- Erase the previously drawn iTerm2 image by overwriting its cells with the
@@ -155,16 +154,19 @@ local function erase_last(proto)
 	if proto ~= "iterm" or not p then
 		return
 	end
-	-- Clip the placement to the window's current region; cells outside it now
-	-- belong to another window (already repainted by Neovim) and must not be
-	-- touched.
-	local wr, wc, ww, wh = win_region(p.win)
+	-- Clip the placement to the window's current text area; cells outside it now
+	-- belong to something else (already repainted by Neovim) and must not be
+	-- touched. A closed window leaves the whole placement to erase.
 	local top, left, right, bottom = p.row, p.col, p.col + p.w, p.row + p.h
-	if wr then
-		top = math.max(top, wr)
-		left = math.max(left, wc)
-		right = math.min(right, wc + ww)
-		bottom = math.min(bottom, wr + wh)
+	if vim.api.nvim_win_is_valid(p.win) then
+		local area = text_area(p.win)
+		if not area then
+			return
+		end
+		top = math.max(top, area.row)
+		left = math.max(left, area.col)
+		right = math.min(right, area.col + area.cols)
+		bottom = math.min(bottom, area.row + area.rows)
 	end
 	if right > left and bottom > top then
 		local row_off, col_off = tmux_offset()
@@ -182,6 +184,8 @@ end
 ---@return boolean ok
 function M.render(win, path, opts)
 	opts = opts or {}
+	-- Kept past this call for the erase, where 0 would mean another window.
+	win = win == 0 and vim.api.nvim_get_current_win() or win
 	local proto = protocol.detect()
 	if not proto or not vim.api.nvim_win_is_valid(win) then
 		return false
@@ -214,25 +218,13 @@ function M.render(win, path, opts)
 		return false
 	end
 
-	-- Absolute 1-based terminal cell of the window's first content cell.
-	-- Resolve the window's text area in absolute screen cells. screenpos points
-	-- at the first *text* cell — i.e. past the sign/number/status columns — so
-	-- the image starts after the gutter. The window width, however, includes
-	-- that gutter; using it directly would size the image too wide and overflow
-	-- past the right edge into a neighbouring window. Subtract the gutter so the
-	-- image is bounded by the text area.
-	local wpos = vim.api.nvim_win_get_position(win)
-	local sp = vim.fn.screenpos(win, 1, 1)
-	local row, col, gutter
-	if sp.row and sp.row > 0 then
-		row, col = sp.row, sp.col
-		gutter = col - (wpos[2] + 1) -- columns consumed by the gutter
-	else
-		-- Fallback (window not currently drawn): grid 0-based -> terminal 1-based.
-		row, col, gutter = wpos[1] + 1, wpos[2] + 1, 0
+	local area = text_area(win)
+	if not area then
+		-- No room to show it: not a failure, it returns when the window grows.
+		M.clear()
+		return true
 	end
-	local cols = math.max(1, vim.api.nvim_win_get_width(win) - gutter)
-	local rows = vim.api.nvim_win_get_height(win)
+	local row, col, cols, rows = area.row, area.col, area.cols, area.rows
 
 	-- Fit the image inside the cols x rows box preserving aspect ratio, then
 	-- centre it. Both protocols take an explicit cell size, so we compute the
