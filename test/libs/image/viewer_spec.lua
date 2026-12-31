@@ -46,14 +46,19 @@ t.describe("image viewer", function()
 		t.eq({ draws = 0, erases = 0 }, run("doautocmd WinEnter"))
 	end)
 
-	t.it("draws again after a float over it closes", function()
-		run("edit $IMG")
-		n.exec_lua(function()
-			_G.float =
-				vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), false, { relative = "editor", row = 2, col = 30, width = 10, height = 3 })
+	for _, case in ipairs({
+		{ name = "draws again after a float over it closes", col = 30, draws = 1 },
+		{ name = "sends nothing when a float beside it closes", col = 0, draws = 0 },
+	}) do
+		t.it(case.name, function()
+			run("edit $IMG")
+			n.exec_lua(function(col)
+				local buf = vim.api.nvim_create_buf(false, true)
+				_G.float = vim.api.nvim_open_win(buf, false, { relative = "editor", row = 2, col = col, width = 5, height = 3 })
+			end, case.col)
+			t.eq(case.draws, run("lua vim.api.nvim_win_close(float, true)").draws)
 		end)
-		t.eq(1, run("lua vim.api.nvim_win_close(float, true)").draws)
-	end)
+	end
 
 	t.it("follows a resize", function()
 		run("edit $IMG")
