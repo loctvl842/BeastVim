@@ -9,11 +9,15 @@ local M = {}
 ---@type Beast.Lib.Meta
 M.meta = { name = "window", description = "Window layout, maximize, and resize animation" }
 
----Per-tab maximize snapshot, keyed by tabpage handle.
----@type table<integer, Beast.Window.WinResizeData[]>
-local maximized = {}
----@type integer|nil
-local guard_aug
+---A zoomed tab: the zoomed window, the editor size at that moment, and what zooming changed.
+---@class Beast.Window.Zoom
+---@field winid integer
+---@field columns integer
+---@field lines integer
+---@field sizes Beast.Window.WinResizeData[] Previous sizes, only of the axes the zoom changed.
+
+---@type table<integer, Beast.Window.Zoom> keyed by tabpage handle
+local zooms = {}
 
 local function apply(data)
 	if vim.tbl_isempty(data) then
@@ -26,61 +30,75 @@ local function apply(data)
 	end
 end
 
-local function alive(snap)
-	local out = {}
-	for _, d in ipairs(snap) do
-		if win.is_valid(d.winid) then
-			out[#out + 1] = d
-		end
-	end
-	return out
-end
-
-local function snapshot(data)
-	local out = {}
+local function snapshot(winid, data)
+	local sizes = {}
 	for i, d in ipairs(data) do
-		out[i] = {
+		sizes[i] = {
 			winid = d.winid,
-			width = api.nvim_win_get_width(d.winid),
-			height = api.nvim_win_get_height(d.winid),
+			width = d.width and api.nvim_win_get_width(d.winid),
+			height = d.height and api.nvim_win_get_height(d.winid),
 		}
 	end
-	return out
+	return { winid = winid, columns = vim.o.columns, lines = vim.o.lines, sizes = sizes }
 end
 
-local function clear_guard()
-	if guard_aug then
-		pcall(api.nvim_clear_autocmds, { group = guard_aug })
+---The sizes that end `zoom`: the previous ones while the editor still has the size they were
+---measured in, equal splits otherwise.
+---@param zoom Beast.Window.Zoom
+---@return Beast.Window.WinResizeData[]
+local function restore(zoom)
+	if zoom.columns ~= vim.o.columns or zoom.lines ~= vim.o.lines then
+		return layout.equalize_wins()
 	end
+	return vim.tbl_filter(function(d)
+		return win.is_valid(d.winid)
+	end, zoom.sizes)
 end
 
-local function install_guard()
-	guard_aug = api.nvim_create_augroup("beast.window.maximize", { clear = true })
+---Fit the current tab's zoom to a resized editor.
+local function refit()
+	local zoom = zooms[api.nvim_get_current_tabpage()]
+	if not zoom or not win.is_valid(zoom.winid) then
+		return
+	end
+	require("beast.libs.window.animate").cancel()
+	layout.apply(layout.merge(layout.maximize_win(zoom.winid)))
+end
+
+---Autocmds that end a zoom or keep it fitted. They do nothing in a tab that is not zoomed.
+local function watch_zooms()
+	local group = api.nvim_create_augroup("beast.window.maximize", { clear = true })
 
 	api.nvim_create_autocmd("WinEnter", {
-		group = guard_aug,
+		group = group,
 		callback = function()
-			if win.is_floating(api.nvim_get_current_win()) then
+			local tab = api.nvim_get_current_tabpage()
+			local zoom = zooms[tab]
+			local current = api.nvim_get_current_win()
+			if not zoom or current == zoom.winid or win.is_floating(current) then
 				return
 			end
-			clear_guard()
-			local tab = api.nvim_get_current_tabpage()
-			local snap = maximized[tab]
-			maximized[tab] = nil
-			apply(snap and alive(snap) or layout.equalize_wins())
+			zooms[tab] = nil
+			apply(restore(zoom))
 		end,
 	})
 
+	api.nvim_create_autocmd("VimResized", { group = group, callback = refit })
+
 	api.nvim_create_autocmd("WinClosed", {
-		group = guard_aug,
+		group = group,
 		callback = function(ctx)
 			local id = tonumber(ctx.match)
 			if id and not win.is_floating(id) then
-				maximized[api.nvim_get_current_tabpage()] = nil
-				clear_guard()
+				zooms[api.nvim_win_get_tabpage(id)] = nil
 			end
 		end,
 	})
+end
+
+---Whether the current tab is zoomed.
+function M.is_zoomed()
+	return zooms[api.nvim_get_current_tabpage()] ~= nil
 end
 
 local function should_skip()
@@ -93,20 +111,20 @@ function M.maximize()
 		return
 	end
 	local tab = api.nvim_get_current_tabpage()
-	local snap = maximized[tab]
-	if snap then
-		maximized[tab] = nil
-		clear_guard()
-		apply(alive(snap))
+	local zoom = zooms[tab]
+	if zoom then
+		zooms[tab] = nil
+		apply(restore(zoom))
 		return
 	end
-	local wd, hd = layout.maximize_win(api.nvim_get_current_win())
+	local current = api.nvim_get_current_win()
+	local wd, hd = layout.maximize_win(current)
 	local data = layout.merge(wd, hd)
 	if vim.tbl_isempty(data) then
 		return
 	end
-	maximized[tab] = snapshot(data)
-	install_guard()
+	zooms[tab] = snapshot(current, data)
+	watch_zooms()
 	apply(data)
 end
 
@@ -115,8 +133,7 @@ function M.equalize()
 	if should_skip() then
 		return
 	end
-	maximized[api.nvim_get_current_tabpage()] = nil
-	clear_guard()
+	zooms[api.nvim_get_current_tabpage()] = nil
 	apply(layout.equalize_wins())
 end
 

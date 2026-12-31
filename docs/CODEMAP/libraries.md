@@ -977,8 +977,8 @@ Ports the design of `snacks.nvim`'s `snacks.scroll` natively — no plugin depen
 
 ```
 window/
-├── init.lua       ← setup(opts), maximize/maximize_vertically/maximize_horizontally/equalize,
-│                    enable/disable/toggle, user commands, WinEnter maximize-guard
+├── init.lua       ← setup(opts), maximize/equalize, enable/disable/toggle/is_zoomed, user commands,
+│                    per-tab zoom state and its autocmds (WinEnter/VimResized/WinClosed)
 ├── config.lua     ← readonly singleton (autowidth, animation, ignore.{buftype,filetype})
 ├── win.lua        ← bare-winid helpers: get/set width/height, is_floating, is_ignored,
 │                    get_wanted_width (textwidth + cfg.autowidth.winwidth, ft-aware,
@@ -987,22 +987,34 @@ window/
 │                    equalize_windows; fixed-axis caching; longest-row/column queries.
 │                    Plain-Lua metatable class (no middleclass)
 ├── layout.lua     ← orchestrator returning WinResizeData[]:
-│                    autowidth(curwin), maximize_win(win, do_w, do_h), equalize_wins(do_w, do_h)
+│                    autowidth(curwin), maximize_win(win), equalize_wins(), merge(), and apply():
+│                    the only place that sets sizes, it leaves 'cmdheight' as it was
 ├── animate.lua    ← split-resize tween built on Beast.Animate.tween;
-│                    captures (w0, h0, dw, dh); snap-to-final on completion;
-│                    single-flight (cancel + restart on new run())
+│                    captures (w0, h0, dw, dh); snap-to-final on completion; single-flight;
+│                    finish() jumps to the targets, cancel() drops them, abort() equalizes
+│                    (editor resized mid-animation)
 └── autocmds.lua   ← BufWinEnter/WinEnter/WinNew/VimResized/WinClosed/TabLeave
                      driving layout.autowidth; single-flight resize requests;
                      vim.defer_fn(setup_layout, 10) on WinEnter so BufWinEnter wins
                      the race for new buffers
 ```
 
-API: `window.setup(opts)`, `window.maximize()`, `window.maximize_vertically()`,
-`window.maximize_horizontally()`, `window.equalize()`, `window.enable/disable/toggle()`.
+API: `window.setup(opts)`, `window.maximize()`, `window.equalize()`, `window.is_zoomed()`,
+`window.enable/disable/toggle()`.
 User commands: `:Beast window maximize|equalize|toggle-autowidth`.
 Per-buffer opt-out: `vim.b[buf].beast_window_disabled = true`.
 Per-session opt-out: `vim.g.beast_window_disabled = true`.
 Loaded via: `packer.lazy()` on `WinNew` + `<leader>z` / `<leader>z=` keys (deferred).
+
+### Zoom
+
+- A zoom ends only on `maximize()` again, `equalize()`, entering another split, or closing a window.
+  Autowidth leaves a zoomed tab alone.
+- It stores the zoomed window, the editor size and the previous size of each axis it changed.
+  Those sizes are restored only if the editor still has that size; otherwise splits are equalized.
+- On `VimResized` the zoom of the current tab is re-applied to the new size.
+- `'cmdheight'` matters: Neovim moves rows a window gives up into it, also when the window is in
+  another tab page (the current tab's value changes). Always resize through `layout.apply`.
 
 ### How autowidth picks a width
 
