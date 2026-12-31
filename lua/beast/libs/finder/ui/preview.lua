@@ -125,6 +125,8 @@ end
 function M.create(win_row, win_col, win_w, win_h)
 	local buf = View.buf.new("beast-finder-preview")
 	local ns = vim.api.nvim_create_namespace("beast-finder-preview")
+	-- a scratch buffer, but markdown shown in it is drawn (beast.libs.markdown)
+	vim.b[buf].beast_markdown_allow = true
 
 	local win = vim.api.nvim_open_win(buf, false, {
 		relative = "editor",
