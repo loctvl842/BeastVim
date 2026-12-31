@@ -154,14 +154,48 @@ Work happens in `~/.config/BeastVim-markdown` on `feat/markdown`, one PR, one co
 - Manual: PM scenarios 1-6 in a real terminal with `NVIM_APPNAME=BeastVim-markdown`, side by side with the mockups, in each bundled colorscheme.
 
 # Success Criteria
-- [ ] A file using every syntax looks right in each bundled colorscheme.
-- [ ] Switching colorscheme recolors everything at once.
-- [ ] Typing or selecting shows the whole file raw; returning to normal mode draws it again without the view jumping.
-- [ ] Every example in the syntax section, and front matter, looks as shown (except D1-D5).
-- [ ] A 1,000 line file feels no slower than plain text (bench within budget).
-- [ ] Resizing refits tables, separators and code backgrounds.
-- [ ] A table or code block on the first or last line is drawn completely.
-- [ ] GitHub and GitLab previews are drawn.
-- [ ] No indent or bar ever appears in the middle of a word, at any width.
-- [ ] markview is gone from the plugin list.
-- [ ] No private Neovim API; tests, lint and benches pass.
+- [ ] A file using every syntax looks right in each bundled colorscheme. (checked: monokai-pro and monokai-pro-light)
+- [x] Switching colorscheme recolors everything at once.
+- [x] Typing or selecting shows the whole file raw; returning to normal mode draws it again without the view jumping.
+- [x] Every example in the syntax section, and front matter, looks as shown (except D1-D5).
+- [x] A 1,000 line file feels no slower than plain text (bench within budget).
+- [x] Resizing refits tables, separators and code backgrounds.
+- [x] A table or code block on the first or last line is drawn completely.
+- [x] GitHub and GitLab previews are drawn. (GitHub checked live; GitLab shares the same preview, not checked live)
+- [x] No indent or bar ever appears in the middle of a word, at any width.
+- [x] markview is gone from the plugin list.
+- [x] No private Neovim API; tests, lint and benches pass.
+
+---
+
+## Completed
+
+2027-01-01. All six phases: engine and inline text; quotes, lists and separators; code blocks and front matter; tables; previews, big files and health; docs.
+
+- `b920c7a` docs(markdown): add PM and dev specs for beast.libs.markdown
+- `7791076` feat(markdown): own markdown concealing for drawn buffers
+- `03f4be4` feat(markdown): draw headings in normal mode
+- `2c90f26` feat(markdown): draw text styles, links, escapes and entities
+- `c9053ef` feat(markdown)!: replace markview.nvim with beast.libs.markdown
+- `eb647cd` fix(markdown): do not share the augroup name of BeastVim/markdown
+- `4cd209a` feat(markdown): draw quotes, callouts, lists, tasks and separators
+- `dbf149b` feat(markdown): draw code blocks and front matter
+- `fade26e` feat(markdown): draw tables that fit the window
+- `10fd016` feat(markdown): draw the finder preview
+- `8804665` feat(markdown): skip big files and add a health check
+- `250d5da` perf(markdown): add a whole-file redraw bench
+- `ec1296e` style(markdown): satisfy stylua and lua-language-server
+- `40868a4` fix(markdown): no indent guides or theme code background over drawn files
+- `7089750` fix(markdown): keep the cursor line in place when switching between drawn and raw
+- `f8c17af` fix(markdown): restore window options after reload, splits and filetype changes
+- `c8e5f50` perf(markdown): number each list once
+- `a24e451` fix(markdown): line up indented table rows with their borders
+- `fba1611` fix(markdown): draw previews that update while typing in the picker
+- `7b22aef` test(markdown): silence a false different-requires warning
+
+Changes from the plan, found while building:
+- `BeastVim/markdown` (list editing) clears an autocommand group named `BeastMarkdown`, so the lib uses `beast.libs.markdown`.
+- Indent guides are off in drawn markdown, and the theme's `@markup.raw.block` background is removed there: both drew over the lists and code blocks.
+- Window width changes are picked up by the decoration provider's `on_start`, not by resize autocommands.
+
+Verification: 2714 specs in 159 files pass; lua-language-server and stylua clean; `bench-markdown` p50 17 ms for 1,500 lines (budget 30 ms); the lib is not loaded for a non-markdown file.

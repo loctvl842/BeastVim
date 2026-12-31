@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-22 | Files scanned: 395 | Token estimate: ~13964 -->
+<!-- Generated: 2027-01-01 | Files scanned: 395 | Token estimate: ~13964 -->
 
 # Libraries
 
@@ -927,6 +927,27 @@ Loaded via: `packer.lazy()` on `BufReadPost` (deferred).
 - Bench `scripts/bench-git-wezterm.sh`: 50ms debounce median 52.59ms, 1ms debounce median 2.82ms (5k-line fixture, real wezterm pane).
 - Pure-Lua diff via `vim.text.diff` — no subprocess per recompute; `git show :file` / `git show HEAD:file` only on attach + stage + FocusGained.
 - ADRs: 022 (native lib vs gitsigns.nvim), 023 (vim.text.diff backend), 024 (distinct namespace for coexistence).
+
+---
+
+## markdown — Draws Markdown Files in Normal Mode
+
+```
+markdown/
+├── init.lua       ← setup(opts), attach/detach, raw vs drawn by mode, window options (wrap on; restored), screen row kept, decoration provider (rebuilds stale buffers in `on_start`)
+├── queries.lua    ← rewrites the markdown highlight queries so treesitter conceals nothing (and paints no code background) in drawn buffers (`b:beast_markdown`)
+├── build/         ← pure: parse trees → `{row, col, extmark_opts}` marks + per-window spots
+│   └── init, context, inline, block, code, table
+├── paint.lua      ← ephemeral overlays that depend on window width: separator, code label, right margin
+├── config.lua     ← heading icons, task/bullet glyphs, code labels, callouts
+├── highlights.lua ← BeastMarkdown* groups
+└── health.lua     ← :checkhealth beast.libs.markdown
+```
+
+Drawn: files, plus scratch buffers with `b:beast_markdown_allow` (finder preview); hover floats are not. Raw in insert, replace, visual and select mode. Wrap positions are never computed: `breakindent` and `virt_text_repeat_linebreak` place indents and quote bars. A table wider than the narrowest wrapping window stays as written.
+API: `markdown.setup(opts)`
+Loaded via: `packer.lazy()` on filetype `markdown` (sync)
+Tests/bench: `test/libs/markdown/`, `scripts/bench-markdown.lua` (whole-file rebuild, ≤ 30 ms)
 
 ---
 
