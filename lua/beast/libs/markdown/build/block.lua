@@ -1,4 +1,5 @@
 --- Marks for the block elements, from the `markdown` tree.
+local code = require("beast.libs.markdown.build.code")
 local config = require("beast.libs.markdown.config")
 
 local QUERY = [[
@@ -14,6 +15,9 @@ local QUERY = [[
 	(task_list_marker_checked) @task
 	(thematic_break) @rule
 	(html_block) @html
+	(fenced_code_block) @fenced
+	(indented_code_block) @indented
+	[(minus_metadata) (plus_metadata)] @front_matter
 ]]
 
 ---@type table<string, fun(ctx: Beast.Markdown.Context, node: TSNode)>
@@ -231,6 +235,10 @@ function handlers.html(ctx, node)
 		ctx:highlight(row, col, end_row, end_col, "BeastMarkdownComment", 130)
 	end
 end
+
+handlers.fenced = code.fenced
+handlers.indented = code.indented
+handlers.front_matter = code.front_matter
 
 local query
 
