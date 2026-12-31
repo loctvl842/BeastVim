@@ -225,8 +225,10 @@ t.describe("window resize during an animation", function()
 
 	t.it("ends the zoom animation at the new size", function()
 		run(function()
+			-- long enough that the resize lands mid-way even on a busy machine
+			require("beast.libs.window.config").animation.duration = 3000
 			require("beast.libs.window").maximize()
-			vim.wait(20, function()
+			vim.wait(100, function()
 				return false
 			end)
 			vim.o.columns = 240
@@ -250,8 +252,9 @@ for _, autowidth in ipairs({ false, true }) do
 		t.it("ends at equal heights for the new size", function()
 			zoom()
 			run(function()
+				require("beast.libs.window.config").animation.duration = 3000
 				require("beast.libs.window").maximize()
-				vim.wait(20, function()
+				vim.wait(100, function()
 					return false
 				end)
 				vim.o.lines = 60
