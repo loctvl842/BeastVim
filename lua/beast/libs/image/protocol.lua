@@ -5,10 +5,6 @@ local M = {}
 
 local ESC = "\27"
 local BEL = "\7"
-local ST = ESC .. "\\" -- string terminator (ESC \)
-
-local KITTY_ID = 1 -- fixed image id; only one preview image exists at a time
-local KITTY_CHUNK = 4096 -- max base64 bytes per Kitty transmission chunk
 
 ---@alias Beast.Image.Protocol "iterm"|"kitty"
 
@@ -75,46 +71,6 @@ function M.iterm_seq(bytes, draw_w, draw_h)
 		.. BEL
 end
 
---- Kitty graphics protocol: transmit + display a PNG, scaled to fit draw_w x
---- draw_h cells. The previous placement (same id) is deleted first so resizes
---- and image switches don't leave ghosts. Data is base64'd and chunked at 4096
---- bytes; only the first chunk carries the control keys. q=2 silences the
---- terminal's OK/error replies so they don't leak into the buffer.
----@param bytes string raw PNG bytes
----@param draw_w integer
----@param draw_h integer
----@return string
-function M.kitty_seq(bytes, draw_w, draw_h)
-	local b64 = vim.base64.encode(bytes)
-	local parts = { M.kitty_delete_seq() }
-	local pos = 1
-	local first = true
-	local n = #b64
-	while pos <= n do
-		local piece = b64:sub(pos, pos + KITTY_CHUNK - 1)
-		pos = pos + KITTY_CHUNK
-		local more = (pos <= n) and 1 or 0
-		local keys
-		if first then
-			-- a=T transmit+display, f=100 PNG, t=d direct, C=1 keep cursor,
-			-- c/r scale-to-fit within draw_w x draw_h cells.
-			keys = "a=T,f=100,t=d,q=2,i=" .. KITTY_ID .. ",c=" .. draw_w .. ",r=" .. draw_h .. ",C=1,m=" .. more
-			first = false
-		else
-			keys = "m=" .. more
-		end
-		parts[#parts + 1] = ESC .. "_G" .. keys .. ";" .. piece .. ST
-	end
-	return table.concat(parts)
-end
-
---- Escape that deletes our placement (and its data) by image id. No-op meaning
---- for the iTerm2 protocol, which has no handle — a buffer repaint clears those.
----@return string
-function M.kitty_delete_seq()
-	return ESC .. "_Ga=d,d=I,i=" .. KITTY_ID .. ",q=2" .. ST
-end
-
 --- Erase a cell rectangle (the iTerm2 protocol stores images inside the cells
 --- under the cursor and has no delete command; Neovim's grid diff won't re-emit
 --- cells it believes are already blank, so the image lingers after a buffer
@@ -148,8 +104,7 @@ function M.erase_rect_seq(row, col, w, h, bg)
 	return table.concat(parts)
 end
 
---- Whether `bytes` begins with the PNG signature (Kitty direct transmission
---- only carries PNG).
+--- Whether `bytes` begins with the PNG signature (`vim.ui.img` only takes PNG).
 ---@param bytes string
 ---@return boolean
 function M.is_png(bytes)
