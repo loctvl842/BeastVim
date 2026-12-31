@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PM spec: zoom and terminal resize</title><style>
+:root{--bg:#fbfaf7;--fg:#1c1b19;--muted:#6b675f;--line:#dcd8cf;--card:#fff;--accent:#b4540a}
+@media (prefers-color-scheme:dark){:root{--bg:#161513;--fg:#ece8df;--muted:#a29d92;--line:#3a3732;--card:#1f1d1a;--accent:#e08a3c}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}main{max-width:880px;margin:0 auto;padding:24px 16px 80px}section{margin:32px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:12px 0}summary{cursor:pointer}
+.b{font-size:12px;border:1px solid var(--line);border-radius:99px;padding:0 8px;white-space:nowrap}.High{color:var(--accent);border-color:var(--accent)}.dec{font-weight:700}
+.k{display:inline-block;min-width:90px;color:var(--muted);font-size:13px}a{color:var(--accent)}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}.scroll{overflow-x:auto}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:4px 0}.two{display:flex;gap:12px;flex-wrap:wrap}.two>div{flex:1;min-width:200px}code{font-size:.9em}
+</style></head><body><main>
+<header data-spec="summary"><h1>Zoom survives a terminal resize</h1><p>Zooming a split and then resizing the terminal (for example by moving between tmux panes) can leave a large empty area under the statusline that does not go away. After this change, a zoomed split stays zoomed through a resize and the empty area never appears.</p></header>
+<section data-spec="problem"><h2>The problem</h2><p>You zoom a split with <code>&lt;leader&gt;zz</code>. The terminal pane changes height. You leave the zoom, by pressing <code>&lt;leader&gt;zz</code> again or by moving to another split. The editor puts the splits back at the sizes they had before the resize. If the terminal is now taller, the leftover rows become part of the command line ('cmdheight'), and they stay there: equalizing, switching splits and zooming again do not remove them. Only <code>:set cmdheight=0</code> does, and you have to know that.</p><p>A second, quieter problem: after a resize the zoom disappears from the screen, but the editor still believes you are zoomed, so your next <code>&lt;leader&gt;zz</code> seems to do nothing.</p><p><b>Why now:</b> It happens in everyday tmux use and leaves the screen broken.</p></section>
+<section data-spec="target-behavior"><h2>What you will see</h2><p data-spec="state-1"><b>STATE 1</b> zoomed, small pane</p><pre style="line-height:1.2;overflow-x:auto">┌──────────────────────────────────────────┬──┐
+│ left split                               │ri│
+│                                          │  │
+│ statusline                                  │
+└─────────────────────────────────────────────┘</pre><p data-spec="state-2"><b>STATE 2</b> the pane grows: still zoomed, at the new size</p><pre style="line-height:1.2;overflow-x:auto">┌──────────────────────────────────────────┬──┐
+│ left split                               │ri│
+│                                          │  │
+│                                          │  │
+│                                          │  │
+│ statusline                                  │
+└─────────────────────────────────────────────┘</pre><p data-spec="state-3"><b>STATE 3</b> zoom left after a resize: equal splits, full height</p><pre style="line-height:1.2;overflow-x:auto">┌──────────────────────┬──────────────────────┐
+│ left split           │ right split          │
+│                      │                      │
+│                      │                      │
+│                      │                      │
+│ statusline                                  │
+└─────────────────────────────────────────────┘</pre></section>
+<section><h2>Scenarios</h2><div class="card" data-spec="scenario-1"><b>1. Zoom, the pane grows, zoom off</b><pre style="white-space:pre-wrap">Step 1: zoom a split with &lt;leader&gt;zz in a small pane
+  the split fills the screen, the others are thin
+Step 2: the pane grows
+  the split is still zoomed and fills the new height
+Step 3: press &lt;leader&gt;zz
+  equal splits, full height, no empty rows</pre></div><div class="card" data-spec="scenario-2"><b>2. Zoom, the pane changes, move to another split</b><pre style="white-space:pre-wrap">Step 1: zoom a split, then the pane grows or shrinks
+  still zoomed at the new size
+Step 2: move to another split
+  the zoom ends; splits are equal (the focused one may then widen as usual)
+  no empty rows</pre></div><div class="card" data-spec="scenario-3"><b>3. The pane changes and comes back before you leave the zoom</b><pre style="white-space:pre-wrap">Step 1: zoom a split
+Step 2: the pane shrinks, then returns to its old size
+  still zoomed
+Step 3: press &lt;leader&gt;zz
+  the exact sizes from before the zoom, as today</pre></div><div class="card" data-spec="scenario-4"><b>4. No resize</b><pre style="white-space:pre-wrap">Zoom and zoom off work as they do today: the previous sizes come back exactly.</pre></div><div class="card" data-spec="scenario-5"><b>5. Resize without a zoom</b><pre style="white-space:pre-wrap">Splits re-fit as they do today. No empty rows.</pre></div></section>
+<section data-spec="behavior-rules"><h2>Rules</h2><ul><li>Resizing the terminal never ends a zoom. Only <code>&lt;leader&gt;zz</code>, <code>&lt;leader&gt;z=</code> or moving to another split does.</li><li>Old sizes are restored only if the terminal is the same size as when you zoomed. Otherwise you get equal splits.</li><li>Zooming, unzooming, equalizing and autowidth never change the height of the command line. If you set it to 1 or more yourself, it stays at your value.</li><li>A resize during a resize animation ends the animation and uses the new size.</li><li>A zoomed tab you are not looking at during the resize is not re-fitted. Leaving that zoom later gives equal splits.</li><li>A command line that is already stuck tall is not repaired automatically. <code>:set cmdheight=0</code> repairs it.</li></ul></section>
+<section data-spec="success-criteria"><h2>Done when</h2><ul><li>&#9744; Zoom, grow the tmux pane, zoom off: no empty rows under the statusline</li><li>&#9744; The same when you leave the zoom by moving to another split</li><li>&#9744; A zoomed split is still zoomed after the pane grows or shrinks</li><li>&#9744; Without a resize, zoom off restores the previous sizes exactly</li><li>&#9744; The height of the command line is the same before and after every window command</li><li>&#9744; These behaviors are covered by automated tests (the layout part has none today)</li></ul></section>
+<section data-spec="out-of-scope"><h2>Not in this PR</h2><ul><li>The <code>q:</code> window taking half the screen, and autowidth with 10 or more splits: PR 2.</li><li>Keeping the exact old proportions after a resize.</li><li>The <code>cmdline_show</code> error from the <code>vim</code> highlight query: separate from this lib.</li></ul></section>
+</main></body></html>
