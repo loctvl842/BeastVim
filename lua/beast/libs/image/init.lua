@@ -146,6 +146,20 @@ function M.invalidate()
 	end
 end
 
+--- Whether window `win` overlaps the image on screen, its border included.
+---@param win integer
+---@return boolean
+function M.overlaps(win)
+	local p = last_placement
+	if not p or not vim.api.nvim_win_is_valid(win) then
+		return false
+	end
+	local info = vim.fn.getwininfo(win)[1]
+	-- `winrow`/`wincol` are the outer corner; a border adds a cell on each side.
+	local bottom, right = info.winrow + info.winbar + info.height + 2, info.wincol + info.width + 2
+	return info.winrow < p.row + p.h and bottom > p.row and info.wincol < p.col + p.w and right > p.col
+end
+
 -- A resized terminal is cleared, and another tab page was painted over ours.
 vim.api.nvim_create_autocmd({ "VimResized", "TabEnter" }, {
 	group = vim.api.nvim_create_augroup("beast.image", { clear = true }),

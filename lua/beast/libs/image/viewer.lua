@@ -184,7 +184,8 @@ function M.setup(user_opts)
 	-- WinClosed: either the image's own window closed (clear), or some overlay
 	-- (e.g. a key-hint float) that was drawn over the image closed — in which
 	-- case the cells it covered were overwritten and Neovim won't repaint the
-	-- image there, so re-render to repair the damage.
+	-- image there, so re-render to repair the damage. A window elsewhere on
+	-- screen damaged nothing.
 	vim.api.nvim_create_autocmd("WinClosed", {
 		group = augroup,
 		callback = function(ev)
@@ -194,7 +195,7 @@ function M.setup(user_opts)
 			end
 			if closed == image_win then
 				clear_image()
-			else
+			elseif image.overlaps(closed) then
 				image.invalidate()
 				request_draw(image_win)
 			end
