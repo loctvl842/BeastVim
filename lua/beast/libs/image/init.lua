@@ -141,11 +141,12 @@ end
 ---@type { win: integer, row: integer, col: integer, w: integer, h: integer, key: string?, id: integer?, file: string? }?
 local last_placement
 
---- Forget that the image is on screen, so the next `render` sends it again. For
---- callers that know its cells may have been painted over.
+--- Forget that the image is on screen, so the next `render` sends it again in
+--- full. For callers that know it may be gone: cells painted over, or a screen
+--- clear, after which a Kitty terminal no longer holds the data to move.
 function M.invalidate()
 	if last_placement then
-		last_placement.key = nil
+		last_placement.key, last_placement.file = nil, nil
 	end
 end
 
@@ -163,8 +164,9 @@ function M.overlaps(win)
 	return info.winrow < p.row + p.h and bottom > p.row and info.wincol < p.col + p.w and right > p.col
 end
 
--- A resized terminal is cleared, and another tab page was painted over ours.
-vim.api.nvim_create_autocmd({ "VimResized", "TabEnter" }, {
+-- A resized terminal is cleared, another tab page was painted over ours, and
+-- what happened while the terminal was unfocused (a tmux window switch) is unknown.
+vim.api.nvim_create_autocmd({ "VimResized", "TabEnter", "FocusGained" }, {
 	group = vim.api.nvim_create_augroup("beast.image", { clear = true }),
 	callback = M.invalidate,
 })
@@ -295,6 +297,7 @@ function M.render(win, path, opts)
 	local max_bytes = opts.max_bytes or DEFAULT_MAX_BYTES
 	local stat = vim.uv.fs_stat(path)
 	if not stat or stat.type ~= "file" or stat.size == 0 or stat.size > max_bytes then
+		M.clear()
 		return false
 	end
 
