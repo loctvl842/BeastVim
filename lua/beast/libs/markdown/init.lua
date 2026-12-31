@@ -19,7 +19,6 @@ M.meta = { name = "markdown", description = "Draw markdown files in normal mode"
 ---@field dirty boolean the text changed since the marks were built
 ---@field shown boolean the marks are in the buffer
 ---@field width? integer wrap width the marks were built for
----@field formatlistpat string value to put back on detach
 ---@field spots table<integer, Beast.Markdown.Spot[]>
 
 ---@type table<integer, Beast.Markdown.State>
@@ -190,28 +189,40 @@ local function keep_row(change)
 	vim.fn.winrestview({ topline = top, topfill = topfill })
 end
 
+---Drop what was remembered for `buf`: its number can come back.
+---@param buf integer
+local function forget(buf)
+	for _, buffers in pairs(applied) do
+		buffers[buf] = nil
+	end
+end
+
 ---@param win integer
 local function apply_window(win)
 	local buf = api.nvim_win_get_buf(win)
 	-- stylua: ignore
 	if not states[buf] or (applied[win] and applied[win][buf]) then return end
-	local wrap = WIN_OPTS.wrap
-	-- a split keeps the wrap choice of the window it shows the same buffer as
-	for _, other in ipairs(vim.fn.win_findbuf(buf)) do
-		if applied[other] and applied[other][buf] then
-			wrap = get_opt(other, "wrap")
+	-- A window split from, or later showing, a buffer that is drawn elsewhere starts with the
+	-- lib's values: what to put back, and the wrap choice, come from a window that has them.
+	local wrap, saved = WIN_OPTS.wrap, nil
+	for other, buffers in pairs(applied) do
+		if buffers[buf] then
+			saved = buffers[buf]
+			if api.nvim_win_is_valid(other) and api.nvim_win_get_buf(other) == buf then
+				wrap = get_opt(other, "wrap")
+			end
 		end
 	end
-	local saved = {}
+	local originals = {}
 	for name, value in pairs(WIN_OPTS) do
-		saved[name] = get_opt(win, name)
+		originals[name] = get_opt(win, name)
 		if name == "wrap" then
 			value = wrap
 		end
 		api.nvim_set_option_value(name, value, { scope = "local", win = win })
 	end
 	applied[win] = applied[win] or {}
-	applied[win][buf] = saved
+	applied[win][buf] = saved or originals
 end
 
 ---@param buf integer
@@ -225,12 +236,15 @@ local function detach(buf)
 				api.nvim_set_option_value(name, value, { scope = "local", win = win })
 			end
 		end
-		buffers[buf] = nil
 	end
+	forget(buf)
 	if api.nvim_buf_is_valid(buf) then
 		clear(buf)
 		vim.b[buf].beast_markdown = nil
-		vim.bo[buf].formatlistpat = state.formatlistpat
+		-- unless the new filetype has set its own; what was saved is the markdown ftplugin's
+		if vim.bo[buf].formatlistpat == LISTPAT then
+			vim.bo[buf].formatlistpat = vim.go.formatlistpat
+		end
 	end
 	states[buf] = nil
 end
@@ -251,7 +265,7 @@ end
 local function attach(buf)
 	-- stylua: ignore
 	if states[buf] or not api.nvim_buf_is_loaded(buf) or not is_drawable(buf) then return end
-	local state = { dirty = true, shown = false, spots = {}, formatlistpat = vim.bo[buf].formatlistpat }
+	local state = { dirty = true, shown = false, spots = {} }
 	states[buf] = state
 	vim.b[buf].beast_markdown = true
 	vim.bo[buf].formatlistpat = LISTPAT
@@ -272,6 +286,7 @@ local function attach(buf)
 		on_detach = function()
 			if states[buf] == state then
 				states[buf] = nil
+				forget(buf)
 			end
 		end,
 	})
