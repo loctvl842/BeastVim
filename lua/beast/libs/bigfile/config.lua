@@ -10,6 +10,7 @@
 ---@field fold? boolean folding falls back to manual
 ---@field conceal? boolean conceallevel 0
 ---@field signs? boolean statuscolumn shows line numbers only
+---@field markdown? boolean markdown is not drawn
 
 ---@class Beast.Bigfile.Config
 ---@field enabled? boolean master switch; false means no buffer is ever big
@@ -33,6 +34,7 @@ local defaults = {
 		fold = true,
 		conceal = true,
 		signs = true,
+		markdown = true,
 	},
 }
 
