@@ -55,7 +55,17 @@ local function restore(zoom)
 	end, zoom.sizes)
 end
 
----Autocmds that end a zoom. They do nothing in a tab that is not zoomed.
+---Fit the current tab's zoom to a resized editor.
+local function refit()
+	local zoom = zooms[api.nvim_get_current_tabpage()]
+	if not zoom or not win.is_valid(zoom.winid) then
+		return
+	end
+	require("beast.libs.window.animate").cancel()
+	layout.apply(layout.merge(layout.maximize_win(zoom.winid)))
+end
+
+---Autocmds that end a zoom or keep it fitted. They do nothing in a tab that is not zoomed.
 local function watch_zooms()
 	local group = api.nvim_create_augroup("beast.window.maximize", { clear = true })
 
@@ -72,6 +82,8 @@ local function watch_zooms()
 			apply(restore(zoom))
 		end,
 	})
+
+	api.nvim_create_autocmd("VimResized", { group = group, callback = refit })
 
 	api.nvim_create_autocmd("WinClosed", {
 		group = group,

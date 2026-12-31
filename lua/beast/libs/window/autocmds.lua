@@ -78,6 +78,7 @@ function M.register()
 			if not should_run() then
 				return
 			end
+			require("beast.libs.window.animate").cancel()
 			resizing = true
 			setup_layout()
 		end,

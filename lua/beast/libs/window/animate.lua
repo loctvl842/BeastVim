@@ -9,7 +9,7 @@ local api = vim.api
 
 local M = {}
 
----@type {running:boolean}|nil
+---@type {running:boolean, cancelled?:boolean}|nil
 local current
 
 local function round(n)
@@ -77,7 +77,9 @@ function M.run(data, on_done)
 		end
 		layout.apply(sizes_at(ease(t)))
 	end, function()
-		layout.apply(sizes_at(1))
+		if not handle.cancelled then
+			layout.apply(sizes_at(1))
+		end
 		handle.running = false
 		if current == handle then
 			current = nil
@@ -88,6 +90,15 @@ function M.run(data, on_done)
 	end)
 end
 
+---Drop the running animation where it is: its target sizes no longer fit the editor.
+function M.cancel()
+	if current then
+		current.cancelled = true
+		M.finish()
+	end
+end
+
+---Stop the running animation and jump to its target sizes on the next frame.
 function M.finish()
 	if current then
 		current.running = false

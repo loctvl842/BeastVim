@@ -179,3 +179,58 @@ t.describe("window zoom with autowidth on", function()
 		t.eq("189x28 10x28", sizes())
 	end)
 end)
+
+local function resize_editor(columns, lines)
+	run(function(value)
+		vim.o.columns, vim.o.lines = value[1], value[2]
+	end, { columns, lines })
+end
+
+for _, autowidth in ipairs({ false, true }) do
+	t.describe("window zoom through a resize, autowidth " .. (autowidth and "on" or "off"), function()
+		t.before_each(function()
+			open_splits(false)
+			if autowidth then
+				run(function()
+					require("beast.libs.window").enable()
+				end)
+			end
+			zoom()
+		end)
+
+		t.it("fills a larger editor", function()
+			resize_editor(240, 50)
+			t.eq("229x49 10x49", sizes())
+		end)
+
+		t.it("fits a smaller editor", function()
+			resize_editor(120, 20)
+			t.eq("109x19 10x19", sizes())
+		end)
+
+		t.it("is applied to the zoomed split while a float has focus", function()
+			run(function()
+				vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), true, { relative = "editor", row = 1, col = 1, width = 20, height = 5 })
+			end)
+			resize_editor(240, 50)
+			t.eq("229x49 10x49", sizes())
+		end)
+	end)
+end
+
+t.describe("window resize during an animation", function()
+	t.before_each(function()
+		open_splits(true)
+	end)
+
+	t.it("ends the zoom animation at the new size", function()
+		run(function()
+			require("beast.libs.window").maximize()
+			vim.wait(20, function()
+				return false
+			end)
+			vim.o.columns = 240
+		end)
+		t.eq("229x29 10x29", sizes())
+	end)
+end)
