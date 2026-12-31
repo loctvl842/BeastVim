@@ -94,13 +94,14 @@ local function render_win(win)
 	end
 	-- Flush Neovim's repaint of the (blank) window, then draw on top.
 	vim.cmd("redraw")
-	if image.render(win, name, { cell_ratio = opts.cell_ratio, max_bytes = opts.max_bytes }) then
+	local ok, reason = image.render(win, name, { cell_ratio = opts.cell_ratio, max_bytes = opts.max_bytes })
+	if ok then
 		image_win = win
 	else
 		-- Unsupported / unreadable: show a small text placeholder instead.
 		image_win = nil
 		vim.bo[buf].modifiable = true
-		pcall(vim.api.nvim_buf_set_lines, buf, 0, -1, false, { "", "  (cannot preview image: " .. name .. ")" })
+		pcall(vim.api.nvim_buf_set_lines, buf, 0, -1, false, { "", "  (" .. (reason or "cannot preview image: " .. name) .. ")" })
 		vim.bo[buf].modifiable = false
 	end
 end

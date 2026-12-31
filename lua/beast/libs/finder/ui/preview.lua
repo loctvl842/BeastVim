@@ -90,12 +90,13 @@ function M.draw_image(view, file)
 
 	-- Flush Neovim's blank repaint of the region, then draw the image on top.
 	vim.cmd("redraw")
-	if not image.render(view.win, file, { cell_ratio = config.preview_image_cell_ratio }) then
+	local ok, reason = image.render(view.win, file, { cell_ratio = config.preview_image_cell_ratio })
+	if not ok then
 		-- Terminal refused or file unreadable — fall back to a placeholder.
 		view.loaded_image = nil
 		View.win.wo(view.win, "number", true)
 		vim.bo[view.buf].modifiable = true
-		vim.api.nvim_buf_set_lines(view.buf, 0, -1, false, { "(cannot preview image)" })
+		vim.api.nvim_buf_set_lines(view.buf, 0, -1, false, { "(" .. (reason or "cannot preview image") .. ")" })
 		vim.bo[view.buf].modifiable = false
 	end
 end

@@ -78,8 +78,11 @@ end
 --- from Neovim's own (pane-relative) screen must be shifted by this.
 ---
 --- Asked on every draw: panes move without Neovim hearing about it.
----@return integer row_offset, integer col_offset
-local function tmux_offset()
+---
+--- Also how long a passthrough sequence tmux accepts before dropping it, nil
+--- outside tmux and on versions that do not say.
+---@return integer row_offset, integer col_offset, integer? limit
+local function tmux_info()
 	if not vim.env.TMUX then
 		return 0, 0
 	end
@@ -88,20 +91,20 @@ local function tmux_offset()
 	if vim.env.TMUX_PANE then
 		vim.list_extend(cmd, { "-t", vim.env.TMUX_PANE })
 	end
-	cmd[#cmd + 1] = "#{pane_top},#{pane_left},#{status-position},#{status}"
+	cmd[#cmd + 1] = "#{pane_top},#{pane_left},#{status-position},#{status},#{input-buffer-size}"
 	local ok, res = pcall(function()
 		return vim.system(cmd, { text = true }):wait()
 	end)
 	if not ok or res.code ~= 0 then
 		return 0, 0
 	end
-	local top, left, position, status = res.stdout:match("(%d+),(%d+),(%a*),(%w*)")
+	local top, left, position, status, limit = res.stdout:match("(%d+),(%d+),(%a*),(%w*),(%d*)")
 	if not top then
 		return 0, 0
 	end
 	-- `pane_top` does not count the status bar. `status` is "off", "on" (one row) or 2 to 5.
 	local bar = position == "top" and (status == "on" and 1 or tonumber(status)) or 0
-	return tonumber(top) + bar, tonumber(left)
+	return tonumber(top) + bar, tonumber(left), tonumber(limit)
 end
 
 --- `vim.ui.img` writes with `nvim_ui_send` and offers no say in how, so inside
@@ -231,7 +234,7 @@ local function erase_last()
 		bottom = math.min(bottom, area.row + area.rows)
 	end
 	if right > left and bottom > top then
-		local row_off, col_off = tmux_offset()
+		local row_off, col_off = tmux_info()
 		term_write(protocol.erase_rect_seq(top + row_off, left + col_off, right - left, bottom - top, normal_bg()))
 	end
 end
@@ -267,11 +270,13 @@ end
 --- Render `path` as an inline image, fitted and centred inside the content area
 --- of `win`, using whichever protocol the terminal supports.
 --- Returns false (so the caller can fall back to text) when the terminal is
---- unsupported or the file is missing / empty / too large / wrong format.
+--- unsupported or the file is missing / empty / too large / wrong format, with a
+--- reason when there is something the user can do about it.
 ---@param win integer
 ---@param path string
 ---@param opts? Beast.Image.Opts
 ---@return boolean ok
+---@return string? reason
 function M.render(win, path, opts)
 	opts = opts or {}
 	-- Kept past this call for the erase, where 0 would mean another window.
@@ -299,7 +304,7 @@ function M.render(win, path, opts)
 		M.clear()
 		return true
 	end
-	local row_off, col_off = tmux_offset()
+	local row_off, col_off, limit = tmux_info()
 	local file = table.concat({ path, stat.mtime.sec, stat.mtime.nsec, stat.size }, "\0")
 	local key = table.concat({ file, win, area.row, area.col, area.cols, area.rows, row_off, col_off }, "\0")
 	if last_placement and last_placement.key == key then
@@ -351,7 +356,11 @@ function M.render(win, path, opts)
 		-- Erase any previous placement first, or it leaks behind the new image
 		-- (e.g. when re-rendering at a new position after a window resize).
 		erase_last()
-		term_write(protocol.at_cursor(draw_row + row_off, draw_col + col_off, protocol.iterm_seq(bytes, draw_w, draw_h)))
+		local data = protocol.at_cursor(draw_row + row_off, draw_col + col_off, protocol.iterm_seq(bytes, draw_w, draw_h))
+		if limit and #protocol.tmux_wrap(data) > limit then
+			return false, "image too large for tmux: raise input-buffer-size"
+		end
+		term_write(data)
 	end
 	last_placement = placement
 	return true
