@@ -141,3 +141,102 @@ t.describe("image inside its window", function()
 		end
 	end)
 end)
+
+t.describe("image through vim.ui.img", function()
+	t.before_each(function()
+		I.clear({ term = "ghostty", tmux = {} })
+		n.exec_lua(function()
+			_G.send = vim.api.nvim_ui_send
+			_G.image = require("beast.libs.image")
+
+			---Kitty commands sent since the last call, and whether all went through tmux.
+			_G.kitty = function()
+				local seen = { transmit = 0, place = 0, delete = 0, wrapped = true }
+				for _, data in ipairs(sent) do
+					seen.wrapped = seen.wrapped and vim.startswith(data, "\27Ptmux;")
+					for control in data:gmatch("\27_G([^;\27]*)") do
+						local action = ("," .. control .. ","):match(",a=(%a),")
+						local name = ({ t = "transmit", p = "place", d = "delete" })[action]
+						if name then
+							seen[name] = seen[name] + 1
+						end
+					end
+				end
+				_G.sent = {}
+				return seen
+			end
+		end)
+	end)
+
+	local function counts(transmit, place, delete)
+		return { transmit = transmit, place = place, delete = delete, wrapped = true }
+	end
+
+	t.it("sends the file once, then only moves it", function()
+		t.eq(
+			{ counts(1, 1, 0), counts(0, 1, 0) },
+			n.exec_lua(function()
+				local file = png(100, 100)
+				image.render(0, file)
+				local first = kitty()
+				vim.cmd("vsplit")
+				image.render(0, file)
+				return { first, kitty() }
+			end)
+		)
+	end)
+
+	t.it("deletes the previous image when the file changes", function()
+		t.eq(
+			counts(1, 1, 1),
+			n.exec_lua(function()
+				image.render(0, png(100, 100))
+				kitty()
+				image.render(0, png(200, 100))
+				return kitty()
+			end)
+		)
+	end)
+
+	for _, case in ipairs({ { name = "on clear", run = "image.clear()" }, { name = "on exit", run = "vim.cmd('doautocmd VimLeavePre')" } }) do
+		t.it("deletes its image " .. case.name, function()
+			t.eq(
+				counts(0, 0, 1),
+				n.exec_lua(function(run)
+					image.render(0, png(100, 100))
+					kitty()
+					assert(loadstring(run))()
+					return kitty()
+				end, case.run)
+			)
+		end)
+	end
+
+	t.it("puts nvim_ui_send back, also when vim.ui.img fails", function()
+		t.eq(
+			{ after_draw = true, ok = false, after_error = true },
+			n.exec_lua(function()
+				image.render(0, png(100, 100))
+				local after_draw = vim.api.nvim_ui_send == send
+				vim.ui.img.set = function()
+					error("boom")
+				end
+				local ok = image.render(0, png(200, 100))
+				return { after_draw = after_draw, ok = ok, after_error = vim.api.nvim_ui_send == send }
+			end)
+		)
+	end)
+
+	t.it("removes its image for a file that is not a PNG", function()
+		t.eq(
+			{ false, counts(0, 0, 1) },
+			n.exec_lua(function()
+				local file = vim.fn.tempname() .. ".jpg"
+				vim.fn.writefile({ "not a png" }, file)
+				image.render(0, png(100, 100))
+				kitty()
+				return { image.render(0, file), kitty() }
+			end)
+		)
+	end)
+end)
