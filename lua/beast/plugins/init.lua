@@ -35,18 +35,4 @@ return {
 		name = "friendly-snippets",
 		src = gh("rafamadriz/friendly-snippets"),
 	},
-
-	{
-		name = "markview.nvim",
-		src = gh("OXY2DEV/markview.nvim"),
-		dependencies = { "beast.theme", "nvim-web-devicons" },
-		lazy = {
-			filetype = { "markdown" },
-		},
-		config = function()
-			require("markview").setup({
-				preview = { icon_provider = "mini" },
-			})
-		end,
-	},
 }

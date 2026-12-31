@@ -41,10 +41,6 @@
       "rev": "5cb1902d352b1e4fa93a6afea4d51a931794862f",
       "src": "https://github.com/BeastVim/markdown.bvim"
     },
-    "markview.nvim": {
-      "rev": "aadb6d817577d553bbef61e8b9073f1bf4b87e08",
-      "src": "https://github.com/OXY2DEV/markview.nvim"
-    },
     "mason.nvim": {
       "rev": "2a6940af80375532e5e9e7c1f2fc6319a1b7a69d",
       "src": "https://github.com/mason-org/mason.nvim"
