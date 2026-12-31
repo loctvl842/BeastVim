@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798722392906,
+  "lastUpdate": 1798729805821,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5421,6 +5421,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 54.166894,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "57afabf0b509384ff53051ec1d7e85e4f2507add",
+          "message": "Merge pull request #45 from loctvl842/fix/treesitter-query-compat\n\nfix(treesitter): install only queries that compile against the parser",
+          "timestamp": "2026-12-31T22:09:41+07:00",
+          "tree_id": "7e4ae8e6c10bf696024f10c2a46b002da28c3e13",
+          "url": "https://github.com/loctvl842/BeastVim/commit/57afabf0b509384ff53051ec1d7e85e4f2507add"
+        },
+        "date": 1798729804874,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 46.48895934999999,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 45.196566,
             "unit": "ms"
           }
         ]
