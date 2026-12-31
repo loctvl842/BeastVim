@@ -112,7 +112,7 @@ t.describe("image inside its window", function()
 			vim.o.winminheight = 0
 			local win = vim.api.nvim_get_current_win()
 			vim.cmd("split")
-			vim.api.nvim_win_set_height(win, 0)
+			vim.fn.win_execute(win, "resize 0")
 			local height = vim.api.nvim_win_get_height(win)
 			local ok = require("beast.libs.image").render(win, png(100, 100))
 			return { height = height, ok = ok, draws = #decode().draws }
