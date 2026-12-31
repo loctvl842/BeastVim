@@ -2,8 +2,8 @@
 --- terminal's native graphics protocol (iTerm2 OSC 1337 or Kitty graphics).
 ---
 --- Neovim renders a grid of text cells and knows nothing about pixels, so we
---- build the protocol escape ourselves and write the raw bytes straight to the
---- controlling terminal via `v:stderr`, bypassing Neovim's renderer. The
+--- build the protocol escape ourselves and send the raw bytes to the host
+--- terminal with `nvim_ui_send`, bypassing Neovim's renderer. The
 --- terminal paints the image; Neovim never knows it's there, so the caller must
 --- re-`render` after any repaint of the region (resize, full redraw) and
 --- `clear` it before tearing the window down.
@@ -60,7 +60,7 @@ function M.supported()
 	return protocol.detect() ~= nil
 end
 
---- Write raw bytes to the controlling terminal, bypassing Neovim's renderer.
+--- Write raw bytes to the host terminal, bypassing Neovim's renderer.
 --- Wrapped in tmux's DCS passthrough when running under tmux, since tmux
 --- otherwise swallows the raw escape sequences instead of forwarding them to
 --- the outer terminal.
@@ -69,7 +69,7 @@ local function term_write(data)
 	if vim.env.TMUX then
 		data = protocol.tmux_wrap(data)
 	end
-	pcall(vim.fn.chansend, vim.v.stderr, data)
+	pcall(vim.api.nvim_ui_send, data)
 end
 
 --- The tmux pane's top-left offset within the real terminal screen (rows below
