@@ -111,8 +111,25 @@ end
 --- (e.g. on resize), otherwise the old placement leaks behind the new one. The
 --- owning window is kept so the erase can be clipped to that window's current
 --- bounds and never touch a neighbour (e.g. an explorer opened beside it).
----@type { win: integer, row: integer, col: integer, w: integer, h: integer }?
+---
+--- `key` describes what was asked for; rendering the same again sends nothing.
+--- nil once the screen may no longer show it.
+---@type { win: integer, row: integer, col: integer, w: integer, h: integer, key: string? }?
 local last_placement
+
+--- Forget that the image is on screen, so the next `render` sends it again. For
+--- callers that know its cells may have been painted over.
+function M.invalidate()
+	if last_placement then
+		last_placement.key = nil
+	end
+end
+
+-- A resized terminal is cleared, and another tab page was painted over ours.
+vim.api.nvim_create_autocmd({ "VimResized", "TabEnter" }, {
+	group = vim.api.nvim_create_augroup("beast.image", { clear = true }),
+	callback = M.invalidate,
+})
 
 --- The editor's Normal background as 0xRRGGBB, or nil if unset/transparent.
 ---@return integer?
@@ -203,6 +220,19 @@ function M.render(win, path, opts)
 		return false
 	end
 
+	local area = text_area(win)
+	if not area then
+		-- No room to show it: not a failure, it returns when the window grows.
+		M.clear()
+		return true
+	end
+	local row_off, col_off = tmux_offset()
+	local key =
+		table.concat({ path, stat.mtime.sec, stat.mtime.nsec, stat.size, win, area.row, area.col, area.cols, area.rows, row_off, col_off }, "\0")
+	if last_placement and last_placement.key == key then
+		return true
+	end
+
 	local f = io.open(path, "rb")
 	if not f then
 		return false
@@ -218,12 +248,6 @@ function M.render(win, path, opts)
 		return false
 	end
 
-	local area = text_area(win)
-	if not area then
-		-- No room to show it: not a failure, it returns when the window grows.
-		M.clear()
-		return true
-	end
 	local row, col, cols, rows = area.row, area.col, area.cols, area.rows
 
 	-- Fit the image inside the cols x rows box preserving aspect ratio, then
@@ -246,9 +270,8 @@ function M.render(win, path, opts)
 	erase_last(proto)
 
 	local seq = (proto == "kitty") and protocol.kitty_seq(bytes, draw_w, draw_h) or protocol.iterm_seq(bytes, draw_w, draw_h)
-	local row_off, col_off = tmux_offset()
 	term_write(protocol.at_cursor(draw_row + row_off, draw_col + col_off, seq))
-	last_placement = { win = win, row = draw_row, col = draw_col, w = draw_w, h = draw_h }
+	last_placement = { win = win, row = draw_row, col = draw_col, w = draw_w, h = draw_h, key = key }
 	return true
 end
 
