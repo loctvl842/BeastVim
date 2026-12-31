@@ -80,32 +80,6 @@ local function clear(buf)
 	states[buf].spots = {}
 end
 
----@param buf integer
----@param width? integer
-local function render(buf, width)
-	local state = states[buf]
-	clear(buf)
-	state.dirty, state.width, state.shown = false, width, true
-	local ok, marks, spots = pcall(build, buf, { width = width })
-	if not ok then
-		-- once per change: `dirty` is only set again by the next one
-		log.error("build failed", { buf = buf, err = marks })
-		return
-	end
-	state.spots = spots
-	for _, mark in ipairs(marks) do
-		mark[3].strict = false
-		api.nvim_buf_set_extmark(buf, ns, mark[1], mark[2], mark[3])
-	end
-end
-
----@param buf integer
----@return boolean stale the marks do not match the text or the windows
-local function is_stale(buf)
-	local state = states[buf]
-	return state.dirty or not state.shown or state.width ~= wrap_width(buf)
-end
-
 ---Show the lines above line 1 (the top border of a table): Neovim scrolls them out by default.
 ---@param win integer
 local function show_top(win)
@@ -124,6 +98,40 @@ local function show_top(win)
 			vim.fn.winrestview({ topfill = above })
 		end
 	end)
+end
+
+---@param buf integer
+---@param width? integer
+local function render(buf, width)
+	local state = states[buf]
+	clear(buf)
+	state.dirty, state.width, state.shown = false, width, true
+	local ok, marks, spots = pcall(build, buf, { width = width })
+	if not ok then
+		-- once per change: `dirty` is only set again by the next one
+		log.error("build failed", { buf = buf, err = marks })
+		return
+	end
+	state.spots = spots
+	for _, mark in ipairs(marks) do
+		mark[3].strict = false
+		api.nvim_buf_set_extmark(buf, ns, mark[1], mark[2], mark[3])
+	end
+	-- a table that starts on line 1: its top border is scrolled into view after the redraw
+	if marks[1] then
+		for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+			vim.schedule(function()
+				show_top(win)
+			end)
+		end
+	end
+end
+
+---@param buf integer
+---@return boolean stale the marks do not match the text or the windows
+local function is_stale(buf)
+	local state = states[buf]
+	return state.dirty or not state.shown or state.width ~= wrap_width(buf)
 end
 
 ---Bring the marks and `conceallevel` of `buf` in line with the current mode.

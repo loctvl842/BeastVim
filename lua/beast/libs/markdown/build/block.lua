@@ -1,6 +1,7 @@
 --- Marks for the block elements, from the `markdown` tree.
 local code = require("beast.libs.markdown.build.code")
 local config = require("beast.libs.markdown.config")
+local draw_table = require("beast.libs.markdown.build.table")
 
 local QUERY = [[
 	(atx_heading) @heading
@@ -15,6 +16,7 @@ local QUERY = [[
 	(task_list_marker_checked) @task
 	(thematic_break) @rule
 	(html_block) @html
+	(pipe_table) @table
 	(fenced_code_block) @fenced
 	(indented_code_block) @indented
 	[(minus_metadata) (plus_metadata)] @front_matter
@@ -239,6 +241,8 @@ end
 handlers.fenced = code.fenced
 handlers.indented = code.indented
 handlers.front_matter = code.front_matter
+
+handlers.table = draw_table
 
 local query
 

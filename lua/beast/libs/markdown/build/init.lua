@@ -24,8 +24,11 @@ return function(buf, opts)
 	for _, root in ipairs(trees.markdown_inline) do
 		inline(ctx, root)
 	end
+	ctx.text_marks = #ctx.marks
 	for _, root in ipairs(trees.markdown) do
 		block(ctx, root)
 	end
-	return ctx.marks, ctx.spots
+	return vim.tbl_filter(function(mark)
+		return mark ~= false
+	end, ctx.marks), ctx.spots
 end

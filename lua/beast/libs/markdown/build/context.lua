@@ -14,6 +14,8 @@
 ---@field marks Beast.Markdown.Mark[]
 ---@field spots table<integer, Beast.Markdown.Spot[]> per row, what depends on the window's width
 ---@field callouts { first: integer, last: integer, col: integer, hl: string }[]
+---@field private by_row table<integer, integer[]> indexes in `marks` of the marks that change a row's width
+---@field text_marks integer how many of the first marks come from the text inside blocks
 local Context = {}
 Context.__index = Context
 
@@ -28,6 +30,8 @@ function Context.new(buf, opts)
 		marks = {},
 		spots = {},
 		callouts = {},
+		by_row = {},
+		text_marks = 0,
 	}, Context)
 end
 
@@ -42,6 +46,10 @@ end
 ---@param opts vim.api.keyset.set_extmark
 function Context:add(row, col, opts)
 	self.marks[#self.marks + 1] = { row, col, opts }
+	if opts.conceal or opts.virt_text_pos == "inline" then
+		self.by_row[row] = self.by_row[row] or {}
+		table.insert(self.by_row[row], #self.marks)
+	end
 end
 
 ---Hide `[col, end_col)`, or show the single cell `cchar` in its place.
@@ -70,6 +78,52 @@ end
 ---@param priority integer above treesitter's 100
 function Context:highlight(row, col, end_row, end_col, hl, priority)
 	self:add(row, col, { end_row = end_row, end_col = end_col, hl_group = hl, priority = priority })
+end
+
+---Display width of `[col, end_col)` of a row, as the marks added so far leave it.
+---@param row integer
+---@param col integer
+---@param end_col integer
+---@return integer
+function Context:width_of(row, col, end_col)
+	local line = self:line(row)
+	local width = vim.fn.strdisplaywidth(line:sub(col + 1, end_col))
+	for _, index in ipairs(self.by_row[row] or {}) do
+		local _, at, opts = unpack(self.marks[index])
+		if at >= col and at < end_col then
+			if opts.conceal then
+				width = width - vim.fn.strdisplaywidth(line:sub(at + 1, opts.end_col)) + vim.fn.strdisplaywidth(opts.conceal)
+			else
+				for _, chunk in ipairs(opts.virt_text) do
+					width = width + vim.fn.strdisplaywidth(chunk[1])
+				end
+			end
+		end
+	end
+	return width
+end
+
+---Drop the marks of the text inside the rows `first` to `last`.
+---@param first integer
+---@param last integer
+function Context:show_as_written(first, last)
+	for row = first, last do
+		local kept = {}
+		for _, index in ipairs(self.by_row[row] or {}) do
+			if index <= self.text_marks then
+				self.marks[index] = false
+			else
+				kept[#kept + 1] = index
+			end
+		end
+		self.by_row[row] = kept
+	end
+	for index = 1, self.text_marks do
+		local mark = self.marks[index]
+		if mark and mark[1] >= first and mark[1] <= last then
+			self.marks[index] = false
+		end
+	end
 end
 
 ---Something drawn per window at redraw time (see paint.lua).
