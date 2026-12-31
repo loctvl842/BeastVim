@@ -95,3 +95,87 @@ t.describe("window resize of another tab page", function()
 		t.eq(0, cmdheight())
 	end)
 end)
+
+---"<width>x<height>" of every split in the current tab, left to right.
+local function sizes()
+	return n.exec_lua(function()
+		local out = {}
+		for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+			if vim.api.nvim_win_get_config(w).relative == "" then
+				out[#out + 1] = vim.api.nvim_win_get_width(w) .. "x" .. vim.api.nvim_win_get_height(w)
+			end
+		end
+		return table.concat(out, " ")
+	end)
+end
+
+local function ex(cmd)
+	run(function(value)
+		vim.cmd(value)
+	end, cmd)
+end
+
+t.describe("window unzoom", function()
+	t.before_each(function()
+		open_splits(false)
+		ex("vertical resize 60")
+	end)
+
+	t.it("restores the exact previous sizes", function()
+		zoom()
+		t.eq("189x29 10x29", sizes())
+		zoom()
+		t.eq("60x29 139x29", sizes())
+	end)
+
+	t.it("gives equal full-height splits after the editor changed size", function()
+		zoom()
+		set_lines(50)
+		zoom()
+		t.eq("100x49 99x49", sizes())
+	end)
+
+	t.it("restores the exact sizes when the editor went back to its old size", function()
+		zoom()
+		set_lines(20)
+		set_lines(30)
+		zoom()
+		t.eq("60x29 139x29", sizes())
+	end)
+
+	t.it("is not triggered by a float opened from the zoomed split", function()
+		zoom()
+		run(function()
+			local float =
+				vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), true, { relative = "editor", row = 1, col = 1, width = 20, height = 5 })
+			vim.api.nvim_win_close(float, true)
+		end)
+		t.eq("189x29 10x29", sizes())
+	end)
+
+	t.it("still happens on entering another split after visiting another tab", function()
+		zoom()
+		ex("tabnew")
+		ex("tabprevious")
+		-- 28 rows from here on: the tab line shows with a second tab
+		t.eq("189x28 10x28", sizes())
+		ex("wincmd l")
+		t.eq("60x28 139x28", sizes())
+	end)
+end)
+
+t.describe("window zoom with autowidth on", function()
+	t.before_each(function()
+		open_splits(false)
+		run(function()
+			require("beast.libs.window").enable()
+		end)
+	end)
+
+	t.it("is kept when coming back from another tab", function()
+		zoom()
+		ex("tabnew")
+		ex("tabprevious")
+		t.eq("189x28 10x28", sizes())
+	end)
+end)

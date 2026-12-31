@@ -31,6 +31,10 @@ local function setup_layout()
 		return
 	end
 	resizing = false
+	if require("beast.libs.window").is_zoomed() then
+		new_window = false
+		return
+	end
 	local data = layout.autowidth(curwin)
 	if vim.tbl_isempty(data) then
 		if new_window then
