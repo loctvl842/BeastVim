@@ -1,12 +1,11 @@
 --- Inline terminal image rendering, drawn over a Neovim window via the
 --- terminal's native graphics protocol (iTerm2 OSC 1337 or Kitty graphics).
 ---
---- Neovim renders a grid of text cells and knows nothing about pixels, so we
---- build the protocol escape ourselves and write the raw bytes straight to the
---- controlling terminal via `v:stderr`, bypassing Neovim's renderer. The
---- terminal paints the image; Neovim never knows it's there, so the caller must
---- re-`render` after any repaint of the region (resize, full redraw) and
---- `clear` it before tearing the window down.
+--- Kitty graphics go through `vim.ui.img` (PNG only). Neovim has no iTerm2
+--- protocol, so we build that escape ourselves and send it to the host terminal
+--- with `nvim_ui_send`. Either way the image is outside Neovim's grid, so the
+--- caller must re-`render` after any repaint of the region (resize, full redraw)
+--- and `clear` it before tearing the window down.
 ---
 --- Supported on WezTerm/iTerm2 (OSC 1337) and Kitty/Ghostty (Kitty protocol),
 --- including inside tmux via DCS passthrough (requires `allow-passthrough on`
@@ -60,7 +59,7 @@ function M.supported()
 	return protocol.detect() ~= nil
 end
 
---- Write raw bytes to the controlling terminal, bypassing Neovim's renderer.
+--- Write raw bytes to the host terminal, bypassing Neovim's renderer.
 --- Wrapped in tmux's DCS passthrough when running under tmux, since tmux
 --- otherwise swallows the raw escape sequences instead of forwarding them to
 --- the outer terminal.
@@ -69,48 +68,64 @@ local function term_write(data)
 	if vim.env.TMUX then
 		data = protocol.tmux_wrap(data)
 	end
-	pcall(vim.fn.chansend, vim.v.stderr, data)
+	pcall(vim.api.nvim_ui_send, data)
 end
 
---- The tmux pane's top-left offset within the real terminal screen (rows below
---- the status bar / panes above it, columns right of panes to its left), or
---- 0,0 outside tmux. Passthrough cursor-positioning escapes move the *real*
---- terminal's cursor, which knows nothing about tmux's pane layout, so every
---- absolute row/col computed from Neovim's own (pane-relative) screen must be
---- shifted by this before drawing — otherwise the image lands near the
---- terminal's top-left instead of inside the pane.
+--- Where Neovim's pane starts within the real terminal screen (rows of status
+--- bar and panes above it, columns of panes to its left), or 0,0 outside tmux.
+--- Passthrough cursor-positioning escapes move the *real* terminal's cursor,
+--- which knows nothing about tmux's layout, so every absolute row/col computed
+--- from Neovim's own (pane-relative) screen must be shifted by this.
 ---
---- Shelling out to tmux is comparatively expensive, and render() needs the
---- offset twice per call (erase + draw), so the result is cached until the
---- pane layout might have changed. A tmux split/resize/move sends SIGWINCH to
---- the pane, which Neovim observes as VimResized, so that's what invalidates it.
----@type { row: integer, col: integer }?
-local tmux_offset_cache
-if vim.env.TMUX then
-	vim.api.nvim_create_autocmd("VimResized", {
-		group = vim.api.nvim_create_augroup("beast_image_tmux_offset", { clear = true }),
-		callback = function()
-			tmux_offset_cache = nil
-		end,
-	})
-end
-
----@return integer row_offset, integer col_offset
-local function tmux_offset()
+--- Asked on every draw: panes move without Neovim hearing about it.
+---
+--- Also how long a passthrough sequence tmux accepts before dropping it, nil
+--- outside tmux and on versions that do not say.
+---@return integer row_offset, integer col_offset, integer? limit
+local function tmux_info()
 	if not vim.env.TMUX then
 		return 0, 0
 	end
-	if tmux_offset_cache then
-		return tmux_offset_cache.row, tmux_offset_cache.col
+	-- Without `-t` tmux answers for the active pane, which need not be ours.
+	local cmd = { "tmux", "display-message", "-p" }
+	if vim.env.TMUX_PANE then
+		vim.list_extend(cmd, { "-t", vim.env.TMUX_PANE })
 	end
-	local out = vim.fn.system({ "tmux", "display-message", "-p", "-F", "#{pane_top},#{pane_left}" })
-	if vim.v.shell_error ~= 0 then
+	cmd[#cmd + 1] = "#{pane_top},#{pane_left},#{status-position},#{status},#{input-buffer-size}"
+	local ok, res = pcall(function()
+		return vim.system(cmd, { text = true }):wait()
+	end)
+	if not ok or res.code ~= 0 then
 		return 0, 0
 	end
-	local top, left = out:match("(%d+),(%d+)")
-	local row, col = tonumber(top) or 0, tonumber(left) or 0
-	tmux_offset_cache = { row = row, col = col }
-	return row, col
+	local top, left, position, status, limit = res.stdout:match("(%d+),(%d+),(%a*),(%w*),(%d*)")
+	if not top then
+		return 0, 0
+	end
+	-- `pane_top` does not count the status bar. `status` is "off", "on" (one row) or 2 to 5.
+	local bar = position == "top" and (status == "on" and 1 or tonumber(status)) or 0
+	return tonumber(top) + bar, tonumber(left), tonumber(limit)
+end
+
+--- `vim.ui.img` writes with `nvim_ui_send` and offers no say in how, so inside
+--- tmux wrap what it sends for the length of `fn`.
+---@generic T
+---@param fn fun(): T
+---@return T
+local function with_passthrough(fn)
+	if not vim.env.TMUX then
+		return fn()
+	end
+	local send = vim.api.nvim_ui_send
+	vim.api.nvim_ui_send = function(data)
+		send(protocol.tmux_wrap(data))
+	end
+	local ok, result = pcall(fn)
+	vim.api.nvim_ui_send = send
+	if not ok then
+		error(result, 0)
+	end
+	return result
 end
 
 --- The last image we drew, so it can be erased exactly. The iTerm2 protocol has
@@ -119,8 +134,59 @@ end
 --- (e.g. on resize), otherwise the old placement leaks behind the new one. The
 --- owning window is kept so the erase can be clipped to that window's current
 --- bounds and never touch a neighbour (e.g. an explorer opened beside it).
----@type { win: integer, row: integer, col: integer, w: integer, h: integer }?
+---
+--- `key` describes what was asked for; rendering the same again sends nothing.
+--- nil once the screen may no longer show it. `id` and `file` are set for a
+--- `vim.ui.img` image, which is moved while the file is the same.
+---@type { win: integer, row: integer, col: integer, w: integer, h: integer, key: string?, id: integer?, file: string? }?
 local last_placement
+
+--- Forget that the image is on screen, so the next `render` draws it again. For
+--- callers that know its cells were painted over.
+---@param lost? boolean the terminal may not hold the data either (after a screen
+--- clear a Kitty terminal has none to move), so send it again
+function M.invalidate(lost)
+	if last_placement then
+		last_placement.key = nil
+		if lost then
+			last_placement.file = nil
+		end
+	end
+end
+
+--- Whether window `win` overlaps the image on screen, its border included.
+---@param win integer
+---@return boolean
+function M.overlaps(win)
+	local p = last_placement
+	if not p or not vim.api.nvim_win_is_valid(win) then
+		return false
+	end
+	local info = vim.fn.getwininfo(win)[1]
+	-- `winrow`/`wincol` are the outer corner; a border adds a cell on each side.
+	local bottom, right = info.winrow + info.winbar + info.height + 2, info.wincol + info.width + 2
+	return info.winrow < p.row + p.h and bottom > p.row and info.wincol < p.col + p.w and right > p.col
+end
+
+-- A resized terminal is cleared, another tab page was painted over ours, and
+-- what happened while the terminal was unfocused (a tmux window switch) is unknown.
+vim.api.nvim_create_autocmd({ "VimResized", "TabEnter", "FocusGained" }, {
+	group = vim.api.nvim_create_augroup("beast.image", { clear = true }),
+	callback = function()
+		M.invalidate(true)
+	end,
+})
+
+-- `vim.ui.img` deletes its images on exit too, but unwrapped, which tmux drops.
+-- This runs first: it is registered before `vim.ui.img` is loaded.
+vim.api.nvim_create_autocmd("VimLeavePre", {
+	group = vim.api.nvim_create_augroup("beast.image.exit", { clear = true }),
+	callback = function()
+		if last_placement and last_placement.id then
+			M.clear()
+		end
+	end,
+})
 
 --- The editor's Normal background as 0xRRGGBB, or nil if unset/transparent.
 ---@return integer?
@@ -132,64 +198,97 @@ local function normal_bg()
 	return nil
 end
 
---- A window's current screen rectangle (1-based row/col, cell width/height), or
---- nil if the window is gone.
+--- The screen cells of a window's text area: below the winbar, past the gutter
+--- and never beyond the window. nil when it has none on screen.
 ---@param win integer
----@return integer? row, integer? col, integer? w, integer? h
-local function win_region(win)
+---@return { row: integer, col: integer, cols: integer, rows: integer }? area 1-based origin
+local function text_area(win)
 	if not vim.api.nvim_win_is_valid(win) then
 		return nil
 	end
-	local sp = vim.fn.screenpos(win, 1, 1)
-	local row, col
-	if sp.row and sp.row > 0 then
-		row, col = sp.row, sp.col
-	else
-		local pos = vim.api.nvim_win_get_position(win)
-		row, col = pos[1] + 1, pos[2] + 1
+	local info = vim.fn.getwininfo(win)[1]
+	local rows, cols = info.height, info.width - info.textoff
+	-- The first text cell. Unlike `winrow`/`wincol` it is inside a float's border.
+	local first = vim.fn.screenpos(win, 1, 1)
+	if rows <= 0 or cols <= 0 or first.row == 0 then
+		return nil
 	end
-	return row, col, vim.api.nvim_win_get_width(win), vim.api.nvim_win_get_height(win)
+	return { row = first.row, col = first.col, cols = cols, rows = rows }
 end
 
 --- Erase the previously drawn iTerm2 image by overwriting its cells with the
---- editor's Normal background (Kitty images are deleted by id instead, so this
---- is iterm-only). The erase is clipped to the owning window's current bounds so
---- a stale full-width placement can't blank a neighbouring window after the
---- layout changed. Clears `last_placement`.
----@param proto Beast.Image.Protocol|nil
-local function erase_last(proto)
+--- editor's Normal background (`vim.ui.img` images are deleted by id instead).
+--- The erase is clipped to the owning window's current bounds so a stale
+--- full-width placement can't blank a neighbouring window after the layout
+--- changed. Clears `last_placement`.
+local function erase_last()
 	local p = last_placement
 	last_placement = nil
-	if proto ~= "iterm" or not p then
+	if not p then
 		return
 	end
-	-- Clip the placement to the window's current region; cells outside it now
-	-- belong to another window (already repainted by Neovim) and must not be
-	-- touched.
-	local wr, wc, ww, wh = win_region(p.win)
+	-- Clip the placement to the window's current text area; cells outside it now
+	-- belong to something else (already repainted by Neovim) and must not be
+	-- touched. A closed window leaves the whole placement to erase.
 	local top, left, right, bottom = p.row, p.col, p.col + p.w, p.row + p.h
-	if wr then
-		top = math.max(top, wr)
-		left = math.max(left, wc)
-		right = math.min(right, wc + ww)
-		bottom = math.min(bottom, wr + wh)
+	if vim.api.nvim_win_is_valid(p.win) then
+		local area = text_area(p.win)
+		if not area then
+			return
+		end
+		top = math.max(top, area.row)
+		left = math.max(left, area.col)
+		right = math.min(right, area.col + area.cols)
+		bottom = math.min(bottom, area.row + area.rows)
 	end
 	if right > left and bottom > top then
-		local row_off, col_off = tmux_offset()
+		local row_off, col_off = tmux_info()
 		term_write(protocol.erase_rect_seq(top + row_off, left + col_off, right - left, bottom - top, normal_bg()))
 	end
+end
+
+--- Delete the `vim.ui.img` image `id`.
+---@param id integer
+local function delete_image(id)
+	pcall(with_passthrough, function()
+		return vim.ui.img.del(id)
+	end)
+end
+
+--- Show `bytes` through `vim.ui.img`, moving the current image when it is the same file.
+---@param bytes string
+---@param file string what `bytes` came from, changes with the content
+---@param rect vim.ui.img.Opts
+---@return integer? id nil when it could not be shown
+local function show_image(bytes, file, rect)
+	local last = last_placement
+	local ok, id = pcall(with_passthrough, function()
+		if last and last.id and last.file == file then
+			return vim.ui.img.set(last.id, rect)
+		end
+		return vim.ui.img.set(bytes, rect)
+	end)
+	-- The new one is up before the old one goes, so switching files does not blink.
+	if last and last.id and last.id ~= (ok and id or nil) then
+		delete_image(last.id)
+	end
+	return ok and id or nil
 end
 
 --- Render `path` as an inline image, fitted and centred inside the content area
 --- of `win`, using whichever protocol the terminal supports.
 --- Returns false (so the caller can fall back to text) when the terminal is
---- unsupported or the file is missing / empty / too large / wrong format.
+--- unsupported or the file is missing / empty / too large / wrong format, with a
+--- reason when there is something the user can do about it.
 ---@param win integer
 ---@param path string
 ---@param opts? Beast.Image.Opts
 ---@return boolean ok
+---@return string? reason
 function M.render(win, path, opts)
 	opts = opts or {}
+	-- Kept past this call for the erase, where 0 would mean another window.
+	win = win == 0 and vim.api.nvim_get_current_win() or win
 	local proto = protocol.detect()
 	if not proto or not vim.api.nvim_win_is_valid(win) then
 		return false
@@ -204,7 +303,21 @@ function M.render(win, path, opts)
 	local max_bytes = opts.max_bytes or DEFAULT_MAX_BYTES
 	local stat = vim.uv.fs_stat(path)
 	if not stat or stat.type ~= "file" or stat.size == 0 or stat.size > max_bytes then
+		M.clear()
 		return false
+	end
+
+	local area = text_area(win)
+	if not area then
+		-- No room to show it: not a failure, it returns when the window grows.
+		M.clear()
+		return true
+	end
+	local row_off, col_off, limit = tmux_info()
+	local file = table.concat({ path, stat.mtime.sec, stat.mtime.nsec, stat.size }, "\0")
+	local key = table.concat({ file, win, area.row, area.col, area.cols, area.rows, row_off, col_off }, "\0")
+	if last_placement and last_placement.key == key then
+		return true
 	end
 
 	local f = io.open(path, "rb")
@@ -219,28 +332,12 @@ function M.render(win, path, opts)
 
 	-- Kitty's direct transmission expects PNG bytes; bail to text otherwise.
 	if proto == "kitty" and not protocol.is_png(bytes) then
+		-- The previous image must not stay over the caller's fallback text.
+		M.clear()
 		return false
 	end
 
-	-- Absolute 1-based terminal cell of the window's first content cell.
-	-- Resolve the window's text area in absolute screen cells. screenpos points
-	-- at the first *text* cell — i.e. past the sign/number/status columns — so
-	-- the image starts after the gutter. The window width, however, includes
-	-- that gutter; using it directly would size the image too wide and overflow
-	-- past the right edge into a neighbouring window. Subtract the gutter so the
-	-- image is bounded by the text area.
-	local wpos = vim.api.nvim_win_get_position(win)
-	local sp = vim.fn.screenpos(win, 1, 1)
-	local row, col, gutter
-	if sp.row and sp.row > 0 then
-		row, col = sp.row, sp.col
-		gutter = col - (wpos[2] + 1) -- columns consumed by the gutter
-	else
-		-- Fallback (window not currently drawn): grid 0-based -> terminal 1-based.
-		row, col, gutter = wpos[1] + 1, wpos[2] + 1, 0
-	end
-	local cols = math.max(1, vim.api.nvim_win_get_width(win) - gutter)
-	local rows = vim.api.nvim_win_get_height(win)
+	local row, col, cols, rows = area.row, area.col, area.cols, area.rows
 
 	-- Fit the image inside the cols x rows box preserving aspect ratio, then
 	-- centre it. Both protocols take an explicit cell size, so we compute the
@@ -255,31 +352,41 @@ function M.render(win, path, opts)
 	local draw_row = row + math.floor((rows - draw_h) / 2)
 	local draw_col = col + math.floor((cols - draw_w) / 2)
 
-	-- Erase any previous iTerm2 placement before drawing the replacement, or it
-	-- leaks behind the new image (e.g. when re-rendering at a new position after
-	-- a window resize). Kitty's transmit deletes the prior placement by id, so
-	-- this is a no-op there.
-	erase_last(proto)
-
-	local seq = (proto == "kitty") and protocol.kitty_seq(bytes, draw_w, draw_h) or protocol.iterm_seq(bytes, draw_w, draw_h)
-	local row_off, col_off = tmux_offset()
-	term_write(protocol.at_cursor(draw_row + row_off, draw_col + col_off, seq))
-	last_placement = { win = win, row = draw_row, col = draw_col, w = draw_w, h = draw_h }
+	local placement = { win = win, row = draw_row, col = draw_col, w = draw_w, h = draw_h, key = key }
+	if proto == "kitty" then
+		local rect = { row = draw_row + row_off, col = draw_col + col_off, width = draw_w, height = draw_h }
+		placement.id = show_image(bytes, file, rect)
+		if not placement.id then
+			last_placement = nil
+			return false
+		end
+		placement.file = file
+	else
+		-- Erase any previous placement first, or it leaks behind the new image
+		-- (e.g. when re-rendering at a new position after a window resize).
+		erase_last()
+		local data = protocol.at_cursor(draw_row + row_off, draw_col + col_off, protocol.iterm_seq(bytes, draw_w, draw_h))
+		if limit and #protocol.tmux_wrap(data) > limit then
+			return false, "image too large for tmux: raise input-buffer-size"
+		end
+		term_write(data)
+	end
+	last_placement = placement
 	return true
 end
 
---- Erase the inline image previously drawn by `render`. Kitty placements are
+--- Erase the inline image previously drawn by `render`. A `vim.ui.img` image is
 --- deleted by id; iTerm2 images (which have no handle and sit in terminal cells
 --- that Neovim's grid diff won't repaint over) are removed by overwriting the
 --- exact rectangle they occupy with the editor's Normal background, so the
 --- cleared region blends in instead of leaving a mismatched (grey) block.
 function M.clear()
-	local proto = protocol.detect()
-	if proto == "kitty" then
-		term_write(protocol.kitty_delete_seq())
+	local p = last_placement
+	if p and p.id then
 		last_placement = nil
+		delete_image(p.id)
 	else
-		erase_last(proto)
+		erase_last()
 	end
 end
 

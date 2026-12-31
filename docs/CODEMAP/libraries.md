@@ -693,11 +693,19 @@ Global: `_G.Mason`, exposed eagerly from `beast/init.lua` next to `_G.Treesitter
 
 ```
 image/
-├── init.lua       ← protocol detect, render(win,path), clear(), supported()
-├── protocol.lua   ← iTerm2 OSC1337 + Kitty protocol builders
+├── init.lua       ← render(win,path), clear(), invalidate(), overlaps(win); tmux offset and limit
+├── protocol.lua   ← protocol detect, iTerm2 OSC1337 builder, erase sequence, tmux wrap
 ├── dimensions.lua ← image size probing + cell-fit calculations
-└── viewer.lua     ← image-file buffer takeover + autocmd-driven redraw/clear
+└── viewer.lua     ← image-file buffer takeover + one debounced draw queue
 ```
+
+Backends: Kitty and Ghostty use `vim.ui.img` (PNG only, moved without resending while
+the file is the same); WezTerm and iTerm2 use OSC 1337 through `nvim_ui_send`. Under tmux
+`vim.ui.img` output is wrapped by swapping `nvim_ui_send` during the call.
+
+`render` keeps the image inside the window's text area and sends nothing when file and
+place are unchanged; callers that know the cells were painted over call `invalidate()`.
+It returns `false, reason` when an OSC 1337 image exceeds tmux's `input-buffer-size`.
 
 API: `image.render(win, path, opts)`, `image.clear()`, `image.supported()`;
 viewer setup via `require("beast.libs.image.viewer").setup(opts)`.

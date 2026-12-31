@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Spec: image previews</title><style>
+  :root { --bg:#fbfaf7; --fg:#1c1b19; --muted:#6b675f; --line:#dcd8cf; --card:#fff; --accent:#b4540a; --bad:#c0262d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --fg:#ece8df; --muted:#a29d92; --line:#3a3732; --card:#1f1d1a; --accent:#e08a3c; --bad:#ff6b6b; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+  section { margin:28px 0; }
+  .card, details { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  summary { cursor:pointer; font-weight:600; }
+  .b { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; margin-left:4px; font-weight:400; color:var(--muted); }
+  .b.d { border-color:var(--accent); color:var(--accent); }
+  dl { display:grid; grid-template-columns:110px 1fr; gap:6px 12px; margin:12px 0 0; }
+  dt { color:var(--muted); font-size:14px; } dd { margin:0; min-width:0; overflow-wrap:anywhere; }
+  .ref { color:var(--muted); font-size:13px; }
+  code { font-size:.9em; overflow-wrap:anywhere; }
+  pre { overflow-x:auto; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font-size:13px; }
+  .scroll { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { text-align:left; border-bottom:1px solid var(--line); padding:6px 8px; vertical-align:top; }
+  a { color:var(--accent); }
+  svg { width:100%; height:auto; color:var(--fg); }
+  svg text { fill:currentColor; font:13px system-ui, sans-serif; }
+  @media (max-width:520px) { dl { grid-template-columns:1fr; gap:2px; } dd { margin-bottom:8px; } }
+ pre{line-height:1.25}</style></head><body><main>
+<header data-spec="summary"><h1>Image previews that behave</h1><p>They stay inside their window, draw once, and use Neovim 0.13's own image display for PNG. No terminal or format that works today is lost.</p></header>
+<section data-spec="problem"><h2>What is wrong today</h2><ul><li>In a tmux split, an image can appear over the neighbouring pane.</li><li>Under the breadcrumb line it covers the statusline.</li><li>Opening one image sends it three times.</li><li>The editor does image display entirely on its own, although Neovim 0.13 can now do it.</li></ul></section>
+<section data-spec="change-1"><h2>1. Stays in Neovim's own tmux pane</h2><pre>Today                                    After
+┌───────────────┬───────────────┐        ┌───────────────┬───────────────┐
+│ Neovim        │ shell         │        │ Neovim        │ shell         │
+│               │ ┌───────────┐ │        │ ┌───────────┐ │ $ make test   │
+│               │ │   image   │ │        │ │   image   │ │               │
+│               │ └───────────┘ │        │ └───────────┘ │               │
+└───────────────┴───────────────┘        └───────────────┴───────────────┘</pre><div class="card" data-spec="scenario-1"><b>1 - Resizing while another pane is focused</b><pre>Step 1: Open an image in Neovim, left pane. Focus the shell in the right pane.
+  The image is in the left pane.
+Step 2: Resize the split.
+  The image is redrawn inside the left pane at its new size. The right pane shows only the shell.</pre></div></section>
+<section data-spec="change-2"><h2>2. Always fits inside its window</h2><p>Never over the breadcrumb, statusline, line numbers or a neighbour. Keeps its shape, centred.</p>
+<svg viewBox="0 0 640 260" role="img" aria-label="tall image limited by height, wide image by width"><text x="20" y="16">Tall image: height limits</text><g fill="none" stroke="currentColor"><rect x="20" y="30" width="240" height="22"/><rect x="20" y="52" width="240" height="160"/><rect x="20" y="212" width="240" height="22"/></g><rect x="100" y="52" width="80" height="160" fill="none" style="stroke:var(--accent)" stroke-width="3"/><text x="26" y="46">breadcrumb</text><text x="26" y="228">statusline</text><text x="140" y="137" text-anchor="middle">image</text><text x="20" y="254">centred left to right</text><text x="360" y="16">Wide image: width limits</text><g fill="none" stroke="currentColor"><rect x="360" y="30" width="240" height="22"/><rect x="360" y="52" width="240" height="160"/><rect x="360" y="212" width="240" height="22"/></g><rect x="360" y="72" width="240" height="120" fill="none" style="stroke:var(--accent)" stroke-width="3"/><text x="366" y="46">breadcrumb</text><text x="366" y="228">statusline</text><text x="480" y="137" text-anchor="middle">image</text><text x="360" y="254">centred top to bottom</text></svg>
+<div style="max-width:420px"><svg viewBox="0 0 280 340" role="img" aria-label="tall image in tall narrow window"><text x="20" y="16">Tall image, tall narrow window</text><g fill="none" stroke="currentColor"><rect x="20" y="30" width="80" height="22"/><rect x="20" y="52" width="80" height="240"/><rect x="20" y="292" width="80" height="22"/></g><rect x="20" y="92" width="80" height="160" fill="none" style="stroke:var(--accent)" stroke-width="3"/><text x="26" y="46">breadcrumb</text><text x="26" y="308">statusline</text><text x="60" y="177" text-anchor="middle">image</text><text x="20" y="334">width limits</text></svg></div>
+<div class="card" data-spec="scenario-2"><b>2 - Shrinking the window</b><pre>Step 1: Open a tall image.
+  It fills the window&#x27;s height and sits centred. The statusline is fully visible.
+Step 2: Make the window shorter and shorter.
+  The image shrinks with it and never leaves the text area.
+Step 3: Leave no text row or no text column at all.
+  No image is shown. It returns when the window grows again.</pre></div><div class="card" data-spec="scenario-3"><b>3 - Splitting beside an image</b><pre>Step 1: With an image open, split the window vertically.
+  The image shrinks into its half. The new window is not painted over.
+Step 2: Close the split.
+  The image grows back and leaves no leftover pixels behind.</pre></div></section>
+<section data-spec="change-3"><h2>3. Draws once per change</h2><div class="scroll"><table><tr><th></th><th>Today</th><th>After</th></tr><tr><td>Open an image</td><td>3 draws</td><td>1 draw</td></tr><tr><td>Start on an image</td><td>lands too high, then jumps</td><td>appears once, in place</td></tr><tr><td>Nothing changed</td><td>may redraw</td><td>nothing sent</td></tr></table></div><div class="card" data-spec="scenario-4"><b>4 - Opening, switching and popups</b><pre>Step 1: Start Neovim on an image file.
+  The image appears once, in its final place.
+Step 2: Switch to a text file and back.
+  The image disappears, then appears once.
+Step 3: A popup opens over the image and closes.
+  The image is whole again.</pre></div></section>
+<section data-spec="change-4"><h2>4. PNG through Neovim's built-in display</h2><p>Resizing moves the picture already in the terminal. Works in tmux as today. Ships last and can be dropped.</p>
+<div class="scroll"><table><tr><th>Terminal</th><th>PNG</th><th>JPEG, GIF, WebP, BMP</th></tr><tr><td>Kitty, Ghostty</td><td>built-in</td><td>text message, as today</td></tr><tr><td>WezTerm</td><td>built-in <b>only if your check passes</b></td><td>shown, as today</td></tr><tr><td>iTerm2</td><td>shown, as today</td><td>shown, as today</td></tr></table></div><div class="card" data-spec="scenario-5"><b>5 - PNG inside tmux</b><pre>Step 1: In tmux, open a PNG.
+  The image appears, as it does today.
+Step 2: Resize the window.
+  The image follows, without a visible reload.
+Step 3: Quit Neovim.
+  The shell shows no leftover image.</pre></div></section>
+<section data-spec="change-5" class="card"><h2 style="margin-top:0">5. Large image in tmux says why it is missing <span class="b d">added after approval, accepted</span></h2><p>Today tmux silently drops pictures over about 750 KB and the preview stays empty.</p><pre>  (image too large for tmux: raise input-buffer-size)</pre><p>Also added to change 1: with the tmux status bar at the top (your setup), the image is drawn one row too high.</p></section>
+<section data-spec="behavior-rules"><h2>Rules</h2><ul><li>Entering the image window, or the terminal getting focus back, draws the image again (found in review).</li><li>The image never covers anything outside the text area of its own window.</li><li>One image at a time, as today. The finder preview and an opened image file share it.</li><li>A file that cannot be shown keeps today&#x27;s text message.</li><li>Inside tmux, image pass-through must be enabled, as today.</li><li>WezTerm uses the built-in display only if the manual check passes (picture visible, moves cleanly, deletes completely, with and without tmux). Otherwise WezTerm stays exactly as today. The answer is needed before change 4 is built.</li><li>Change 4 ships last and can be dropped without losing changes 1 to 3.</li><li>Neovim 0.13 is required.</li></ul></section>
+<section data-spec="success-criteria"><h2>Done when</h2><ul><li>In a tmux split, the image never appears in another pane.</li><li>At any window size, the breadcrumb line, statusline and neighbouring windows stay fully visible.</li><li>Opening an image draws it once.</li><li>PNG previews work in your terminal, inside and outside tmux, and quitting leaves nothing behind.</li><li>Every terminal and format that shows images today still does.</li><li>The finder&#x27;s image preview behaves as before, apart from the fixes above.</li></ul></section>
+<section data-spec="out-of-scope"><h2>Out of scope</h2><ul><li>Images that scroll along with text: Neovim 0.13 cannot place images that way.</li><li>Showing JPEG, GIF, WebP or BMP on Kitty and Ghostty: needs a conversion tool.</li><li>Dropping iTerm2 or non-PNG formats to make the code smaller: rejected in review.</li><li>The &quot;seems buggy after upgrade&quot; symptom, if it is none of changes 1 to 3: not yet described. It is added here once reproduced.</li></ul></section>
+</main></body></html>
