@@ -85,6 +85,14 @@ function M.setup(opts)
 		return
 	end
 
+	-- ui2 highlights the cmdline as `vim` (which injects `lua`) and errors on a
+	-- query that does not compile, possibly before the treesitter lib ever loads.
+	vim.schedule(function()
+		local install = require("beast.libs.treesitter.install")
+		install.prune_queries("vim")
+		install.prune_queries("lua")
+	end)
+
 	-- ui2 fires FileType (with the window current) whenever it creates the message
 	-- window; by default it gets the grey NormalFloat background.
 	vim.api.nvim_create_autocmd("FileType", {

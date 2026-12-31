@@ -13,10 +13,11 @@ t.describe("treesitter install", function()
 			---Stub the downloader. `ok` decides whether every request succeeds; a successful
 			---request writes a query to `opts.outpath`, a failed one leaves nothing, as the real one does.
 			---@param ok boolean
-			_G.stub_download = function(ok)
+			---@param body? string The query text a successful request writes.
+			_G.stub_download = function(ok, body)
 				vim.net.request = function(_, opts, on_response)
 					if ok then
-						vim.fn.writefile({ "; query" }, opts.outpath)
+						vim.fn.writefile({ body or "; query" }, opts.outpath)
 					end
 					vim.schedule(function()
 						on_response(not ok and "Request failed with status 404" or nil, { status = ok and 200 or 404 })
@@ -62,6 +63,56 @@ t.describe("treesitter install", function()
 					_G.stub_download(true)
 					local changed = _G.ensure("some_lang")
 					return { changed = changed, exists = vim.uv.fs_stat(_G.query_dir("some_lang")) ~= nil }
+				end)
+			)
+		end)
+	end)
+
+	-- Upstream queries track newer grammars than the parsers at hand (e.g. the `vim` parser
+	-- bundled with Neovim), and a query that does not compile breaks every user of the language.
+	t.describe("queries that do not fit the parser", function()
+		t.it("are not installed", function()
+			t.eq(
+				{ changed = false, exists = false },
+				n.exec_lua(function()
+					_G.stub_download(true, "(no_such_node) @x")
+					local changed = _G.ensure("vim")
+					return { changed = changed, exists = vim.uv.fs_stat(_G.query_dir("vim")) ~= nil }
+				end)
+			)
+		end)
+
+		t.it("are removed when an earlier session left them on disk", function()
+			t.eq(
+				{ changed = true, stale = false, good = true },
+				n.exec_lua(function()
+					local dir = _G.query_dir("vim")
+					vim.fn.mkdir(dir, "p")
+					vim.fn.writefile({ "(no_such_node) @x" }, dir .. "/injections.scm")
+					vim.fn.writefile({ "(comment) @comment" }, dir .. "/highlights.scm")
+					_G.stub_download(false)
+					local changed = _G.ensure("vim")
+					return {
+						changed = changed,
+						stale = vim.uv.fs_stat(dir .. "/injections.scm") ~= nil,
+						good = vim.uv.fs_stat(dir .. "/highlights.scm") ~= nil,
+					}
+				end)
+			)
+		end)
+
+		t.it("are removed when ui2 starts, before any file is opened", function()
+			t.eq(
+				false,
+				n.exec_lua(function()
+					local dir = _G.query_dir("vim")
+					vim.fn.mkdir(dir, "p")
+					vim.fn.writefile({ "(no_such_node) @x" }, dir .. "/injections.scm")
+					require("beast.libs.messages").setup({})
+					vim.wait(2000, function()
+						return not vim.uv.fs_stat(dir .. "/injections.scm")
+					end)
+					return vim.uv.fs_stat(dir .. "/injections.scm") ~= nil
 				end)
 			)
 		end)
