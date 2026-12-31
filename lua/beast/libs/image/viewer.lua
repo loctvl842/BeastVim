@@ -31,8 +31,9 @@ local PATTERNS = {
 ---@type Beast.Image.Viewer.Opts
 local opts = { enabled = true }
 
+--- Every draw goes through this, so a burst of events draws once.
 ---@type Beast.Util.Debouncer?
-local resize_debounced
+local draw_debounced
 
 --- The window currently displaying the image, if any. Single-image model: one
 --- placement at a time (matches the finder preview). Tracked so we only clear
@@ -84,7 +85,7 @@ local function render_win(win)
 		return
 	end
 	local buf = vim.api.nvim_win_get_buf(win)
-	if not is_viewer_buf(buf) then
+	if not is_viewer_buf(buf) or vim.api.nvim_win_get_tabpage(win) ~= vim.api.nvim_get_current_tabpage() then
 		return
 	end
 	local name = vim.api.nvim_buf_get_name(buf)
@@ -104,6 +105,26 @@ local function render_win(win)
 	end
 end
 
+--- A window of this tab page showing an image buffer, the current one first.
+---@return integer?
+local function viewer_win()
+	local wins = vim.api.nvim_tabpage_list_wins(0)
+	table.insert(wins, 1, vim.api.nvim_get_current_win())
+	for _, win in ipairs(wins) do
+		if is_viewer_buf(vim.api.nvim_win_get_buf(win)) then
+			return win
+		end
+	end
+end
+
+--- Queue a draw for `win`.
+---@param win integer?
+local function request_draw(win)
+	if win and draw_debounced then
+		draw_debounced(win)
+	end
+end
+
 --- Register the autocmds that drive the viewer. Idempotent.
 ---@param user_opts? Beast.Image.Viewer.Opts
 function M.setup(user_opts)
@@ -112,11 +133,7 @@ function M.setup(user_opts)
 		return
 	end
 
-	resize_debounced = debounce(60, function()
-		if image_win and vim.api.nvim_win_is_valid(image_win) then
-			render_win(image_win)
-		end
-	end)
+	draw_debounced = debounce(60, render_win)
 
 	local augroup = vim.api.nvim_create_augroup("beast.image.viewer", { clear = true })
 
@@ -130,26 +147,26 @@ function M.setup(user_opts)
 	})
 
 	-- Draw when an image buffer is shown in / focused on a window.
-	vim.api.nvim_create_autocmd({ "BufWinEnter", "WinEnter" }, {
+	vim.api.nvim_create_autocmd({ "BufWinEnter", "WinEnter", "TabEnter" }, {
 		group = augroup,
 		callback = function()
-			local win = vim.api.nvim_get_current_win()
-			if is_viewer_buf(vim.api.nvim_win_get_buf(win)) then
-				vim.schedule(function()
-					render_win(win)
-				end)
-			end
+			request_draw(viewer_win())
 		end,
 	})
 
-	-- Re-draw on layout changes (debounced — resize fires a burst of events).
+	-- Follow layout changes.
 	vim.api.nvim_create_autocmd({ "WinScrolled", "VimResized", "WinResized" }, {
 		group = augroup,
 		callback = function()
-			if resize_debounced then
-				resize_debounced()
-			end
+			request_draw(image_win)
 		end,
+	})
+
+	-- `BufWinLeave` does not fire on a tab switch, and the image would stay over
+	-- the other tab page.
+	vim.api.nvim_create_autocmd("TabLeave", {
+		group = augroup,
+		callback = clear_image,
 	})
 
 	-- Clear the image when its buffer is replaced in the window (buffer switch).
@@ -177,8 +194,9 @@ function M.setup(user_opts)
 			end
 			if closed == image_win then
 				clear_image()
-			elseif vim.api.nvim_win_is_valid(image_win) and resize_debounced then
-				resize_debounced()
+			else
+				image.invalidate()
+				request_draw(image_win)
 			end
 		end,
 	})
