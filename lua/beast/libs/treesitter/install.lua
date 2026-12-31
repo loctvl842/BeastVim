@@ -19,6 +19,7 @@ end
 
 --- Query files to download from nvim-treesitter (comprehensive Neovim-compatible captures).
 local QUERY_FILES = { "highlights.scm", "folds.scm", "indents.scm", "injections.scm", "locals.scm" }
+local ALL_QUERY_FILES = vim.list_extend({ "context.scm" }, QUERY_FILES)
 local NVIM_TS_QUERY_BASE = "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/main/runtime/queries"
 
 --- Sticky-context queries live in a separate repo (nvim-treesitter-context), not
@@ -77,16 +78,77 @@ local function parse_inherits(path)
 	return langs
 end
 
---- Download a single query file. A failed request (e.g. a 404 for a language that
---- has no such query upstream) leaves no file, so the install dir never shadows a
---- builtin query. `on_done(ok)` reports whether the file was written.
+--- Whether the query file at `path` compiles against the parser for `lang`.
+--- True when there is no parser to check against (virtual languages such as
+--- `ecma`, which only exist to be inherited).
+---@param lang string
+---@param path string
+---@return boolean ok
+---@return string? err
+local function compiles(lang, path)
+	if not vim.treesitter.language.add(lang) then
+		return true
+	end
+	local ok, err = pcall(function()
+		vim.treesitter.query.parse(lang, table.concat(vim.fn.readfile(path), "\n"))
+	end)
+	return ok, not ok and tostring(err) or nil
+end
+
+--- Download a single query file. Upstream queries track their own grammar
+--- versions, which the parser at hand (e.g. one bundled with Neovim) may not
+--- match, so the file is installed only if it compiles. A failed request (e.g. a
+--- 404 for a language that has no such query upstream) or a rejected query
+--- leaves no file, so the install dir never shadows a builtin query.
+--- `on_done(ok)` reports whether the file was written.
+---@param lang string
 ---@param url string
 ---@param target string
 ---@param on_done fun(ok: boolean)
-local function download_query(url, target, on_done)
-	vim.net.request(url, { outpath = target }, function(err)
-		on_done(not err)
+local function download_query(lang, url, target, on_done)
+	local part = target .. ".part"
+	vim.net.request(url, { outpath = part }, function(err)
+		vim.schedule(function()
+			local ok = not err
+			if ok then
+				local valid, parse_err = compiles(lang, part)
+				if valid then
+					ok = uv.fs_rename(part, target) == true
+				else
+					ok = false
+					log.debug("query does not fit parser", { name = lang, path = target, err = parse_err })
+				end
+			end
+			if not ok then
+				uv.fs_unlink(part)
+			end
+			on_done(ok)
+		end)
 	end)
+end
+
+--- Delete installed query files that no longer compile, e.g. left by an earlier
+--- version of this installer or outdated by a Neovim upgrade.
+---@param lang string
+---@return boolean removed
+function M.prune_queries(lang)
+	local dir = fs.joinpath(M.get_install_dir(), "queries", lang)
+	local removed = false
+	for _, filename in ipairs(ALL_QUERY_FILES) do
+		local path = fs.joinpath(dir, filename)
+		if uv.fs_stat(path) then
+			local ok, err = compiles(lang, path)
+			if not ok then
+				uv.fs_unlink(path)
+				removed = true
+				log.warn("stale query removed", { name = lang, path = path, err = err })
+			end
+		end
+	end
+	if removed then
+		rmdir_if_empty(dir)
+	end
+	return removed
 end
 
 --- Download the sticky-context query for a single language into the install
@@ -98,7 +160,7 @@ function M.install_context_query(lang, on_done)
 	on_done = on_done or function() end
 	local query_dst = fs.joinpath(M.get_install_dir(), "queries", lang)
 	vim.fs.mkdir(query_dst, { parents = true })
-	download_query(string.format("%s/%s/context.scm", NVIM_TS_CONTEXT_QUERY_BASE, lang), fs.joinpath(query_dst, "context.scm"), on_done)
+	download_query(lang, string.format("%s/%s/context.scm", NVIM_TS_CONTEXT_QUERY_BASE, lang), fs.joinpath(query_dst, "context.scm"), on_done)
 end
 
 -- Languages whose query set has already been ensured this session, so we only
@@ -126,6 +188,7 @@ function M.ensure_queries(lang, on_done)
 	end
 	ensured[lang] = true
 
+	local pruned = M.prune_queries(lang)
 	local query_dst = fs.joinpath(M.get_install_dir(), "queries", lang)
 
 	-- Collect the files that are not already present.
@@ -142,10 +205,10 @@ function M.ensure_queries(lang, on_done)
 		-- Even if nothing changed for this lang, inherited langs may be missing.
 		local inherited = parse_inherits(fs.joinpath(query_dst, "highlights.scm"))
 		if #inherited == 0 then
-			on_done(false)
+			on_done(pruned)
 			return
 		end
-		local any_changed = false
+		local any_changed = pruned
 		local rem = #inherited
 		for _, inh_lang in ipairs(inherited) do
 			M.ensure_queries(inh_lang, function(c)
@@ -161,7 +224,7 @@ function M.ensure_queries(lang, on_done)
 
 	vim.fs.mkdir(query_dst, { parents = true })
 
-	local changed = false
+	local changed = pruned
 	local remaining = #pending + (need_context and 1 or 0)
 	local function tick(ok)
 		changed = changed or ok
@@ -189,7 +252,7 @@ function M.ensure_queries(lang, on_done)
 	end
 
 	for _, item in ipairs(pending) do
-		download_query(item.url, item.target, tick)
+		download_query(lang, item.url, item.target, tick)
 	end
 	if need_context then
 		M.install_context_query(lang, tick)
@@ -246,7 +309,7 @@ local function install_queries(lang, compile_dir, on_done)
 	for _, filename in ipairs(QUERY_FILES) do
 		local url = string.format("%s/%s/%s", NVIM_TS_QUERY_BASE, lang, filename)
 		local target = fs.joinpath(query_dst, filename)
-		download_query(url, target, tick)
+		download_query(lang, url, target, tick)
 	end
 	M.install_context_query(lang, tick)
 end
