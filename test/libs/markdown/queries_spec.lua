@@ -37,6 +37,28 @@ t.describe("markdown conceal ownership", function()
 		t.eq(true, concealed(false) > 0)
 	end)
 
+	t.it("gives code blocks no theme background in a drawn buffer only", function()
+		local function blocks(drawn)
+			return n.exec_lua(function(is_drawn)
+				require("beast.libs.markdown.queries").setup()
+				local buf = vim.api.nvim_create_buf(false, true)
+				vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "- a", "  ```", "  x", "  ```", "", "text", "", "    y" })
+				vim.b[buf].beast_markdown = is_drawn
+				local tree = vim.treesitter.get_parser(buf, "markdown"):parse()[1]
+				local query = vim.treesitter.query.get("markdown", "highlights")
+				local found = 0
+				for id, node in query:iter_captures(tree:root(), buf) do
+					if query.captures[id] == "markup.raw.block" and (node:type() == "fenced_code_block" or node:type() == "indented_code_block") then
+						found = found + 1
+					end
+				end
+				return found
+			end, drawn)
+		end
+		t.eq(0, blocks(true))
+		t.eq(2, blocks(false))
+	end)
+
 	t.it("leaves no conceal setting in the rewritten queries and survives a runtimepath change", function()
 		local left = n.exec_lua(function()
 			require("beast.libs.markdown.queries").setup()

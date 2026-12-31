@@ -20,6 +20,17 @@ local function directive(_, _, source, pred, metadata)
 	end
 end
 
+-- the theme's background for code covers the whole node, the list and quote indentation too: the lib
+-- draws its own from where the block starts
+local BLOCKS = {
+	["%(indented_code_block%) @markup%.raw%.block"] = "((indented_code_block) @markup.raw.block (#beast-undrawn? @markup.raw.block))",
+	["%(%(fenced_code_block%) @markup%.raw%.block"] = "((fenced_code_block) @markup.raw.block (#beast-undrawn? @markup.raw.block)",
+}
+
+local function undrawn(_, _, source)
+	return type(source) ~= "number" or not vim.b[source].beast_markdown
+end
+
 --- The highlight query of `lang` as found on the runtimepath, with conceal made conditional.
 ---@param lang string
 ---@return string
@@ -33,6 +44,9 @@ function M.rewrite(lang)
 	text = text:gsub("%(#set!(%s+@[%w%._]+%s+)(conceal[%w_]*)", "(#beast-conceal!%1%2")
 	-- a single tilde is plain text (`~5`, `~/file`)
 	text = text:gsub("%(strikethrough%) @markup%.strikethrough", '((strikethrough) @markup.strikethrough (#lua-match? @markup.strikethrough "^~~"))')
+	for pattern, replacement in pairs(BLOCKS) do
+		text = text:gsub(pattern, replacement)
+	end
 	return text
 end
 
@@ -44,6 +58,7 @@ end
 
 function M.setup()
 	vim.treesitter.query.add_directive("beast-conceal!", directive, { force = true })
+	vim.treesitter.query.add_predicate("beast-undrawn?", undrawn, { force = true })
 	override()
 	-- queries installed later (the treesitter lib) arrive with a runtimepath change
 	vim.api.nvim_create_autocmd("OptionSet", {

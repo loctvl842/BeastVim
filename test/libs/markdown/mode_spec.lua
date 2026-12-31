@@ -61,6 +61,14 @@ t.describe("markdown drawing by mode", function()
 		n.feed("<Esc>")
 	end)
 
+	t.it("has no indent guides through its lists and code", function()
+		n.exec_lua(function()
+			require("beast.libs.indent").setup({ scope = { enabled = false } })
+		end)
+		m.open({ "- a", "", "      code", "", "- b" })
+		t.eq(nil, table.concat(m.rows(), "\n"):find("▏", 1, true))
+	end)
+
 	t.it("leaves scratch buffers alone", function()
 		n.exec_lua([[
 			vim.cmd('enew')
