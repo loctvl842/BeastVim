@@ -2,6 +2,7 @@
 ---Single-flight: a new run() cancels the in-flight tween and starts fresh from
 ---current widths (smooth redirect, no jump-back).
 local config = require("beast.libs.window.config")
+local layout = require("beast.libs.window.layout")
 local tween_core = require("beast.libs.animate")
 local win = require("beast.libs.window.win")
 local api = vim.api
@@ -52,6 +53,20 @@ function M.run(data, on_done)
 		end
 	end
 
+	---Sizes at progress `k` of the way from the current ones to the target.
+	---@return Beast.Window.WinResizeData[]
+	local function sizes_at(k)
+		local out = {}
+		for i, e in ipairs(entries) do
+			out[i] = {
+				winid = e.winid,
+				width = e.dw and e.w0 + round(k * e.dw),
+				height = e.dh and e.h0 + round(k * e.dh),
+			}
+		end
+		return out
+	end
+
 	local handle = { running = true }
 	current = handle
 	local ease = resolve_easing(config.animation.easing)
@@ -60,28 +75,9 @@ function M.run(data, on_done)
 		if not handle.running then
 			return false
 		end
-		local k = ease(t)
-		for _, e in ipairs(entries) do
-			if win.is_valid(e.winid) then
-				if e.dw then
-					win.set_width(e.winid, e.w0 + round(k * e.dw))
-				end
-				if e.dh then
-					win.set_height(e.winid, e.h0 + round(k * e.dh))
-				end
-			end
-		end
+		layout.apply(sizes_at(ease(t)))
 	end, function()
-		for _, e in ipairs(entries) do
-			if win.is_valid(e.winid) then
-				if e.dw then
-					win.set_width(e.winid, e.w0 + e.dw)
-				end
-				if e.dh then
-					win.set_height(e.winid, e.h0 + e.dh)
-				end
-			end
-		end
+		layout.apply(sizes_at(1))
 		handle.running = false
 		if current == handle then
 			current = nil

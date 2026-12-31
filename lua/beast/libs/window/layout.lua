@@ -27,8 +27,11 @@ function M.merge(width_data, height_data)
 	return width_data
 end
 
+---Set window sizes, leaving 'cmdheight' as it was: Neovim moves the rows a window gives up into it
+---when no other window can take them.
 ---@param data Beast.Window.WinResizeData[]
 function M.apply(data)
+	local cmdheight = vim.o.cmdheight
 	for _, d in ipairs(data) do
 		if d.width then
 			win.set_width(d.winid, d.width)
@@ -36,6 +39,9 @@ function M.apply(data)
 		if d.height then
 			win.set_height(d.winid, d.height)
 		end
+	end
+	if vim.o.cmdheight ~= cmdheight then
+		vim.o.cmdheight = cmdheight
 	end
 end
 
