@@ -72,45 +72,37 @@ local function term_write(data)
 	pcall(vim.api.nvim_ui_send, data)
 end
 
---- The tmux pane's top-left offset within the real terminal screen (rows below
---- the status bar / panes above it, columns right of panes to its left), or
---- 0,0 outside tmux. Passthrough cursor-positioning escapes move the *real*
---- terminal's cursor, which knows nothing about tmux's pane layout, so every
---- absolute row/col computed from Neovim's own (pane-relative) screen must be
---- shifted by this before drawing — otherwise the image lands near the
---- terminal's top-left instead of inside the pane.
+--- Where Neovim's pane starts within the real terminal screen (rows of status
+--- bar and panes above it, columns of panes to its left), or 0,0 outside tmux.
+--- Passthrough cursor-positioning escapes move the *real* terminal's cursor,
+--- which knows nothing about tmux's layout, so every absolute row/col computed
+--- from Neovim's own (pane-relative) screen must be shifted by this.
 ---
---- Shelling out to tmux is comparatively expensive, and render() needs the
---- offset twice per call (erase + draw), so the result is cached until the
---- pane layout might have changed. A tmux split/resize/move sends SIGWINCH to
---- the pane, which Neovim observes as VimResized, so that's what invalidates it.
----@type { row: integer, col: integer }?
-local tmux_offset_cache
-if vim.env.TMUX then
-	vim.api.nvim_create_autocmd("VimResized", {
-		group = vim.api.nvim_create_augroup("beast_image_tmux_offset", { clear = true }),
-		callback = function()
-			tmux_offset_cache = nil
-		end,
-	})
-end
-
+--- Asked on every draw: panes move without Neovim hearing about it.
 ---@return integer row_offset, integer col_offset
 local function tmux_offset()
 	if not vim.env.TMUX then
 		return 0, 0
 	end
-	if tmux_offset_cache then
-		return tmux_offset_cache.row, tmux_offset_cache.col
+	-- Without `-t` tmux answers for the active pane, which need not be ours.
+	local cmd = { "tmux", "display-message", "-p" }
+	if vim.env.TMUX_PANE then
+		vim.list_extend(cmd, { "-t", vim.env.TMUX_PANE })
 	end
-	local out = vim.fn.system({ "tmux", "display-message", "-p", "-F", "#{pane_top},#{pane_left}" })
-	if vim.v.shell_error ~= 0 then
+	cmd[#cmd + 1] = "#{pane_top},#{pane_left},#{status-position},#{status}"
+	local ok, res = pcall(function()
+		return vim.system(cmd, { text = true }):wait()
+	end)
+	if not ok or res.code ~= 0 then
 		return 0, 0
 	end
-	local top, left = out:match("(%d+),(%d+)")
-	local row, col = tonumber(top) or 0, tonumber(left) or 0
-	tmux_offset_cache = { row = row, col = col }
-	return row, col
+	local top, left, position, status = res.stdout:match("(%d+),(%d+),(%a*),(%w*)")
+	if not top then
+		return 0, 0
+	end
+	-- `pane_top` does not count the status bar. `status` is "off", "on" (one row) or 2 to 5.
+	local bar = position == "top" and (status == "on" and 1 or tonumber(status)) or 0
+	return tonumber(top) + bar, tonumber(left)
 end
 
 --- The last image we drew, so it can be erased exactly. The iTerm2 protocol has
