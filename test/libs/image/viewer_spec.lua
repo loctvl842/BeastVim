@@ -100,3 +100,37 @@ t.describe("image viewer", function()
 		t.eq(1, seen.draws)
 	end)
 end)
+
+t.describe("image viewer through vim.ui.img", function()
+	t.before_each(function()
+		I.clear({ term = "ghostty" })
+		n.exec_lua(function()
+			require("beast.libs.image.viewer").setup()
+			vim.cmd("edit " .. png(100, 100))
+			vim.wait(250)
+
+			---How often the file was transmitted while running `cmd`.
+			_G.transmits = function(cmd)
+				_G.sent = {}
+				vim.cmd(cmd)
+				vim.wait(250)
+				local _, count = table.concat(sent):gsub("a=t[,;]", "")
+				return count
+			end
+		end)
+	end)
+
+	for _, case in ipairs({
+		{ name = "moves it on a split, without sending the file again", cmd = "vsplit", transmits = 0 },
+		{ name = "sends the file again when its window is entered", cmd = "doautocmd WinEnter", transmits = 1 },
+	}) do
+		t.it(case.name, function()
+			t.eq(
+				case.transmits,
+				n.exec_lua(function(cmd)
+					return transmits(cmd)
+				end, case.cmd)
+			)
+		end)
+	end
+end)
