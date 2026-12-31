@@ -53,9 +53,11 @@ local function is_raw_mode(mode)
 	return mode:find("^[iRvVsS\22\19]") ~= nil or mode:sub(1, 2) == "ni"
 end
 
+--- Only a file is ever raw: a preview is read-only. (It also looks current to its own FileType
+--- autocommand, which runs while the user types in the picker's prompt.)
 ---@param buf integer
 local function is_raw(buf)
-	return buf == api.nvim_get_current_buf() and is_raw_mode(api.nvim_get_mode().mode)
+	return vim.bo[buf].buftype == "" and buf == api.nvim_get_current_buf() and is_raw_mode(api.nvim_get_mode().mode)
 end
 
 --- The narrowest text width among the windows that wrap `buf`; nil when none wraps.

@@ -31,6 +31,15 @@ t.describe("markdown in the finder preview", function()
 		n.feed("<Esc>")
 	end)
 
+	-- the picker: the user types in its prompt while the preview's content arrives
+	t.it("is drawn when its content arrives while typing", function()
+		n.feed("i")
+		n.exec_lua("_G.show({ '## **one**' }, 'markdown')")
+		t.eq("󰎨  one", row())
+		t.eq(2, n.exec_lua("return vim.wo[_G.view.win].conceallevel"))
+		n.feed("<Esc>")
+	end)
+
 	t.it("gives the window back when the next item is not markdown", function()
 		t.eq(false, n.exec_lua("return vim.wo[_G.view.win].wrap"))
 		n.exec_lua("_G.show({ '**one**' }, 'markdown')")
