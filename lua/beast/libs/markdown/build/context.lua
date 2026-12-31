@@ -16,6 +16,7 @@
 ---@field callouts { first: integer, last: integer, col: integer, hl: string }[]
 ---@field private by_row table<integer, integer[]> indexes in `marks` of the marks that change a row's width
 ---@field text_marks integer how many of the first marks come from the text inside blocks
+---@field private lists table<string, Beast.Markdown.List>
 local Context = {}
 Context.__index = Context
 
@@ -32,6 +33,7 @@ function Context.new(buf, opts)
 		callouts = {},
 		by_row = {},
 		text_marks = 0,
+		lists = {},
 	}, Context)
 end
 
@@ -124,6 +126,24 @@ function Context:show_as_written(first, last)
 			self.marks[index] = false
 		end
 	end
+end
+
+---@class Beast.Markdown.List
+---@field index table<string, integer> node id of each item to its place, from 0
+---@field base? integer number of the first item; nil for a bullet list
+---@field depth integer numbered lists around it
+
+---The facts of a list, built once.
+---@param node TSNode
+---@param read fun(ctx: Beast.Markdown.Context, node: TSNode): Beast.Markdown.List
+---@return Beast.Markdown.List
+function Context:list(node, read)
+	local info = self.lists[node:id()]
+	if not info then
+		info = read(self, node)
+		self.lists[node:id()] = info
+	end
+	return info
 end
 
 ---Something drawn per window at redraw time (see paint.lua).

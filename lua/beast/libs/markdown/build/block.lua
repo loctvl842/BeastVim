@@ -137,18 +137,44 @@ function handlers.bullet(ctx, node)
 	end
 end
 
+---@type fun(ctx: Beast.Markdown.Context, list: TSNode): integer
+local depth_of
+
+---What numbering needs of a list, worked out once per list: a long one is not scanned per item.
+---@param ctx Beast.Markdown.Context
 ---@param list TSNode
----@return TSNode[] items
----@return TSNode? marker of the first item, when the list is numbered
-local function list_items(list)
-	local items = {}
+---@return Beast.Markdown.List
+local function list_info(ctx, list)
+	local index, count, base = {}, 0, nil
 	for child in list:iter_children() do
 		if child:type() == "list_item" then
-			items[#items + 1] = child
+			if count == 0 then
+				local marker = child:child(0)
+				if marker and (marker:type() == "list_marker_dot" or marker:type() == "list_marker_parenthesis") then
+					local row, col = marker:start()
+					base = tonumber(ctx:line(row):match("%d+", col + 1)) or 1
+				end
+			end
+			index[child:id()] = count
+			count = count + 1
 		end
 	end
-	local marker = items[1] and items[1]:child(0)
-	return items, marker and (marker:type() == "list_marker_dot" or marker:type() == "list_marker_parenthesis") and marker or nil
+	return { index = index, base = base, depth = depth_of(ctx, list) }
+end
+
+---Numbered lists around `list`.
+---@param ctx Beast.Markdown.Context
+---@param list TSNode
+---@return integer
+function depth_of(ctx, list)
+	local parent = list:parent()
+	while parent and parent:type() ~= "list" do
+		parent = parent:parent()
+	end
+	-- stylua: ignore
+	if not parent then return 0 end
+	local info = ctx:list(parent, list_info)
+	return info.depth + (info.base and 1 or 0)
 end
 
 local ROMAN = {
@@ -197,29 +223,12 @@ function handlers.number(ctx, node)
 	local list = item and item:parent()
 	-- stylua: ignore
 	if not item or not list then return end
-	local items, first = list_items(list)
+	local info = ctx:list(list, list_info)
 	local row, col = node:start()
-	local start, delimiter = ctx:line(row):match("()%d+[.)]", col + 1)
+	local start, delimiter = ctx:line(row):match("()(%d+[.)])", col + 1)
 	-- stylua: ignore
-	if not start or not first then return end
-	delimiter = ctx:line(row):match("^%d+[.)]", start)
-	local index = 0
-	for i, other in ipairs(items) do
-		if other:equal(item) then
-			index = i - 1
-		end
-	end
-	local depth = 0
-	local parent = list:parent()
-	while parent do
-		if parent:type() == "list" and select(2, list_items(parent)) then
-			depth = depth + 1
-		end
-		parent = parent:parent()
-	end
-	local first_row, first_col = first:start()
-	local base = tonumber(ctx:line(first_row):match("%d+", first_col + 1)) or 1
-	local text = numeral(base + index, depth) .. "."
+	if not start or not info.base then return end
+	local text = numeral(info.base + info.index[item:id()], info.depth) .. "."
 	local stop = start - 1 + #delimiter
 	if text == delimiter then
 		ctx:highlight(row, start - 1, row, stop, "BeastMarkdownMarker", 150)

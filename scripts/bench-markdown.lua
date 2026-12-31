@@ -54,6 +54,11 @@ while #lines < LINES do
 	vim.list_extend(lines, BLOCK)
 end
 
+-- one long list: numbering must not cost more per item as the list grows
+for i = 1, 500 do
+	lines[#lines + 1] = i .. ". item"
+end
+
 local ok, markdown = pcall(require, "beast.libs.markdown")
 if not ok then
 	io.stderr:write("BENCH ERROR could not load beast.libs.markdown: " .. tostring(markdown) .. "\n")
