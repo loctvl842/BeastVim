@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev spec: beast.libs.markdown</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1c1b19;--muted:#6b675f;--line:#dcd8cf;--card:#fff;--accent:#2f62c9}
+@media (prefers-color-scheme:dark){:root{--bg:#121214;--fg:#e6e3dc;--muted:#9a968d;--line:#34343a;--card:#1c1c20;--accent:#7aa2f7}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:24px 16px 80px}
+section{margin:34px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+.muted{color:var(--muted)}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+code{font-size:13px;overflow-wrap:anywhere}
+svg{width:100%;height:auto;color:var(--fg);font:13px system-ui,sans-serif}
+.risk{float:right;font-size:12px;border:1px solid var(--line);border-radius:20px;padding:0 8px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<header data-spec="summary">
+<h1>Build plan: markdown drawing</h1>
+<p>A new library reads the markdown parse tree and draws over your file. It draws only in normal mode, never guesses where a line wraps, and replaces markview. Six phases, one branch, one PR.</p>
+</header>
+
+<section data-spec="architecture-changes"><h2>How it works</h2>
+<svg viewBox="0 0 760 270" role="img" aria-label="Flow from buffer to screen">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-opacity=".5">
+<rect x="10" y="20" width="160" height="50" rx="8"/><rect x="210" y="20" width="160" height="50" rx="8"/><rect x="410" y="20" width="160" height="50" rx="8"/>
+<rect x="610" y="20" width="140" height="50" rx="8" style="stroke:var(--accent)"/>
+<rect x="410" y="110" width="160" height="50" rx="8"/><rect x="410" y="200" width="160" height="50" rx="8"/>
+</g>
+<g stroke="currentColor" fill="none" marker-end="url(#a)">
+<path d="M170 45H208"/><path d="M370 45H408"/><path d="M570 45H608"/><path d="M490 108V72"/><path d="M570 225C650 225 680 150 680 72"/>
+</g>
+<g fill="currentColor" text-anchor="middle">
+<text x="90" y="42">Markdown buffer</text><text x="90" y="59">edit or open</text>
+<text x="290" y="42">Treesitter trees</text><text x="290" y="59">block + inline</text>
+<text x="490" y="42">build/</text><text x="490" y="59">list of marks</text>
+<text x="680" y="42">Screen</text><text x="680" y="59">editor wraps it</text>
+<text x="490" y="132">Mode switch</text><text x="490" y="149">apply or clear</text>
+<text x="490" y="222">paint.lua</text><text x="490" y="239">width-based overlays</text>
+</g>
+</svg>
+<p>The bundled highlighting already hides some marks (fence lines, link addresses). The library switches that off <b>for drawn buffers only</b>, so hover popups stay as they are.</p>
+</section>
+
+<section data-spec="research"><h2>What I tested first (Neovim 0.13)</h2>
+<div class="wrap"><table>
+<tr><th>Question</th><th>Result</th></tr>
+<tr><td>Stop bundled hiding for our buffers only</td><td>✓ works, survives treesitter's query reload</td></tr>
+<tr><td>Table top border on the first line</td><td>✓ visible with one scroll setting</td></tr>
+<tr><td>Lists indent and quote bars when wrapped</td><td>✓ native, no position guessing</td></tr>
+<tr><td>Code rows keep left padding when wrapped</td><td>✗ no (D1)</td></tr>
+<tr><td>Different marks per split</td><td>✗ only via private API (D4)</td></tr>
+</table></div></section>
+
+<section data-spec="differences"><h2>Decisions: differences from the approved design</h2>
+<p>Approving this page accepts all five. Leave a note on any you want changed.</p>
+<div class="card" data-spec="d1"><b>D1. Wrapped code rows lose the 1-column left padding.</b><br>The next row starts at the line's own indent.<br><span class="muted">Other option: no left padding on any row.</span></div>
+<div class="card" data-spec="d2"><b>D2. Right margin only on lines that fit.</b><br>A long code line's background reaches the edge; covering it would hide text.</div>
+<div class="card" data-spec="d3"><b>D3. Wrapped <code>iii.</code> items can be a column or two off.</b><br><span class="muted">Other option: keep plain numbers, no letters or roman.</span></div>
+<div class="card" data-spec="d4"><b>D4. Splits of different widths: the narrowest decides whether a table is drawn.</b><br><span class="muted">Other option: a private Neovim API.</span></div>
+<div class="card" data-spec="d5"><b>D5. Only real files and the finder preview are drawn.</b><br>Hover and popups are untouched.</div>
+</section>
+
+<section data-spec="phases"><h2>Phases</h2>
+<p class="muted">In <code>~/.config/BeastVim-markdown</code>, branch <code>feat/markdown</code>. Each phase starts with a failing test.</p>
+<div class="card" data-spec="phase-1"><span class="risk">high risk</span><b>1. Engine and inline text</b><br>Switch off bundled hiding, draw and clear by mode, keep your line in place, wrap settings. Headings with level icons, text styles, links. markview removed.</div>
+<div class="card" data-spec="phase-2"><span class="risk">medium</span><b>2. Quotes, callouts, lists, tasks, separators</b><br>Depends on 1.</div>
+<div class="card" data-spec="phase-3"><span class="risk">medium</span><b>3. Code blocks and front matter</b><br>Background, language label, margin. Depends on 1.</div>
+<div class="card" data-spec="phase-4"><span class="risk">high risk</span><b>4. Tables</b><br>Fitted widths, borders, alignment; too-wide tables stay raw and refit on resize. Depends on 1.</div>
+<div class="card" data-spec="phase-5"><span class="risk">medium</span><b>5. Finder previews, big files, health check</b></div>
+<div class="card" data-spec="phase-6"><span class="risk">low</span><b>6. Docs</b><br>Codemap and lib list.</div>
+<p>After phase 1 the elements not built yet simply show as raw text.</p>
+</section>
+
+<section data-spec="files"><h2>Files</h2>
+<div class="wrap"><table>
+<tr><th>Path (under <code>lua/beast/</code>)</th><th></th><th>What</th></tr>
+<tr><td><code>libs/markdown/init, config, highlights, health</code></td><td>new</td><td>setup, modes, windows, colors</td></tr>
+<tr><td><code>libs/markdown/queries</code></td><td>new</td><td>switches off bundled hiding</td></tr>
+<tr><td><code>libs/markdown/build/{init,inline,block,code,table}</code></td><td>new</td><td>tree to marks</td></tr>
+<tr><td><code>libs/markdown/paint</code></td><td>new</td><td>width-based overlays</td></tr>
+<tr><td><code>init, hl_reload</code></td><td>edit</td><td>register the library</td></tr>
+<tr><td><code>plugins/init, libs/packer/state</code></td><td>edit</td><td>remove markview</td></tr>
+<tr><td><code>libs/finder/ui/preview, libs/bigfile/config</code></td><td>edit</td><td>preview opt-in, big files</td></tr>
+<tr><td><code>test/libs/markdown/, scripts/bench-markdown.lua</code></td><td>new</td><td>at repo root</td></tr>
+</table></div>
+<p class="muted">The lockfile entry for markview is removed by the packer's delete action, not by hand.</p></section>
+
+<section data-spec="testing"><h2>Testing</h2><ul>
+<li>Every syntax example from the design, checked as marks and on a simulated screen.</li>
+<li>Every mode, splits, resize, <code>nowrap</code>, first and last line.</li>
+<li>Speed: full redraw of a 1,000 line file within 30 ms; startup unchanged.</li>
+<li>Hands-on: the six design scenarios in a real terminal, in each colorscheme.</li>
+</ul></section>
+
+<section data-spec="success-criteria"><h2>Done means</h2><ul style="list-style:'☐ '">
+<li>The approved design's checklist, except D1 to D5.</li>
+<li>No private Neovim API; tests, lint and benches pass.</li>
+</ul></section>
+</main>
+</body>
+</html>
