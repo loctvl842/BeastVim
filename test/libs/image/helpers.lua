@@ -6,7 +6,7 @@ local M = { n = n }
 
 ---Start a child Nvim that believes it runs in `opts.term`, optionally inside tmux.
 ---Everything sent to the terminal is recorded instead of written.
----@param opts? { term?: string, tmux?: { top?: integer, left?: integer, position?: string, status?: string } }
+---@param opts? { term?: string, tmux?: { top?: integer, left?: integer, position?: string, status?: string, limit?: string } }
 function M.clear(opts)
 	h.clear()
 	n.exec_lua(function(o)
@@ -24,7 +24,7 @@ function M.clear(opts)
 		if o.tmux then
 			vim.env.TMUX = "/tmp/fake-tmux,1,0"
 			vim.env.TMUX_PANE = "%7"
-			_G.tmux = vim.tbl_extend("force", { top = 0, left = 0, position = "bottom", status = "on" }, o.tmux)
+			_G.tmux = vim.tbl_extend("force", { top = 0, left = 0, position = "bottom", status = "on", limit = "" }, o.tmux)
 			_G.tmux_cmds = {}
 			local system = vim.system
 			vim.system = function(cmd, ...)
@@ -32,7 +32,7 @@ function M.clear(opts)
 					return system(cmd, ...)
 				end
 				tmux_cmds[#tmux_cmds + 1] = cmd
-				local out = ("%d,%d,%s,%s\n"):format(tmux.top, tmux.left, tmux.position, tmux.status)
+				local out = ("%d,%d,%s,%s,%s\n"):format(tmux.top, tmux.left, tmux.position, tmux.status, tmux.limit)
 				return {
 					wait = function()
 						return { code = 0, stdout = out }

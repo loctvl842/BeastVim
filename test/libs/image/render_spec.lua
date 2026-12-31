@@ -240,3 +240,21 @@ t.describe("image through vim.ui.img", function()
 		)
 	end)
 end)
+
+t.describe("image too large for tmux", function()
+	for _, case in ipairs({
+		{ name = "says so instead of sending it", limit = "100", ok = false, draws = 0 },
+		{ name = "is sent when it fits", limit = "1048576", ok = true, draws = 1 },
+		{ name = "is sent when tmux reports no limit", limit = "", ok = true, draws = 1 },
+	}) do
+		t.it(case.name, function()
+			I.clear({ tmux = { limit = case.limit } })
+			local result = n.exec_lua(function()
+				local ok, reason = require("beast.libs.image").render(0, png(100, 100))
+				return { ok = ok, reason = reason or "", draws = #decode().draws }
+			end)
+			local reason = case.ok and "" or "image too large for tmux: raise input-buffer-size"
+			t.eq({ ok = case.ok, reason = reason, draws = case.draws }, result)
+		end)
+	end
+end)
