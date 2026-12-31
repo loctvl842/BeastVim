@@ -48,3 +48,96 @@ t.describe("image position in tmux", function()
 		end)
 	end
 end)
+
+t.describe("image inside its window", function()
+	t.before_each(function()
+		I.clear()
+	end)
+
+	---Draw a `width` x `height` image in the current window.
+	---@return table draw, table area the window's text area, from Neovim
+	local function draw_in_window(width, height)
+		return unpack(n.exec_lua(function(w, h)
+			assert(require("beast.libs.image").render(0, png(w, h)))
+			local info = vim.fn.getwininfo(vim.api.nvim_get_current_win())[1]
+			local first = vim.fn.screenpos(0, 1, 1)
+			local draws = decode().draws
+			return { draws[#draws] or {}, { row = first.row, col = first.col, cols = info.width - info.textoff, rows = info.height } }
+		end, width, height))
+	end
+
+	local function assert_inside(draw, area)
+		t.ok(draw.row >= area.row and draw.col >= area.col)
+		t.ok(draw.row + draw.height <= area.row + area.rows)
+		t.ok(draw.col + draw.width <= area.col + area.cols)
+	end
+
+	for _, case in ipairs({
+		{ name = "under a winbar", setup = "vim.wo.winbar = 'bar'" },
+		{ name = "beside a number column", setup = "vim.wo.number = true" },
+		{ name = "in a vertical split", setup = "vim.cmd('vsplit')" },
+		{
+			name = "in a bordered float",
+			setup = "vim.api.nvim_open_win(0, true, { relative = 'editor', row = 3, col = 5, width = 30, height = 8, border = 'rounded' })",
+		},
+	}) do
+		t.it("stays in the text area " .. case.name, function()
+			n.exec_lua(case.setup)
+			local draw, area = draw_in_window(100, 100)
+			assert_inside(draw, area)
+		end)
+	end
+
+	t.it("fills the height with a tall image and centres it", function()
+		local draw, area = draw_in_window(100, 400)
+		t.eq({ area.rows, area.row }, { draw.height, draw.row })
+		t.eq(area.col + math.floor((area.cols - draw.width) / 2), draw.col)
+	end)
+
+	t.it("fills the width with a wide image and centres it", function()
+		local draw, area = draw_in_window(800, 100)
+		t.eq({ area.cols, area.col }, { draw.width, draw.col })
+		t.eq(area.row + math.floor((area.rows - draw.height) / 2), draw.row)
+	end)
+
+	t.it("fills the width with a tall image in a tall narrow window", function()
+		n.exec_lua("vim.cmd('vsplit') vim.api.nvim_win_set_width(0, 10)")
+		local draw, area = draw_in_window(100, 150)
+		t.eq({ area.cols, area.col }, { draw.width, draw.col })
+		assert_inside(draw, area)
+	end)
+
+	t.it("draws nothing without a text row, and does not report a failure", function()
+		local result = n.exec_lua(function()
+			vim.o.winminheight = 0
+			local win = vim.api.nvim_get_current_win()
+			vim.cmd("split")
+			vim.api.nvim_win_set_height(win, 0)
+			local height = vim.api.nvim_win_get_height(win)
+			local ok = require("beast.libs.image").render(win, png(100, 100))
+			return { height = height, ok = ok, draws = #decode().draws }
+		end)
+		t.eq({ height = 0, ok = true, draws = 0 }, result)
+	end)
+
+	t.it("erases only inside the text area", function()
+		n.exec_lua("vim.wo.winbar = 'bar' vim.wo.number = true")
+		local _, area = draw_in_window(800, 100)
+		local erases = n.exec_lua(function()
+			vim.cmd("vsplit")
+			vim.cmd("wincmd p")
+			require("beast.libs.image").clear()
+			return decode().erases
+		end)
+		local now = n.exec_lua(function()
+			local info = vim.fn.getwininfo(vim.api.nvim_get_current_win())[1]
+			local first = vim.fn.screenpos(0, 1, 1)
+			return { row = first.row, col = first.col, cols = info.width - info.textoff }
+		end)
+		t.ok(#erases > 0 and now.cols < area.cols)
+		for _, erase in ipairs(erases) do
+			t.ok(erase.row >= now.row and erase.col >= now.col)
+			t.ok(erase.col + erase.width <= now.col + now.cols)
+		end
+	end)
+end)
