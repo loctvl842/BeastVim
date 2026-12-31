@@ -160,13 +160,14 @@ function M.setup(user_opts)
 		end,
 	})
 
-	-- Entering the image window sends it again: a screen clear (CTRL-L) or a tmux
-	-- window switch loses it without an event, and this is how to get it back.
+	-- Going back into the window that holds the image sends it again: a screen
+	-- clear (CTRL-L) or a tmux window switch loses it without an event, and this
+	-- is how to get it back.
 	vim.api.nvim_create_autocmd("WinEnter", {
 		group = augroup,
 		callback = function()
-			if is_viewer_buf(vim.api.nvim_get_current_buf()) then
-				image.invalidate()
+			if vim.api.nvim_get_current_win() == image_win then
+				image.invalidate(true)
 			end
 			request_draw(viewer_win())
 		end,

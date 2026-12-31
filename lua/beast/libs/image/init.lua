@@ -141,12 +141,16 @@ end
 ---@type { win: integer, row: integer, col: integer, w: integer, h: integer, key: string?, id: integer?, file: string? }?
 local last_placement
 
---- Forget that the image is on screen, so the next `render` sends it again in
---- full. For callers that know it may be gone: cells painted over, or a screen
---- clear, after which a Kitty terminal no longer holds the data to move.
-function M.invalidate()
+--- Forget that the image is on screen, so the next `render` draws it again. For
+--- callers that know its cells were painted over.
+---@param lost? boolean the terminal may not hold the data either (after a screen
+--- clear a Kitty terminal has none to move), so send it again
+function M.invalidate(lost)
 	if last_placement then
-		last_placement.key, last_placement.file = nil, nil
+		last_placement.key = nil
+		if lost then
+			last_placement.file = nil
+		end
 	end
 end
 
@@ -168,7 +172,9 @@ end
 -- what happened while the terminal was unfocused (a tmux window switch) is unknown.
 vim.api.nvim_create_autocmd({ "VimResized", "TabEnter", "FocusGained" }, {
 	group = vim.api.nvim_create_augroup("beast.image", { clear = true }),
-	callback = M.invalidate,
+	callback = function()
+		M.invalidate(true)
+	end,
 })
 
 -- `vim.ui.img` deletes its images on exit too, but unwrapped, which tmux drops.
