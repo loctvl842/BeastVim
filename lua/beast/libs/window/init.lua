@@ -90,7 +90,7 @@ local function watch_zooms()
 		callback = function(ctx)
 			local id = tonumber(ctx.match)
 			if id and not win.is_floating(id) then
-				zooms[api.nvim_get_current_tabpage()] = nil
+				zooms[api.nvim_win_get_tabpage(id)] = nil
 			end
 		end,
 	})

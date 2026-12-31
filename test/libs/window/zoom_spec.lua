@@ -265,3 +265,26 @@ for _, autowidth in ipairs({ false, true }) do
 		end)
 	end)
 end
+
+t.describe("window zoom and another tab page", function()
+	t.before_each(function()
+		open_splits(false)
+	end)
+
+	t.it("is kept when a split of the other tab is closed", function()
+		ex("tabnew")
+		ex("vsplit")
+		ex("tabprevious")
+		zoom()
+		run(function()
+			local other = vim.api.nvim_list_tabpages()[2]
+			vim.api.nvim_win_close(vim.api.nvim_tabpage_list_wins(other)[1], true)
+		end)
+		t.eq(
+			true,
+			n.exec_lua(function()
+				return require("beast.libs.window").is_zoomed()
+			end)
+		)
+	end)
+end)
