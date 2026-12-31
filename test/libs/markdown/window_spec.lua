@@ -12,6 +12,7 @@ t.describe("markdown window options", function()
 		file = n.exec_lua(function()
 			-- the order of the real editor: the ftplugin's FileType handler runs before the lib's
 			vim.cmd("filetype plugin on")
+			---@diagnostic disable-next-line: different-requires
 			require("beast.libs.markdown").setup()
 			local path = vim.fn.tempname() .. ".md"
 			vim.fn.writefile({ "**a**" }, path)
