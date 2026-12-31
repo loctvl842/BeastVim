@@ -2,6 +2,7 @@
 --- `{ row, col, extmark_opts }` entries, changes nothing.
 local Context = require("beast.libs.markdown.build.context")
 local block = require("beast.libs.markdown.build.block")
+local inline = require("beast.libs.markdown.build.inline")
 
 ---@param buf integer
 ---@param opts { width?: integer } `width`: text width of the narrowest wrapping window
@@ -18,6 +19,10 @@ return function(buf, opts)
 			list[#list + 1] = tree:root()
 		end
 	end)
+	-- inline first: tables measure what these marks leave visible
+	for _, root in ipairs(trees.markdown_inline) do
+		inline(ctx, root)
+	end
 	for _, root in ipairs(trees.markdown) do
 		block(ctx, root)
 	end
