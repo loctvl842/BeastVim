@@ -47,7 +47,7 @@ function M.setup()
 	override()
 	-- queries installed later (the treesitter lib) arrive with a runtimepath change
 	vim.api.nvim_create_autocmd("OptionSet", {
-		group = vim.api.nvim_create_augroup("BeastMarkdownQueries", { clear = true }),
+		group = vim.api.nvim_create_augroup("beast.libs.markdown.queries", { clear = true }),
 		pattern = "runtimepath",
 		callback = override,
 	})

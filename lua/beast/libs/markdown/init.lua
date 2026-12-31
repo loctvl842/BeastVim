@@ -6,7 +6,7 @@ local build = require("beast.libs.markdown.build")
 local config = require("beast.libs.markdown.config")
 local queries = require("beast.libs.markdown.queries")
 
-local ns = api.nvim_create_namespace("BeastMarkdown")
+local ns = api.nvim_create_namespace("beast.libs.markdown")
 local log = Log.get("markdown")
 
 local M = {}
@@ -262,7 +262,7 @@ local function on_start()
 end
 
 local function ensure_autocmds()
-	local group = api.nvim_create_augroup("BeastMarkdown", { clear = true })
+	local group = api.nvim_create_augroup("beast.libs.markdown", { clear = true })
 	api.nvim_create_autocmd("FileType", {
 		group = group,
 		callback = function(ev)

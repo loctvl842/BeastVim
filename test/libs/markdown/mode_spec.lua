@@ -54,6 +54,13 @@ t.describe("markdown drawing by mode", function()
 		t.eq(false, n.exec_lua("return vim.wo.wrap"))
 	end)
 
+	t.it("survives the BeastVim/markdown plugin, which clears its own `BeastMarkdown` group", function()
+		n.exec_lua("vim.api.nvim_create_augroup('BeastMarkdown', { clear = true })")
+		n.feed("i")
+		t.eq(raw, m.rows())
+		n.feed("<Esc>")
+	end)
+
 	t.it("leaves scratch buffers alone", function()
 		n.exec_lua([[
 			vim.cmd('enew')

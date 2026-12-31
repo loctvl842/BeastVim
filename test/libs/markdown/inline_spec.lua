@@ -44,7 +44,7 @@ t.describe("markdown inline drawing", function()
 	local function groups(col)
 		return n.exec_lua(function(c)
 			vim.cmd("redraw!")
-			local ns = vim.api.nvim_get_namespaces().BeastMarkdown
+			local ns = vim.api.nvim_get_namespaces()["beast.libs.markdown"]
 			local found = {}
 			for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, ns, { 0, c }, { 0, c }, { details = true, overlap = true })) do
 				if mark[4].hl_group and not mark[4].conceal then
