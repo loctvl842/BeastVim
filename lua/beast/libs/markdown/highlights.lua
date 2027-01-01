@@ -10,9 +10,12 @@ end
 
 function M.get()
 	local p = Theme.get()
+	-- A plugin colorscheme has set its own groups. For the others the theme's are computed in the same
+	-- pass as these and not applied yet, so their values come from the palette they are made of.
+	local plugin = Theme.kind() == "plugin"
 	-- "blue" of the headings and links: what the colorscheme gives functions
-	local primary = fg("Function", p.accent4)
-	local normal = vim.api.nvim_get_hl(0, { name = "Normal", link = false }).bg
+	local primary = plugin and fg("Function", p.accent4) or p.accent4
+	local normal = plugin and vim.api.nvim_get_hl(0, { name = "Normal", link = false }).bg
 	local background = normal and ("#%06x"):format(normal) or p.background
 	local darker = Util.colors.blend("#000000", vim.o.background == "light" and 0.06 or 0.35, background)
 	return Util.colors.build("BeastMarkdown", {
