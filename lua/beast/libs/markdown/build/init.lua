@@ -16,7 +16,8 @@ return function(buf, opts)
 	-- Only the file's own trees: markdown in a code fence is a child tree of its own, and is code.
 	local text = parser:children().markdown_inline
 	-- inline first: tables measure what these marks leave visible
-	for _, tree in pairs(text and text:trees() or {}) do
+	ctx.inline_trees = text and text:trees() or {}
+	for _, tree in pairs(ctx.inline_trees) do
 		inline(ctx, tree:root())
 	end
 	ctx.text_marks = #ctx.marks

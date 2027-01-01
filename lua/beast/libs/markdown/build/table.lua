@@ -1,5 +1,8 @@
 --- Pipe tables: cells padded to their column's visible width, pipes turned into box characters,
---- borders as virtual lines. A table wider than the window stays as written.
+--- borders as virtual lines. A table wider than the window is wrapped (wrapped.lua), or stays as
+--- written when it has too many columns for that.
+local draw_wrapped = require("beast.libs.markdown.build.wrapped")
+local layout = require("beast.libs.markdown.build.layout")
 
 ---@class Beast.Markdown.Cell
 ---@field from integer first byte of the cell
@@ -202,12 +205,21 @@ return function(ctx, node)
 	end
 	prefix = table.concat(prefix)
 
-	local total = vim.fn.strdisplaywidth(prefix) + 1
+	-- the prefix, and a bar and two blanks per column, plus the last bar
+	local frame = vim.fn.strdisplaywidth(prefix) + 3 * #widths + 1
+	local total = frame
 	for _, width in ipairs(widths) do
-		total = total + width + 3
+		total = total + width
 	end
 	if ctx.width and total > ctx.width then
-		ctx:show_as_written(header.row, rows[#rows] == header and delimiter.row or rows[#rows].row)
+		local fitted = layout.widths(widths, ctx.width - frame)
+		if not fitted then
+			ctx:take_text(header.row, math.max(delimiter.row, rows[#rows].row))
+			return
+		end
+		draw_wrapped(ctx, rows, delimiter, fitted, align, col, prefix, function(left, middle, right)
+			return border(fitted, left, middle, right)
+		end)
 		return
 	end
 
