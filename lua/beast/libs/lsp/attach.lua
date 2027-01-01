@@ -146,8 +146,7 @@ function M.subscribe(fn)
 end
 
 ---Install the single dispatching autocmd. Idempotent — re-creates the
----augroup with `clear = true` on each call, and wraps the
----`client/registerCapability` handler exactly once across the process.
+---augroup with `clear = true` on each call.
 function M.setup()
 	augroup = vim.api.nvim_create_augroup("BeastVim-lsp", { clear = true })
 
@@ -199,7 +198,11 @@ function M.setup()
 			end
 		end,
 	})
+end
 
+---Wrap the `client/registerCapability` handler, exactly once across the process.
+---Apart from `setup` because reading `vim.lsp.handlers` loads the LSP client.
+function M.wrap_register_capability()
 	-- Some servers (tsserver/vtsls, denols, eslint, …) announce capabilities
 	-- like codeLens or inlayHint *after* the initial handshake via
 	-- `client/registerCapability`. Re-apply the capability-gated side-effects

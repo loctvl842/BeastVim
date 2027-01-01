@@ -521,9 +521,9 @@ function M.setup(opts)
 	})
 
 	_G.Lsp = Util.mod("beast.libs.lsp") ---@type Beast.Lsp
-	-- LSP infrastructure (eager — must register diagnostics + LspAttach
-	-- dispatcher before any FileType autocmd fires, so server `register()`
-	-- calls from anywhere downstream resolve correctly).
+	-- LSP infrastructure (eager — must register the LspAttach dispatcher before
+	-- any FileType autocmd fires, so server `register()` calls from anywhere
+	-- downstream resolve correctly; the LSP client itself loads on first use).
 	Lsp.setup(cfg.lsp or {})
 	-- Buffer-local LSP navigation keymaps backed by the finder picker.
 	-- Each is gated on the attached client supporting the corresponding method.

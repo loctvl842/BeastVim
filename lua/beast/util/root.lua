@@ -84,7 +84,8 @@ end
 ---@return string[]
 function M.detectors.lsp(buf)
 	local bufpath = M.bufpath(buf)
-	if not bufpath then
+	-- No `vim.lsp` means no client, and asking would load it (the root is read during startup).
+	if not bufpath or not package.loaded["vim.lsp"] then
 		return {}
 	end
 

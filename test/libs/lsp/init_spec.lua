@@ -72,10 +72,11 @@ t.describe("lsp infra hardening", function()
 			)
 		end)
 
-		t.it("setup publishes the capabilities as the shared vim.lsp.config('*') table", function()
+		t.it("the first file type publishes the capabilities as the shared vim.lsp.config('*') table", function()
 			t.eq(
 				"table",
 				n.exec_lua(function()
+					vim.bo.filetype = "x_file"
 					return type(vim.lsp.config["*"].capabilities)
 				end)
 			)

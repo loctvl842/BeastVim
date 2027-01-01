@@ -72,14 +72,25 @@ local function skip_big_buffers(root_dir)
 	end
 end
 
-local synced = false
+local activated = false
 
 ---Publish the merged capabilities (base + contributors) as the shared
 ---`vim.lsp.config("*")` capabilities. Neovim resolves the config when a client
 ---starts, so a contributor added before that is picked up without a hook.
 local function sync_capabilities()
 	vim.lsp.config("*", { capabilities = M.capabilities() })
-	synced = true
+end
+
+---The part of setup that loads `vim.lsp` and `vim.diagnostic`, which startup must not pay for when
+---nothing needs them. Runs once, on the first file type or server registration.
+local function activate()
+	if activated then
+		return
+	end
+	activated = true
+	sync_capabilities()
+	vim.diagnostic.config(config.diagnostics)
+	require("beast.libs.lsp.attach").wrap_register_capability()
 end
 
 ---Build a multi-line summary of LSP state focused on the current buffer.
@@ -124,9 +135,19 @@ function M.setup(opts)
 	M._initialized = true
 
 	config.setup(opts)
-	sync_capabilities()
-	vim.diagnostic.config(config.diagnostics)
 	require("beast.libs.lsp.attach").setup()
+	-- Created here, so it runs before any FileType handler added later, `vim.lsp.enable`'s included.
+	-- Special buffers (panels, popups) set file types too and do not count.
+	vim.api.nvim_create_autocmd("FileType", {
+		group = vim.api.nvim_create_augroup("BeastVim-lsp-activate", { clear = true }),
+		callback = function(ev)
+			if vim.bo[ev.buf].buftype ~= "" then
+				return
+			end
+			activate()
+			return true
+		end,
+	})
 	require("beast").apply_highlights("beast.libs.lsp.highlights")
 	require("beast.command").register("lsp", {
 		info = { run = M.info, desc = "Show BeastVim LSP state for current buffer" },
@@ -176,9 +197,7 @@ function M.register(name, cfg)
 	end
 	lsp_cfg.root_dir = skip_big_buffers(lsp_cfg.root_dir)
 
-	if not synced then
-		sync_capabilities()
-	end
+	activate()
 
 	vim.lsp.config[name] = lsp_cfg
 	vim.lsp.enable(name)
@@ -211,6 +230,7 @@ end
 ---@param contrib table|fun(): table
 function M.add_capabilities(contrib)
 	require("beast.libs.lsp.capabilities").add(contrib)
+	activate()
 	sync_capabilities()
 end
 
