@@ -937,17 +937,20 @@ markdown/
 ├── init.lua       ← setup(opts), attach/detach, raw vs drawn by mode, window options (wrap on; restored), screen row kept, decoration provider (rebuilds stale buffers in `on_start`)
 ├── queries.lua    ← rewrites the markdown highlight queries so treesitter conceals nothing (and paints no code background) in drawn buffers (`b:beast_markdown`)
 ├── build/         ← pure: parse trees → `{row, col, extmark_opts}` marks + per-window spots
-│   └── init, context, inline, block, code, table
+│   ├── init, context, inline, block, code, table
+│   ├── layout.lua   ← column widths (short whole, long by square root, at least 5) and wrapping of styled chunks
+│   └── cells.lua, wrapped.lua ← a too wide table: each row hidden and drawn as virtual text, cells wrapped
 ├── paint.lua      ← ephemeral overlays that depend on window width: separator, code label, right margin
+├── scroll.lua     ← a tall table row the cursor lands on is scrolled into view
 ├── config.lua     ← heading icons, task/bullet glyphs, code labels, callouts
 ├── highlights.lua ← BeastMarkdown* groups
 └── health.lua     ← :checkhealth beast.libs.markdown
 ```
 
-Drawn: files, plus scratch buffers with `b:beast_markdown_allow` (finder preview); hover floats are not. Raw in insert, replace, visual and select mode. Wrap positions are never computed: `breakindent` and `virt_text_repeat_linebreak` place indents and quote bars. A table wider than the narrowest wrapping window stays as written.
+Drawn: files, plus scratch buffers with `b:beast_markdown_allow` (finder preview); hover floats are not. Raw in insert, replace, visual and select mode. Wrap positions are never computed: `breakindent` and `virt_text_repeat_linebreak` place indents and quote bars. A table wider than the narrowest wrapping window is wrapped (raw when a column would get under 5 cells). With no wrapping window, table rows hide nothing (blanks instead), so they stay under their borders when scrolled sideways.
 API: `markdown.setup(opts)`
 Loaded via: `packer.lazy()` on filetype `markdown` (sync)
-Tests/bench: `test/libs/markdown/`, `scripts/bench-markdown.lua` (whole-file rebuild, ≤ 30 ms)
+Tests/bench: `test/libs/markdown/`, `scripts/bench-markdown.lua` (whole-file rebuild and a wide table, ≤ 30 ms)
 
 ---
 
@@ -995,7 +998,8 @@ Per-session opt-out: `vim.g.beast_scroll_disabled = true`.
 → tween toward `target` with `vim.uv.new_timer()` issuing micro `<C-e>` / `<C-y>`
 batches. Two profiles: `animate` (200 ms total, 10 ms step) and `animate_repeat`
 (50 ms total, 5 ms step, used when a new scroll starts within 100 ms of the previous
-— keeps held `j`/`k` smooth without backlog). Mouse wheel detected via `vim.on_key`
+). A step to the next line (`j`, `k`) is
+never animated: the animation walks the cursor, and a held key would start from the wrong line. Mouse wheel detected via `vim.on_key`
 and skipped (terminal handles it). Folds accounted for via `nvim_win_text_height`.
 
 Ports the design of `snacks.nvim`'s `snacks.scroll` natively — no plugin dependency.
