@@ -2,7 +2,10 @@
 --- cell breaks. Pure.
 local M = {}
 
----@alias Beast.Markdown.Chunk [string, string[]] text and its highlight groups, lowest first
+-- tabs are turned into blanks first, so this is the display width
+local width_of = vim.api.nvim_strwidth
+
+---@alias Beast.Markdown.Chunk [string, string|string[]?] text, and its highlight group or groups, lowest first
 
 -- a wide column is not made narrower than this
 local MIN = 5
@@ -115,7 +118,7 @@ local function words(chunks)
 			end
 			if text ~= "" then
 				word.pieces[#word.pieces + 1] = { text, chunk[2] }
-				word.width = word.width + vim.fn.strdisplaywidth(text)
+				word.width = word.width + width_of(text)
 			end
 		end
 	end
@@ -125,6 +128,13 @@ end
 --- Add `text` to the last line, starting new ones where it does not fit.
 local function split_into(lines, text, groups, width)
 	local line, part = lines[#lines], ""
+	-- the usual case: all of it fits, and no character has to be looked at
+	local whole = width_of(text)
+	if line.width + whole <= width then
+		line.chunks[#line.chunks + 1] = { text, groups }
+		line.width = line.width + whole
+		return
+	end
 	local function flush()
 		if part ~= "" then
 			line.chunks[#line.chunks + 1] = { part, groups }
@@ -132,7 +142,7 @@ local function split_into(lines, text, groups, width)
 		end
 	end
 	for _, char in ipairs(vim.fn.split(text, "\\zs")) do
-		local cells = vim.fn.strdisplaywidth(char)
+		local cells = width_of(char)
 		if line.width + cells > width and line.width > 0 then
 			flush()
 			line = { chunks = {}, width = 0 }

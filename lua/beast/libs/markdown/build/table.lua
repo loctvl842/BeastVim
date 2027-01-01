@@ -262,11 +262,11 @@ return function(ctx, node)
 
 	local col = starts[1][2]
 	local lead = ctx:line(header.row):sub(1, col)
-	local prefix = {}
+	local parts = {}
 	for _, char in ipairs(vim.fn.split(lead, "\\zs")) do
-		prefix[#prefix + 1] = char == ">" and "│" or (" "):rep(vim.fn.strdisplaywidth(char))
+		parts[#parts + 1] = char == ">" and "│" or (" "):rep(vim.fn.strdisplaywidth(char))
 	end
-	prefix = table.concat(prefix)
+	local prefix = table.concat(parts)
 
 	-- the prefix, and a bar and two blanks per column, plus the last bar
 	local frame = vim.fn.strdisplaywidth(prefix) + 3 * #widths + 1
