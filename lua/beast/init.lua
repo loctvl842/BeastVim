@@ -389,12 +389,13 @@ function M.setup(opts)
 		require("beast.libs.git.config").setup(cfg.git)
 	end
 	-- The GitHub and GitLab pickers have keys only where the project has a remote of that host (decided at
-	-- startup; a host that merely looks like it still gets the picker's own check).
-	local function on_github()
-		return Git.has_provider("github", Util.root())
+	-- startup; a host that merely looks like it still gets the picker's own check). The `done` form of
+	-- `cond` keeps startup from waiting on git.
+	local function on_github(done)
+		Git.has_provider_async("github", Util.root(), done)
 	end
-	local function on_gitlab()
-		return Git.has_provider("gitlab", Util.root())
+	local function on_gitlab(done)
+		Git.has_provider_async("gitlab", Util.root(), done)
 	end
 
 	packer.lazy("beast.libs.finder", {
