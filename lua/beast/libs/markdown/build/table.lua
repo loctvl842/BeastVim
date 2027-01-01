@@ -10,6 +10,7 @@ local layout = require("beast.libs.markdown.build.layout")
 ---@field start integer first byte that is shown
 ---@field stop integer byte after the last one shown
 ---@field width integer display width of what is shown
+---@field kept? boolean nothing of it is hidden: its blanks are part of what is shown
 
 ---@class Beast.Markdown.Row
 ---@field row integer
@@ -104,6 +105,31 @@ local function hide_indent(ctx, row, col, first)
 	end
 end
 
+--- The blanks a cell needs around what it already has to take `width` columns and its padding.
+---@param cell Beast.Markdown.Cell
+---@param align string
+---@param width integer
+---@return string left, string right
+local function padding(cell, align, width)
+	local room = width - cell.width
+	local before = align == "right" and room or align == "center" and math.floor(room / 2) or 0
+	local after = room - before
+	if not cell.kept then
+		return (" "):rep(before + 1), (" "):rep(after + 1)
+	end
+	return (" "):rep(before + (cell.start == cell.from and 1 or 0)), (" "):rep(after + (cell.stop == cell.to and 1 or 0))
+end
+
+--- A cell of a row that may not hide anything: its blanks stay, and count.
+---@param ctx Beast.Markdown.Context
+---@param row integer
+---@param cell Beast.Markdown.Cell
+local function keep_cell(ctx, row, cell)
+	local missing = (cell.start == cell.from and 1 or 0) + (cell.stop == cell.to and 1 or 0)
+	cell.kept = true
+	cell.width = math.max(0, ctx:width_of(row, cell.from, cell.to) + missing - 2)
+end
+
 ---@param ctx Beast.Markdown.Context
 ---@param row Beast.Markdown.Row
 ---@param col integer where the table starts
@@ -121,10 +147,11 @@ local function draw_row(ctx, row, col, widths, align)
 	for i, width in ipairs(widths) do
 		local cell = row.cells[i]
 		if cell then
-			local room = width - cell.width
-			local before = align[i] == "right" and room or align[i] == "center" and math.floor(room / 2) or 0
-			local left, right = (" "):rep(before + 1), (" "):rep(room - before + 1)
-			if cell.from == cell.to or cell.start == cell.stop then
+			local left, right = padding(cell, align[i], width)
+			if cell.kept then
+				ctx:inline(row.row, cell.from, { { left } })
+				ctx:inline(row.row, cell.to, { { right } })
+			elseif cell.from == cell.to or cell.start == cell.stop then
 				if cell.to > cell.from then
 					ctx:conceal(row.row, cell.from, cell.to)
 				end
@@ -161,11 +188,34 @@ local function draw_row(ctx, row, col, widths, align)
 		tail[#tail + 1] = bar
 	end
 	-- trailing blanks would stand between the last cell and its bar, or wrap the row
-	if #line > stop then
+	if #line > stop and not (row.cells[1] and row.cells[1].kept) then
 		ctx:conceal(row.row, stop, #line)
 	end
 	if #tail > 0 then
 		ctx:inline(row.row, stop, tail)
+	end
+end
+
+--- Draw the separator under the header in place of the delimiter row.
+---@param ctx Beast.Markdown.Context
+---@param row integer
+---@param from integer where the delimiter row starts
+---@param text string the border
+---@param kept boolean the row may not hide anything
+local function draw_delimiter(ctx, row, from, text, kept)
+	local line = ctx:line(row)
+	if not kept then
+		ctx:conceal(row, from, #line)
+		ctx:inline(row, from, { { text, "BeastMarkdownBorder" } })
+		return
+	end
+	local chars = vim.fn.split(text, "\\zs")
+	local count = math.min(#(line:match("^(.-)%s*$")) - from, #chars)
+	for i = 1, count do
+		ctx:conceal(row, from + i - 1, from + i, chars[i], "BeastMarkdownBorder")
+	end
+	if count < #chars then
+		ctx:inline(row, from + count, { { table.concat(chars, "", count + 1), "BeastMarkdownBorder" } })
 	end
 end
 
@@ -181,6 +231,12 @@ return function(ctx, node)
 	-- stylua: ignore
 	if #starts < 2 then return end
 
+	-- no window wraps: the table is read by scrolling sideways, so its rows may not hide anything
+	local kept = ctx.width == nil
+	if kept then
+		ctx:keep_columns(starts[1][1], starts[#starts][1])
+	end
+
 	local header = read_row(ctx, starts[1][1], starts[1][2])
 	local delimiter = read_row(ctx, starts[2][1], starts[2][2])
 	local rows = { header }
@@ -191,10 +247,17 @@ return function(ctx, node)
 	local widths, align = {}, {}
 	for i = 1, #header.cells do
 		widths[i] = 1
-		for _, row in ipairs(rows) do
+		if delimiter.cells[i] then
+			align[i] = alignment(ctx, delimiter.row, delimiter.cells[i])
+		end
+		-- the delimiter's characters stay too when nothing may be hidden
+		for _, row in ipairs(kept and vim.list_extend({ delimiter }, rows) or rows) do
+			if kept and row.cells[i] then
+				keep_cell(ctx, row.row, row.cells[i])
+			end
 			widths[i] = math.max(widths[i], row.cells[i] and row.cells[i].width or 0)
 		end
-		align[i] = delimiter.cells[i] and alignment(ctx, delimiter.row, delimiter.cells[i]) or "left"
+		align[i] = align[i] or "left"
 	end
 
 	local col = starts[1][2]
@@ -229,11 +292,9 @@ return function(ctx, node)
 	for _, cell in ipairs(header.cells) do
 		ctx:highlight(header.row, cell.start, header.row, cell.stop, "BeastMarkdownHeading", 150)
 	end
-	local rule = ctx:line(delimiter.row)
 	local from = delimiter.open and delimiter.cells[1].from - 1 or delimiter.cells[1].from
 	hide_indent(ctx, delimiter.row, col, from)
-	ctx:conceal(delimiter.row, from, #rule)
-	ctx:inline(delimiter.row, from, { { border(widths, "├", "┼", "┤"), "BeastMarkdownBorder" } })
+	draw_delimiter(ctx, delimiter.row, from, border(widths, "├", "┼", "┤"), kept)
 
 	local function virtual(row, above, text)
 		ctx:add(row, 0, {

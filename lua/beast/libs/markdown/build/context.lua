@@ -83,6 +83,29 @@ function Context:highlight(row, col, end_row, end_col, hl, priority)
 	self:add(row, col, { end_row = end_row, end_col = end_col, hl_group = hl, priority = priority })
 end
 
+---Make the marks on the rows `first` to `last` hide nothing: each hidden character shows as a blank
+---(or the character the mark puts there) in its place. Neovim scrolls an unwrapped line sideways as if
+---hidden characters were still there, so a line that has to stay under others cannot hide any.
+---@param first integer
+---@param last integer
+function Context:keep_columns(first, last)
+	for row = first, last do
+		local line = self:line(row)
+		for _, index in ipairs(vim.list_extend({}, self.by_row[row] or {})) do
+			local _, col, opts = unpack(self.marks[index])
+			local chars = opts.conceal and vim.fn.split(line:sub(col + 1, opts.end_col), "\\zs") or {}
+			if #chars > 0 then
+				local at = col + #chars[1]
+				opts.end_col, opts.conceal = at, opts.conceal ~= "" and opts.conceal or " "
+				for i = 2, #chars do
+					self:conceal(row, at, at + #chars[i], " ")
+					at = at + #chars[i]
+				end
+			end
+		end
+	end
+end
+
 ---Display width of `[col, end_col)` of a row, as the marks added so far leave it.
 ---@param row integer
 ---@param col integer
