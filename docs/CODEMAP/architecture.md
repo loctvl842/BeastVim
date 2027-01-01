@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-22 | Files scanned: 395 | Token estimate: ~3380 -->
+<!-- Generated: 2027-01-01 | Files scanned: 395 | Token estimate: ~3380 -->
 
 # Architecture
 
@@ -69,6 +69,7 @@ lua/beast/
 │   ├── input/            ← vim.ui.input replacement (cursor-anchored / centered)
 │   ├── key/              ← keybinding registry, cheatsheet, press-and-wait hint
 │   ├── lsp/              ← Lsp.register / capabilities / on_attach dispatcher
+│   ├── markdown/         ← draws markdown files in normal mode (extmarks, no plugin)
 │   ├── mason/            ← Mason.bin / Mason.ensure_package (install helper)
 │   ├── notify/           ← floating notification stack
 │   ├── packer/           ← plugin loader + packer.lazy() (event/keys/
@@ -149,6 +150,8 @@ beast.setup(opts)
   13. packer.lazy indent (BufReadPost/BufWritePost+defer)
   14. packer.lazy treesitter (FileType+defer)
   15. packer.lazy finder (keys: <leader>f/b/F/h/c)
+  15b. packer.lazy markdown (filetype=markdown, sync: owns conceal before
+      treesitter highlights the buffer)
   16. packer.lazy scroll (BufReadPost+defer)
   17. packer.lazy window (WinNew+defer, keys: <leader>zz/<leader>z=)
   18. packer.lazy autopairs (InsertEnter/CmdlineEnter; key: <leader>up)
@@ -220,7 +223,7 @@ optional `M.post_apply()`. See ADR-026 for the contract.
 `M.highlight_modules` includes: `beast.theme.highlights`, `beast.theme.blink`,
 plus `<lib>.highlights` for confirm, input, select, explorer, finder, key,
 notify, packer, statusline, statuscolumn, git, breadcrumb, tabline, toast,
-indent, treesitter (+ treesitter.context), lsp, review, searchcount, messages, view (shared diff groups).
+indent, treesitter (+ treesitter.context), lsp, review, searchcount, messages, markdown, view (shared diff groups).
 Skipped for plugin schemes (gated by `Theme.kind() == "plugin"`): treesitter,
 theme.highlights, theme.blink; lsp highlights branch on the same check.
 

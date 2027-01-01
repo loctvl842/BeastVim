@@ -44,6 +44,7 @@ M.highlight_modules = {
 	"beast.libs.review.highlights",
 	"beast.libs.searchcount.highlights",
 	"beast.libs.messages.highlights",
+	"beast.libs.markdown.highlights",
 }
 
 --- Highlight modules that are skipped for plugin colorschemes

@@ -19,6 +19,9 @@ local excluded_filetypes = {}
 local function is_excluded(buf)
 	-- stylua: ignore
 	if require("beast.libs.bigfile").disabled(buf, "indent") then return true end
+	-- drawn markdown has its own bars and blocks (beast.libs.markdown)
+	-- stylua: ignore
+	if vim.b[buf].beast_markdown then return true end
 	return excluded_filetypes[vim.bo[buf].filetype or ""] == true or vim.bo[buf].buftype ~= ""
 end
 

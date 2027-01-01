@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: markdown drawing</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1c1b19;--muted:#6b675f;--line:#dcd8cf;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#121214;--fg:#e6e3dc;--muted:#9a968d;--line:#34343a;--card:#1c1c20}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:24px 16px 80px}
+section{margin:36px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+.muted{color:var(--muted)}
+.term{background:#1a1a1a;color:#e0e0e0;border-radius:8px;border:1px solid #2a2a2e;padding:12px 14px;font:13px/1.45 "JetBrains Mono",Menlo,"Symbols Nerd Font Mono","JetBrainsMono Nerd Font","JetBrainsMono NF",monospace;overflow-x:auto;white-space:pre;margin:6px 0}
+.b{font-weight:700}.i{font-style:italic}.u{text-decoration:underline}.st{text-decoration:line-through}
+.pr{color:#7aa2f7}.mu{color:#888}.wa{color:#e0af68}.ok{color:#9ece6a}
+.cur{background:#e0e0e0;color:#1a1a1a}
+.code{background:#101010;margin-right:2ch;padding:0 1ch;white-space:pre;min-width:44ch}
+.label{text-align:right}
+.pu{color:#bb9af7}.er{color:#f7768e}
+.ex{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 8px;margin:8px 0}.ex>div{min-width:0}.src{color:#a9a9a9;border-style:dashed}.note{grid-column:1/-1;font-size:13px}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.pair>div{min-width:0}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+.wrap{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+<header data-spec="summary">
+<h1>Markdown drawing in BeastVim</h1>
+<p>Markdown reads the way a BeastChat reply does. BeastVim draws it itself and drops the markview plugin.</p>
+<p class="muted">The panels below are hand-made mockups, not recordings: the feature does not exist yet. Click any block to leave a note.</p>
+</header>
+
+<section data-spec="problem"><h2>Why</h2>
+<p>Marks such as <code>##</code>, <code>**</code>, fences and pipes get in the way of reading. The outside plugin that tidies them is buggy and outside your control. Neovim 0.13 now wraps lines by what is visible, which makes doing this ourselves practical.</p></section>
+
+<section data-spec="target-behavior"><h2>Reading</h2>
+<div class="term"><span class="pr b">󰼏  </span><span class="pr b u">Set it up</span>
+
+Read <span class="pr u">the guide (https://example.com/guide)</span>.  <span class="mu st">Old note</span>
+
+<span class="pr b">󰎨  Steps</span>
+
+<span class="pr">1.</span> Clone it
+<span class="pr">2.</span> Configure it
+   <span class="pr">a.</span> Copy the sample file
+   <span class="pr">b.</span> Set <span class="wa">APP_NAME</span>
+      <span class="pr">i.</span> Only the first time
+<span class="pr">-</span> ☐ Unchecked task
+<span class="pr">-</span> ☑ Checked task
+
+<span class="mu">│ <span class="i">Note: restart the editor.</span></span>
+<span class="mu">│ │ <span class="i">Nested quote</span></span>
+
+<span class="mu">──────────────────────────</span>
+
+<span class="mu">┌─────────┬───────────────────────┐</span>
+<span class="mu">│</span> <span class="pr b">Part</span>    <span class="mu">│</span> <span class="pr b">State</span>                 <span class="mu">│</span>
+<span class="mu">├─────────┼───────────────────────┤</span>
+<span class="mu">│</span> Editor  <span class="mu">│</span> ready                 <span class="mu">│</span>
+<span class="mu">├─────────┼───────────────────────┤</span>
+<span class="mu">│</span> Plugins <span class="mu">│</span> installs on first run <span class="mu">│</span>
+<span class="mu">└─────────┴───────────────────────┘</span>
+<div class="code"><div class="label"><span class="ok">■ Shell</span></div><span class="pr">git</span> clone https://example.com/repo.git
+APP_NAME=Beast <span class="pr">nvim</span>
+ </div></div>
+</section>
+
+<section data-spec="typing"><h2>Typing or selecting: the whole file is raw</h2>
+<div class="term"># Set it up
+
+Read [the guide](https://example.com/guide).<span class="cur"> </span>
+
+## Steps
+
+| Part   | State |
+| ------ | ----- |
+| Editor | ready |</div>
+<p class="muted">Insert, replace, visual and select mode. Markdown is drawn only in normal mode (and in previews). <code>:</code>, <code>/</code> and a pending <code>d</code> or <code>y</code> keep it drawn so nothing flashes. Your line stays at the same height on screen.</p>
+</section>
+
+<section data-spec="long-lines"><h2>Long lines and wrapping</h2>
+<div class="pair"><div><b>markview today, wrap on</b> <span class="muted">(captured from the real editor)</span><div class="term">- a long list item that has to wrap onto a s
+ec      ond row because the window is narrow ind
+eed
+
+▋ a long quoted line that has to wrap onto a sec
+on▋ d row because the window is narrow indeed
+
+| Name | Description |
+|------|-------------|
+| one | a long description that cannot fit insid
+e this narrow window at all |</div></div>
+<div><b>BeastVim</b> <span class="muted">(mockup)</span><div class="term">- a long list item that has to wrap onto a
+  second row because the window is narrow indeed
+
+│ a long quoted line that has to wrap onto a
+│ second row because the window is narrow indeed
+
+| Name | Description |
+|------|-------------|
+| one | a long description that cannot fit inside
+this narrow window at all |</div></div></div>
+<p>markview guesses where rows break and gets it wrong, so indents and bars land inside words; wide tables lose their borders. BeastVim never guesses: the editor's own wrapping places them. A small prototype showed this works for lists and quotes.</p>
+<div class="wrap"><table><tr><th>Element</th><th>When wrapped</th></tr>
+<tr><td>Paragraph</td><td>Breaks between words</td></tr>
+<tr><td>List, task</td><td>Lines up under the item's text</td></tr>
+<tr><td>Quote, callout</td><td>Bar on every row</td></tr>
+<tr><td>Code block</td><td>Keeps background and left padding</td></tr>
+<tr><td>Table too wide</td><td>Stays as source and wraps</td></tr></table></div>
+<div class="card" data-spec="decision-wrap"><b>Decision: wrapping in markdown windows</b><br>
+◉ <b>Turn it on</b> (recommended): your BeastVim default is off, which cuts long paragraphs. <code>:set nowrap</code> is respected, and then wide tables are drawn in full and scroll sideways.<br>
+○ Keep your default (off) and let you turn it on.</div></section>
+
+<section data-spec="elements"><h2>Syntax by syntax</h2><p>Left is what you write, right is what you see. Colors come from your colorscheme; these are examples.</p>
+<div data-spec="syntax-headings"><h3>Headings</h3><p>Each starts with its level number icon, the same ones markview uses.</p>
+<div class="ex" data-spec="syntax-headings-1"><div class="term src"># Level 1</div><div class="term"><span class="pr b">󰼏  </span><span class="pr b u">Level 1</span></div><div class="muted note">bold, blue, underlined</div></div>
+<div class="ex" data-spec="syntax-headings-2"><div class="term src">## Level 2
+### Level 3
+#### Level 4
+##### Level 5
+###### Level 6</div><div class="term"><span class="pr b">󰎨  Level 2</span>
+<span class="pr b">󰼑  Level 3</span>
+<span class="pr b">󰎲  Level 4</span>
+<span class="pr b">󰼓  Level 5</span>
+<span class="pr b">󰎴  Level 6</span></div><div class="muted note">levels 2 to 6 differ only by their number</div></div>
+<div class="ex" data-spec="syntax-headings-3"><div class="term src">## Closed heading ##
+
+## With `code` and *stress* ##</div><div class="term"><span class="pr b">󰎨  Closed heading</span>
+
+<span class="pr b">󰎨  With code and </span><span class="pr b i">stress</span></div><div class="muted note">closing # hidden; code takes the heading color</div></div>
+<div class="ex" data-spec="syntax-headings-4"><div class="term src">Title
+=====
+
+Section
+-------</div><div class="term"><span class="pr b">󰼏  </span><span class="pr b u">Title</span>
+
+
+<span class="pr b">󰎨  Section</span>
+</div><div class="muted note">underline style: the underline row is left blank</div></div>
+</div>
+<div data-spec="syntax-text"><h3>Text styles</h3>
+<div class="ex" data-spec="syntax-text-1"><div class="term src">**bold**  __bold__</div><div class="term"><span class="b">bold</span>  <span class="b">bold</span></div></div>
+<div class="ex" data-spec="syntax-text-2"><div class="term src">*italic*  _italic_</div><div class="term"><span class="i">italic</span>  <span class="i">italic</span></div></div>
+<div class="ex" data-spec="syntax-text-3"><div class="term src">***bold italic***</div><div class="term"><span class="b i">bold italic</span></div></div>
+<div class="ex" data-spec="syntax-text-4"><div class="term src">~~struck~~  ~5 min</div><div class="term"><span class="mu st">struck</span>  ~5 min</div><div class="muted note">a single ~ is plain text</div></div>
+<div class="ex" data-spec="syntax-text-5"><div class="term src">`code`  `` a ` b ``</div><div class="term"><span class="wa">code</span>  <span class="wa">a ` b</span></div><div class="muted note">inline code in amber</div></div>
+<div class="ex" data-spec="syntax-text-6"><div class="term src">snake_case_name  2 * 3</div><div class="term">snake_case_name  2 * 3</div><div class="muted note">not emphasis, so unchanged</div></div>
+</div>
+<div data-spec="syntax-characters"><h3>Line breaks, escapes, entities</h3>
+<div class="ex" data-spec="syntax-characters-1"><div class="term src">first line
+second line</div><div class="term">first line
+second line</div><div class="muted note">lines stay as in the file</div></div>
+<div class="ex" data-spec="syntax-characters-2"><div class="term src">break here\
+next line</div><div class="term">break here
+next line</div><div class="muted note">the trailing \ is hidden</div></div>
+<div class="ex" data-spec="syntax-characters-3"><div class="term src">\*not italic\*  \# not a heading</div><div class="term">*not italic*  # not a heading</div><div class="muted note">the escaping \ is hidden</div></div>
+<div class="ex" data-spec="syntax-characters-4"><div class="term src">&amp;amp; &amp;lt; &amp;gt; &amp;quot; &amp;nbsp;|</div><div class="term">&amp; &lt; &gt; " &nbsp;|</div><div class="muted note">these common ones are decoded</div></div>
+<div class="ex" data-spec="syntax-characters-5"><div class="term src">&amp;copy; &amp;#x2713;</div><div class="term">&amp;copy; &amp;#x2713;</div><div class="muted note">other entities are shown as written</div></div>
+</div>
+<div data-spec="syntax-links"><h3>Links and images</h3>
+<div class="ex" data-spec="syntax-links-1"><div class="term src">[guide](https://a.dev/g)</div><div class="term"><span class="pr u">guide (https://a.dev/g)</span></div></div>
+<div class="ex" data-spec="syntax-links-2"><div class="term src">[guide](https://a.dev "Read me")</div><div class="term"><span class="pr u">guide (https://a.dev "Read me")</span></div><div class="muted note">title follows the address</div></div>
+<div class="ex" data-spec="syntax-links-3"><div class="term src">https://a.dev  &lt;https://a.dev&gt;</div><div class="term"><span class="pr u">https://a.dev</span>  <span class="pr u">https://a.dev</span></div><div class="muted note">bare and angle-bracket addresses</div></div>
+<div class="ex" data-spec="syntax-links-4"><div class="term src">&lt;me@a.dev&gt;</div><div class="term"><span class="pr u">me@a.dev</span></div><div class="muted note">email</div></div>
+<div class="ex" data-spec="syntax-links-5"><div class="term src">![logo](logo.png)</div><div class="term"><span class="pr u">logo (logo.png)</span></div><div class="muted note">images are not displayed</div></div>
+<div class="ex" data-spec="syntax-links-6"><div class="term src">[![ci](b.svg)](https://ci.dev)</div><div class="term"><span class="pr u">ci (b.svg) (https://ci.dev)</span></div><div class="muted note">image inside a link</div></div>
+<div class="ex" data-spec="syntax-links-7"><div class="term src">[guide][1]  [guide][]  [guide]
+
+[1]: https://a.dev "Title"</div><div class="term">[guide][1]  [guide][]  [guide]
+
+[1]: https://a.dev "Title"</div><div class="muted note">links by reference and their definitions: as written</div></div>
+</div>
+<div data-spec="syntax-quotes"><h3>Quotes</h3>
+<div class="ex" data-spec="syntax-quotes-1"><div class="term src">&gt; one
+&gt; two</div><div class="term"><span class="mu">│ </span><span class="mu i">one</span>
+<span class="mu">│ </span><span class="mu i">two</span></div><div class="muted note">muted italic behind a gray bar</div></div>
+<div class="ex" data-spec="syntax-quotes-2"><div class="term src">&gt; outer
+&gt; &gt; inner</div><div class="term"><span class="mu">│ </span><span class="mu i">outer</span>
+<span class="mu">│ </span><span class="mu">│ </span><span class="mu i">inner</span></div><div class="muted note">one bar per level</div></div>
+<div class="ex" data-spec="syntax-quotes-3"><div class="term src">&gt; - item with `code`
+&gt; ### Head</div><div class="term"><span class="mu">│ </span><span class="pr">-</span><span class="mu i"> item with </span><span class="wa i">code</span>
+<span class="mu">│ </span><span class="pr b">Head</span></div><div class="muted note">other elements work inside</div></div>
+</div>
+<div data-spec="syntax-callouts"><h3>GitHub callouts (new, not in BeastChat)</h3>
+<div class="ex" data-spec="syntax-callouts-1"><div class="term src">&gt; [!NOTE]
+&gt; Restart after install.</div><div class="term"><span class="pr">│ </span><span class="pr b">● Note</span>
+<span class="pr">│ </span>Restart after install.</div><div class="muted note">blue</div></div>
+<div class="ex" data-spec="syntax-callouts-2"><div class="term src">&gt; [!TIP]
+&gt; Use the picker.</div><div class="term"><span class="ok">│ </span><span class="ok b">✦ Tip</span>
+<span class="ok">│ </span>Use the picker.</div><div class="muted note">green</div></div>
+<div class="ex" data-spec="syntax-callouts-3"><div class="term src">&gt; [!IMPORTANT]
+&gt; Back up first.</div><div class="term"><span class="pu">│ </span><span class="pu b">◆ Important</span>
+<span class="pu">│ </span>Back up first.</div><div class="muted note">purple</div></div>
+<div class="ex" data-spec="syntax-callouts-4"><div class="term src">&gt; [!WARNING]
+&gt; This is slow.</div><div class="term"><span class="wa">│ </span><span class="wa b">▲ Warning</span>
+<span class="wa">│ </span>This is slow.</div><div class="muted note">amber</div></div>
+<div class="ex" data-spec="syntax-callouts-5"><div class="term src">&gt; [!CAUTION]
+&gt; Deletes data.</div><div class="term"><span class="er">│ </span><span class="er b">■ Caution</span>
+<span class="er">│ </span>Deletes data.</div><div class="muted note">red</div></div>
+</div>
+<div data-spec="syntax-lists"><h3>Lists and tasks</h3>
+<div class="ex" data-spec="syntax-lists-1"><div class="term src">- a
+* b
++ c</div><div class="term"><span class="pr">-</span> a
+<span class="pr">-</span> b
+<span class="pr">-</span> c</div><div class="muted note">every bullet shows as -</div></div>
+<div class="ex" data-spec="syntax-lists-2"><div class="term src">1. one
+1. two
+1. three</div><div class="term"><span class="pr">1.</span> one
+<span class="pr">2.</span> two
+<span class="pr">3.</span> three</div><div class="muted note">shows the counted number</div></div>
+<div class="ex" data-spec="syntax-lists-3"><div class="term src">5) five
+6) six</div><div class="term"><span class="pr">5.</span> five
+<span class="pr">6.</span> six</div><div class="muted note">keeps the start number</div></div>
+<div class="ex" data-spec="syntax-lists-4"><div class="term src">1. a
+   1. b
+      1. c
+         1. d</div><div class="term"><span class="pr">1.</span> a
+   <span class="pr">a.</span> b
+      <span class="pr">i.</span> c
+         <span class="pr">1.</span> d</div><div class="muted note">1. then a. then i., then again</div></div>
+<div class="ex" data-spec="syntax-lists-5"><div class="term src">- x
+  1. y</div><div class="term"><span class="pr">-</span> x
+  <span class="pr">1.</span> y</div><div class="muted note">bullets do not count as a level</div></div>
+<div class="ex" data-spec="syntax-lists-6"><div class="term src">- [ ] open
+- [x] done
+- [X] done</div><div class="term"><span class="pr">-</span> ☐ open
+<span class="pr">-</span> ☑ done
+<span class="pr">-</span> ☑ done</div><div class="muted note">tasks</div></div>
+<div class="ex" data-spec="syntax-lists-7"><div class="term src">- [-] half</div><div class="term"><span class="pr">-</span> [-] half</div><div class="muted note">non-standard task marks: as written</div></div>
+</div>
+<div data-spec="syntax-separators"><h3>Separator lines</h3>
+<div class="ex" data-spec="syntax-separators-1"><div class="term src">---
+
+***
+
+___</div><div class="term"><span class="mu">──────────────────────</span>
+
+<span class="mu">──────────────────────</span>
+
+<span class="mu">──────────────────────</span></div><div class="muted note">half the window width. --- right under text is a level 2 heading</div></div>
+</div>
+<div data-spec="syntax-code"><h3>Code blocks</h3>
+<div class="ex" data-spec="syntax-code-1"><div class="term src">```python
+def f(): pass
+```</div><div class="term"><div class="code"><div class="label"><span class="ok">■ Python</span></div><span class="pr">def</span> <span class="pr">f</span>(): <span class="pr">pass</span>
+ </div></div><div class="muted note">fence rows become the label row and bottom row; what is inside stays as written, markdown too</div></div>
+<div class="ex" data-spec="syntax-code-2"><div class="term src">~~~sh title="setup"
+ls
+~~~</div><div class="term"><div class="code"><div class="label"><span class="ok">■ Shell</span> <span class="mu">title="setup"</span></div><span class="pr">ls</span>
+ </div></div><div class="muted note">tildes work too; extra words follow the label</div></div>
+<div class="ex" data-spec="syntax-code-3"><div class="term src">```
+plain text
+```</div><div class="term"><div class="code"><div class="label"> </div>plain text
+ </div></div><div class="muted note">no language: no label</div></div>
+<div class="ex" data-spec="syntax-code-4"><div class="term src">    indented code</div><div class="term"><div class="code">indented code</div></div><div class="muted note">indented 4 spaces: background only</div></div>
+</div>
+<div data-spec="syntax-tables"><h3>Tables</h3>
+<div class="ex" data-spec="syntax-tables-1"><div class="term src">| L | C | R |
+|:--|:-:|--:|
+| a | b | c |
+| `x` | **y** | z |</div><div class="term"><span class="mu">┌─────┬─────┬─────┐</span>
+<span class="mu">│</span> <span class="pr b">L</span>   <span class="mu">│</span>  <span class="pr b">C</span>  <span class="mu">│</span>   <span class="pr b">R</span> <span class="mu">│</span>
+<span class="mu">├─────┼─────┼─────┤</span>
+<span class="mu">│</span> a   <span class="mu">│</span>  b  <span class="mu">│</span>   c <span class="mu">│</span>
+<span class="mu">├─────┼─────┼─────┤</span>
+<span class="mu">│</span> <span class="wa">x</span>   <span class="mu">│</span>  <span class="b">y</span>  <span class="mu">│</span>   z <span class="mu">│</span>
+<span class="mu">└─────┴─────┴─────┘</span></div><div class="muted note">styles work in cells; alignment respected</div></div>
+</div>
+<div data-spec="syntax-other"><h3>HTML, footnotes and extensions</h3>
+<div class="ex" data-spec="syntax-other-1"><div class="term src">&lt;kbd&gt;Esc&lt;/kbd&gt; &lt;br&gt;</div><div class="term">&lt;kbd&gt;Esc&lt;/kbd&gt; &lt;br&gt;</div><div class="muted note">HTML is shown as written</div></div>
+<div class="ex" data-spec="syntax-other-2"><div class="term src">&lt;!-- hidden note --&gt;</div><div class="term"><span class="mu">&lt;!-- hidden note --&gt;</span></div><div class="muted note">comments are muted</div></div>
+<div class="ex" data-spec="syntax-other-3"><div class="term src">Text[^1]
+
+[^1]: The note.</div><div class="term">Text[^1]
+
+[^1]: The note.</div><div class="muted note">footnotes: as written</div></div>
+<div class="ex" data-spec="syntax-other-4"><div class="term src">$E = mc^2$  :smile:  [[wiki]]</div><div class="term">$E = mc^2$  :smile:  [[wiki]]</div><div class="muted note">math, emoji names, wiki links: as written</div></div>
+</div>
+</section>
+
+
+<section data-spec="front-matter"><h2>Front matter</h2>
+<p>The header at the very top of a file, between <code>---</code> (YAML) or <code>+++</code> (TOML). Drawn like a code block, so it reads as data and not as text.</p>
+<div class="ex"><div class="term src">---
+name: markdown-init
+description: Draw markdown
+tags: [ui, docs]
+---
+
+# Title</div><div class="term"><div class="code"><div class="label"> </div><span class="pr">name</span>: markdown-init
+<span class="pr">description</span>: Draw markdown
+<span class="pr">tags</span>: [ui, docs]
+ </div>
+<span class="pr b">󰼏  </span><span class="pr b u">Title</span></div></div>
+<ul><li>Only on the first line of the file; lower down <code>---</code> is a separator.</li><li>Without a closing line it is not front matter.</li><li>Nothing inside is read as markdown.</li></ul>
+<details><summary>Alternative not chosen: a key/value table</summary><div class="term"><span class="mu">┌─────────────┬───────────────┐</span>
+<span class="mu">│</span> <span class="pr">name</span>        <span class="mu">│</span> markdown-init <span class="mu">│</span>
+<span class="mu">├─────────────┼───────────────┤</span>
+<span class="mu">│</span> <span class="pr">description</span> <span class="mu">│</span> Draw markdown <span class="mu">│</span>
+<span class="mu">└─────────────┴───────────────┘</span></div>Lists and long values fit badly. Leaving it as written is the other option.</details></section>
+
+<section data-spec="scenarios"><h2>Scenarios</h2>
+<div class="card" data-spec="scenario-1"><b>1. Open and read</b><ol><li>Open README.md: it is drawn; the file is not changed.</li><li>Move with j/k: nothing jumps or turns raw.</li></ol></div>
+<div class="card" data-spec="scenario-2"><b>2. Edit or select</b><ol><li>Press <code>i</code>: the whole file turns raw, the cursor line does not move on screen.</li><li>Type and move: all stays raw.</li><li>Press Esc: all drawn.</li><li>Press <code>v</code>, <code>V</code> or Ctrl-V: all raw; yank or Esc draws it again.</li></ol></div>
+<div class="card" data-spec="scenario-3"><b>3. Splits</b><ol><li>Same file in two splits: both raw while you type, both drawn after Esc.</li><li>Typing in a non-markdown split leaves the markdown one drawn.</li></ol></div>
+<div class="card" data-spec="scenario-4"><b>4. Table wider than the window</b><ol><li>It stays as source and wraps; narrower tables are drawn.</li><li>Widen the window: it is drawn.</li><li><code>:set nowrap</code>: drawn in full, scroll sideways.</li></ol></div>
+<div class="card" data-spec="scenario-5"><b>5. Pull request or issue preview</b> (GitHub and GitLab)<br>Description and comments are drawn; header fields look as today. Moving to another item shows no flash of raw marks.</div>
+<div class="card" data-spec="scenario-6"><b>6. Half-written markdown</b><br>An unclosed <code>**</code> shows as typed. An unclosed fence makes the rest of the file code until you close it. No errors.</div>
+</section>
+
+<section data-spec="behavior-rules"><h2>Rules</h2><ul>
+<li>Markdown windows wrap between words; another file in the same window gets its old setting back.</li>
+<li>Only the display changes. Save, copy, search and edit use the real text.</li>
+<li>Search can match hidden marks; you will not see that match until you switch to raw.</li>
+<li>Numbered lists show the counted number: source <code>1. 1. 1.</code> reads <code>1. 2. 3.</code></li>
+<li>File indentation is kept.</li>
+<li>Quotes and lists nest; code and tables work inside both; wrapped quote lines keep the bar.</li>
+<li>Labels: JavaScript, TypeScript, Python, Shell, else the fence word; extra words follow.</li>
+<li>Table alignment marks are respected (BeastChat always aligns left).</li>
+<li>Anything else (HTML, footnotes, link references, math) is shown as written.</li>
+<li>The finder preview of a markdown file is drawn too. Big files are not.</li>
+<li>Other files shown in the same window look as before.</li>
+</ul></section>
+
+<section data-spec="success-criteria"><h2>Done means</h2><ul style="list-style:'☐ '">
+<li>Every element looks right in each bundled colorscheme.</li>
+<li>Switching colorscheme recolors at once.</li>
+<li>Typing or selecting shows the whole file raw; normal mode draws it again without the view jumping.</li><li>Every syntax example and front matter look as shown.</li>
+<li>A 1,000 line file feels as fast as plain text.</li>
+<li>Resizing refits tables, separators and code backgrounds.</li>
+<li>A table or code block on the first or last line is drawn completely.</li>
+<li>GitHub and GitLab previews are drawn.</li>
+<li>No indent or bar ever lands inside a word, at any width.</li>
+<li>markview is gone from the plugin list.</li>
+</ul></section>
+
+<section data-spec="out-of-scope"><h2>Not in this version</h2><ul>
+<li>Wrapping text inside cells of a wide table (large and fragile in an editable file).</li>
+<li>A command or key to turn drawing off and on. Say so if you want it.</li>
+<li>Inline images.</li>
+<li>Hover and completion documentation popups.</li>
+<li>Math and diagrams.</li>
+</ul></section>
+</main>
+</body>
+</html>

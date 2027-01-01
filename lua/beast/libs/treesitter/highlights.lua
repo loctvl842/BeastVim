@@ -136,7 +136,7 @@ function M.get()
 		["@markup.link.label.symbol"] = { fg = p.accent2, underline = true },
 		["@markup.link.url"] = { fg = p.accent2, underline = true },
 		["@markup.raw"] = { fg = p.accent3 },
-		["@markup.raw.markdown_inline"] = { fg = p.accent3, bg = p.dark1 },
+		["@markup.raw.markdown_inline"] = { fg = p.text, bg = p.dimmed5 },
 		["@markup.list"] = { fg = p.text },
 		["@markup.list.checked"] = { fg = p.text },
 		["@markup.list.unchecked"] = { fg = p.text },

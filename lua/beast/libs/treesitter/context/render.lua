@@ -59,9 +59,8 @@ end
 ---@param row integer
 ---@param col integer
 ---@param opts vim.api.keyset.set_extmark
----@param ns0? integer
-local function add_extmark(bufnr, row, col, opts, ns0)
-	pcall(api.nvim_buf_set_extmark, bufnr, ns0 or ns, row, col, opts)
+local function add_extmark(bufnr, row, col, opts)
+	pcall(api.nvim_buf_set_extmark, bufnr, ns, row, col, opts)
 end
 
 --- Float rows (0-based) that are the first row of a closed fold in `winid`.
@@ -262,15 +261,16 @@ local function highlight_contexts(bufnr, ctx_bufnr, contexts)
 end
 
 --- Copy core (`nvim.*`) extmarks (diagnostics underlines, LSP semantic tokens,
---- inlay hints, …) from the source buffer onto the matching context rows.
+--- inlay hints, …) and the marks that draw markdown from the source buffer onto the matching
+--- context rows. They go into this lib's namespace, so the next render replaces them.
 ---@param bufnr integer
 ---@param ctx_bufnr integer
 ---@param contexts Range4[]
 local function copy_extmarks(bufnr, ctx_bufnr, contexts)
-	local core_ns = {} ---@type table<integer, true>
+	local copied = {} ---@type table<integer, true>
 	for name, id in pairs(api.nvim_get_namespaces()) do
-		if vim.startswith(name, "nvim.") then
-			core_ns[id] = true
+		if vim.startswith(name, "nvim.") or name == "beast.libs.markdown" then
+			copied[id] = true
 		end
 	end
 
@@ -282,7 +282,9 @@ local function copy_extmarks(bufnr, ctx_bufnr, contexts)
 		for _, mark in ipairs(marks) do
 			local row, col = mark[2], mark[3]
 			local opts = mark[4] --[[@as vim.api.keyset.extmark_details]]
-			if core_ns[opts.ns_id] then
+			-- the range ends before column 0 of the next row, which is not part of the header
+			local past = row == cerow and cecol == 0
+			if copied[opts.ns_id] and not past then
 				local end_row, end_col = nil, opts.end_col
 				if opts.end_row then
 					local mend_row = opts.end_row
@@ -308,7 +310,7 @@ local function copy_extmarks(bufnr, ctx_bufnr, contexts)
 					hl_mode = opts.hl_mode,
 					line_hl_group = opts.line_hl_group,
 					conceal = opts.conceal,
-				}, opts.ns_id)
+				})
 			end
 		end
 		offset = offset + range_height(context)
@@ -452,6 +454,9 @@ function M.open(winid, ranges, lines, force_hl)
 	if not st.content or not st.content:is_valid() then
 		return
 	end
+
+	-- marks that hide text do so in the header as they do in the source window
+	View.win.wo(st.content.win, "conceallevel", vim.wo[winid].conceallevel)
 
 	local ctx_bufnr = st.content.buf
 	local changed = set_lines(ctx_bufnr, lines)

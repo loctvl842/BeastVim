@@ -24,7 +24,7 @@ M.enabled = false
 local augroup
 
 -- Events that should refresh highlights (not just text) of the open float.
-local FORCE_HL_EVENTS = { DiagnosticChanged = true, LspRequest = true }
+local FORCE_HL_EVENTS = { DiagnosticChanged = true, LspRequest = true, User = true }
 
 -- ===========================================================================
 -- THROTTLE
@@ -39,7 +39,7 @@ local FORCE_HL_EVENTS = { DiagnosticChanged = true, LspRequest = true }
 local function throttle_by_id(fn)
 	local timers = {} ---@type table<integer, uv.uv_timer_t>
 	local scheduled = {} ---@type table<integer, true?>
-	local waiting = {} ---@type table<integer, true?>
+	local waiting = {} ---@type table<integer, any[]?> arguments of the trailing call
 
 	local function run(id, ...)
 		local args = { ... }
@@ -49,9 +49,10 @@ local function throttle_by_id(fn)
 				timers[id] = timers[id] or assert(vim.uv.new_timer())
 				timers[id]:start(150, 0, function()
 					scheduled[id] = nil
-					if waiting[id] then
+					local trailing = waiting[id]
+					if trailing then
 						waiting[id] = nil
-						run(id)
+						run(id, unpack(trailing))
 					elseif timers[id] and not timers[id]:is_closing() then
 						timers[id]:stop()
 						timers[id]:close()
@@ -60,8 +61,9 @@ local function throttle_by_id(fn)
 				end)
 				fn(id, unpack(args))
 			end)
-		elseif timers[id] and timers[id]:get_due_in() > 0 then
-			waiting[id] = true
+		elseif not (waiting[id] and waiting[id][1]) then
+			-- a call that asks for new highlights is not replaced by one that does not
+			waiting[id] = args
 		end
 	end
 
@@ -193,6 +195,11 @@ function M.enable()
 	au({ "WinScrolled", "CursorMoved", "BufEnter", "WinEnter", "VimResized", "WinResized" }, function(args)
 		update(args.event)
 	end)
+
+	-- the marks that draw a markdown buffer were built or removed
+	au("User", function(args)
+		update(args.event)
+	end, { pattern = "BeastMarkdownDrawn" })
 
 	au("OptionSet", function(args)
 		if args.match == "number" or args.match == "relativenumber" then

@@ -72,12 +72,9 @@ end
 --- `packer.lazy()` (`state.libs`).
 ---
 --- Lib dependencies are load-bearing where a plugin samples ambient highlight
---- state once at init and never refreshes it. markview derives every
---- `MarkviewPalette*` group from `@markup.heading` at setup time and
---- `markview/highlights.lua` refuses to overwrite a group that already
---- exists, so `beast.theme` must have refreshed the palette before markview
---- loads; otherwise the frozen palette is whatever the colorscheme left
---- behind, which varies with startup ordering.
+--- state once at init and never refreshes it: it must depend on `beast.theme`
+--- so the palette is refreshed first, or what it freezes is whatever the
+--- colorscheme left behind, which varies with startup ordering.
 ---
 --- An unknown name is reported rather than silently ignored: `packadd` on a
 --- lib name used to fail with an opaque error, and a typo'd dependency would

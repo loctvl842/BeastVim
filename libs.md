@@ -10,6 +10,7 @@
 - [x] indent
 - [x] key
 - [x] lsp
+- [x] markdown
 - [x] notify
 - [x] packer
 - [x] scroll
