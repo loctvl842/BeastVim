@@ -50,9 +50,9 @@ Read the guide (https://example.com/guide).      <- link blue, underlined
 │ Plugins   │ installs on first run │
 └───────────┴───────────────────────┘
 
-░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░■ Shell░░  <- darker background,
-░git clone https://example.com/repo.git░░░░░░░░░░░     ends 2 columns before
-░APP_NAME=Beast nvim░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░     the right edge
+░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░■ Shell░  <- darker background,
+░git clone https://example.com/repo.git░░░░░░░░░░░     fills the window's
+░APP_NAME=Beast nvim░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░     width
 ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 ```
 
@@ -70,7 +70,7 @@ Back in normal mode the whole file is drawn again. Markdown is only drawn in nor
 
 ## The look, syntax by syntax
 
-Colors come from the active colorscheme; the color names below are the roles. In a drawn code or front matter block the whole block has a darker background that ends 2 columns before the right edge.
+Colors come from the active colorscheme; the color names below are the roles. In a drawn code or front matter block the whole block has a background of its own that fills the window's width.
 
 ### Headings
 

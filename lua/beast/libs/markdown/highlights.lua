@@ -22,7 +22,7 @@ function M.get()
 		Marker = { fg = primary },
 		Code = { fg = p.yellow },
 		CodeBlock = { bg = darker },
-		CodeGap = { fg = p.text, bg = background },
+		FrontMatter = { bg = p.dimmed5 },
 		CodeLabel = { fg = p.green, bg = darker },
 		CodeExtra = { fg = p.dimmed3, bg = darker },
 		Strike = { fg = p.dimmed3, strikethrough = true },

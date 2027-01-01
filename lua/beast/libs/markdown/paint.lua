@@ -18,13 +18,6 @@ function painters.rule(ns, buf, row, spot, width)
 	overlay(ns, buf, row, spot.col, { { ("─"):rep(math.floor(width / 2)), "BeastMarkdownBorder" } })
 end
 
-function painters.margin(ns, buf, row, spot, width)
-	-- only where no text is: a longer line keeps its background to the edge
-	if spot.text <= width - 2 then
-		overlay(ns, buf, row, width - 2, { { "  ", "BeastMarkdownCodeGap" } })
-	end
-end
-
 function painters.label(ns, buf, row, spot, width)
 	local chunks = { { spot.label, "BeastMarkdownCodeLabel" } }
 	if spot.extra ~= "" then
@@ -34,8 +27,8 @@ function painters.label(ns, buf, row, spot, width)
 	for _, chunk in ipairs(chunks) do
 		used = used + vim.fn.strdisplaywidth(chunk[1])
 	end
-	-- one column of padding inside the margin
-	overlay(ns, buf, row, math.max(0, width - 3 - used), chunks)
+	-- one column of padding, as on the left of the code
+	overlay(ns, buf, row, math.max(0, width - 1 - used), chunks)
 end
 
 ---@param ns integer

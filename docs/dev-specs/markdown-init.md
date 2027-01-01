@@ -50,7 +50,7 @@ A lib that turns parse trees into a list of marks (pure, testable), applies it i
 | # | Difference | Why | Alternative |
 |---|---|---|---|
 | D1 | Wrapped rows of a code line start at the line's own indent, without the 1-column padding | No correct way without guessing wrap positions | Drop left padding on all rows |
-| D2 | The 2-column right margin of code backgrounds applies to lines that fit; longer lines reach the edge | Covering the margin would hide text | Full width always |
+| D2 | Code and front matter backgrounds fill the window's width (changed after testing: a 2-column margin on lines that fit left a ragged edge next to wrapped lines) | Neovim cannot wrap early to keep a margin free | 2-column margin on lines that fit |
 | D3 | A wrapped numbered item can be a column or two off when the drawn number is wider (`iii.` for `3.`) | Indent is computed from the file's text | Do not use letters and roman numerals |
 | D4 | With splits of different widths, a table is drawn only if it fits the narrowest wrapping window | Table marks belong to the buffer | Private API |
 | D5 | Drawn: normal files and the finder preview. Other scratch windows (hover, popups) are untouched | Hover is out of scope and also uses `filetype=markdown` | - |
@@ -62,7 +62,7 @@ A lib that turns parse trees into a list of marks (pure, testable), applies it i
 - New `.../config.lua` - read-only proxy: heading icons, code labels, bullet and task glyphs.
 - New `.../queries.lua` - the conceal directive and query override.
 - New `.../build/init.lua`, `inline.lua`, `block.lua`, `code.lua`, `table.lua` - pure: `(buf, range, opts) -> marks[]`.
-- New `.../paint.lua` - decoration provider for window-width marks (separator, code margin, code label), ephemeral overlays only.
+- New `.../paint.lua` - decoration provider for window-width marks (separator, code label), ephemeral overlays only.
 - New `.../highlights.lua` (`BeastMarkdown*`), `.../health.lua`.
 - Modified `lua/beast/init.lua` - `packer.lazy("beast.libs.markdown", { filetype = "markdown" })`.
 - Modified `lua/beast/hl_reload.lua` - register highlights.
@@ -120,7 +120,7 @@ Work happens in `~/.config/BeastVim-markdown` on `feat/markdown`, one PR, one co
 
 ## Phase 3: Code blocks and front matter
 1. **Blocks** (File: `build/code.lua`) - line background, hidden fences, indented code, YAML/TOML front matter without label, unclosed fences. Risk: Medium.
-2. **Label and margin** (File: `paint.lua`) - language label, extra words, 2-column margin, left padding, quote and list offsets. Risk: Medium.
+2. **Label and margin** (File: `paint.lua`) - language label, extra words, left padding, quote and list offsets. Risk: Medium.
 
 ## Phase 4: Tables
 1. **Layout** (File: `build/table.lua`)

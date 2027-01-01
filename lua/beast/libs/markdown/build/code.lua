@@ -1,5 +1,5 @@
 --- Code blocks and front matter: a background of their own, the fences turned into a label row
---- and a bottom row. What depends on the window (label, right margin) is left as spots.
+--- and a bottom row. The label depends on the window's width: it is left as a spot.
 local config = require("beast.libs.markdown.config")
 
 local M = {}
@@ -15,7 +15,9 @@ end
 ---@param row integer
 ---@param col integer where the block starts on the row
 ---@param pad boolean one column of padding before the text
-local function background(ctx, row, col, pad)
+---@param hl? string the background's group
+local function background(ctx, row, col, pad, hl)
+	hl = hl or "BeastMarkdownCodeBlock"
 	local line = ctx:line(row)
 	local chunks = {}
 	-- a blank line may stop before the column of its list or quote
@@ -24,13 +26,12 @@ local function background(ctx, row, col, pad)
 		col = #line
 	end
 	if pad then
-		chunks[#chunks + 1] = { " ", "BeastMarkdownCodeBlock" }
+		chunks[#chunks + 1] = { " ", hl }
 	end
 	if #chunks > 0 then
 		ctx:inline(row, col, chunks)
 	end
-	ctx:add(row, col, { end_row = row + 1, end_col = 0, hl_group = "BeastMarkdownCodeBlock", hl_eol = true, priority = 110 })
-	ctx:spot(row, { kind = "margin", col = 0, text = vim.fn.strdisplaywidth(line) + (pad and 1 or 0) })
+	ctx:add(row, col, { end_row = row + 1, end_col = 0, hl_group = hl, hl_eol = true, priority = 110 })
 end
 
 ---@param ctx Beast.Markdown.Context
@@ -77,7 +78,7 @@ end
 function M.front_matter(ctx, node)
 	local first, col, last = rows_of(node)
 	for row = first, last do
-		background(ctx, row, col, true)
+		background(ctx, row, col, true, "BeastMarkdownFrontMatter")
 		if row == first or row == last then
 			ctx:conceal(row, col, #ctx:line(row))
 		else

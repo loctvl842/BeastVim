@@ -3,7 +3,6 @@
 ---@class Beast.Markdown.Spot
 ---@field kind string
 ---@field col integer screen column in the text area
----@field text? integer `margin`: display width of the line
 ---@field label? string
 ---@field extra? string
 

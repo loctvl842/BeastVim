@@ -2,9 +2,9 @@ local t = require("test.testutil")
 local n = require("test.helper").n
 local m = require("test.libs.markdown.helper")
 
---- A row ending in a right aligned label, in a 30 column window with the 2 column margin.
+--- A row ending in a right aligned label, in a 30 column window.
 local function labelled(label)
-	return (" "):rep(30 - 2 - 1 - vim.fn.strdisplaywidth(label)) .. label
+	return (" "):rep(30 - 1 - vim.fn.strdisplaywidth(label)) .. label
 end
 
 t.describe("markdown code blocks and front matter", function()
@@ -38,12 +38,21 @@ t.describe("markdown code blocks and front matter", function()
 		t.eq(true, n.exec_lua("return vim.fn.screenattr(3, 20) ~= vim.fn.screenattr(1, 20)"))
 	end)
 
-	t.it("leaves two columns free at the right of a line that fits", function()
-		m.open({ "```sh", "ls", "```" })
-		m.rows()
-		local attrs = n.exec_lua("return { vim.fn.screenattr(2, 28), vim.fn.screenattr(2, 29), vim.fn.screenattr(2, 1) }")
-		t.eq(true, attrs[1] == attrs[3])
-		t.eq(true, attrs[2] ~= attrs[1])
+	t.it("has one straight right edge, with short and wrapped lines alike", function()
+		m.open({ "```sh", "ls", ("abcd "):rep(12), "```", "after" })
+		local rows = m.rows()
+		t.eq("after", rows[#rows])
+		local edge, outside = n.exec_lua(function(count)
+			local attrs = {}
+			for row = 1, count - 1 do
+				attrs[row] = vim.fn.screenattr(row, vim.o.columns)
+			end
+			return attrs, vim.fn.screenattr(count, vim.o.columns)
+		end, #rows)
+		for row = 1, #rows - 1 do
+			t.eq(edge[1], edge[row])
+		end
+		t.neq(outside, edge[1])
 	end)
 
 	t.it("never covers text of a line that wraps", function()
