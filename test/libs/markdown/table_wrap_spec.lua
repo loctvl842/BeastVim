@@ -144,4 +144,82 @@ t.describe("markdown tables wider than the window", function()
 		t.eq(before, cursor())
 		t.eq(DRAWN[4], m.rows()[before[2]])
 	end)
+
+	t.describe("a tall row", function()
+		local BELOW =
+			{ "│ a  │ the quick brown fox  │  1 │", "│    │ jumps over the lazy  │    │", "│    │ dog                  │    │" }
+
+		---@param lines string[] after the table
+		local function open(lines)
+			m.clear(34, 8)
+			local all = {}
+			for i = 1, 20 do
+				all[i] = "line " .. i
+			end
+			-- the tall row is line 24, the last of the table
+			vim.list_extend(all, { TABLE[1], TABLE[2], TABLE[4], TABLE[3] })
+			m.open(vim.list_extend(all, lines))
+		end
+
+		--- The last `count` rows of the screen.
+		local function bottom(count)
+			local rows = m.rows()
+			return vim.list_slice(rows, #rows - count + 1)
+		end
+
+		local function view()
+			return n.exec_lua(function()
+				vim.cmd("redraw!")
+				local v = vim.fn.winsaveview()
+				return { v.lnum, v.topline, v.topfill }
+			end)
+		end
+
+		t.it("is shown whole when the cursor moves down onto it at the bottom", function()
+			open({ "", "after" })
+			-- the first screen row of line 24 is the last of the window
+			n.feed("23Gzb<C-e>")
+			t.eq(BELOW[1], bottom(1)[1])
+			n.feed("j")
+			t.eq(
+				{ BELOW[1], BELOW[2], BELOW[3], "└────┴──────────────────────┴────┘" },
+				bottom(4)
+			)
+			t.eq(24, view()[1])
+		end)
+
+		t.it("is shown whole at the end of the file", function()
+			open({})
+			n.feed("G")
+			t.eq(
+				{ BELOW[1], BELOW[2], BELOW[3], "└────┴──────────────────────┴────┘" },
+				bottom(4)
+			)
+		end)
+
+		t.it("does not undo scrolling by hand", function()
+			open({ "", "1", "2", "3", "4", "5", "6", "7", "8" })
+			-- from below the table, so the cursor is pushed up onto the tall row at the bottom, in a window
+			-- small enough to cut it off
+			n.exec_lua("vim.api.nvim_win_set_height(0, 5)")
+			n.feed("30Gzt")
+			local passed = false
+			for _ = 1, 14 do
+				local before = view()
+				n.feed("<C-y>")
+				local after = view()
+				t.eq(true, after[2] < before[2] or after[3] > before[3])
+				passed = passed or after[1] == 24
+			end
+			t.eq(true, passed)
+		end)
+
+		t.it("starts at the top of a window it does not fit in", function()
+			open({ "", "after" })
+			n.exec_lua("vim.api.nvim_win_set_height(0, 3)")
+			n.feed("gg")
+			n.feed("24G")
+			t.eq({ 24, 24, 0 }, view())
+		end)
+	end)
 end)

@@ -6,6 +6,7 @@ local build = require("beast.libs.markdown.build")
 local config = require("beast.libs.markdown.config")
 local paint = require("beast.libs.markdown.paint")
 local queries = require("beast.libs.markdown.queries")
+local scroll = require("beast.libs.markdown.scroll")
 
 local ns = api.nvim_create_namespace("beast.libs.markdown")
 local log = Log.get("markdown")
@@ -328,6 +329,9 @@ local function attach(buf)
 		apply_window(win)
 	end
 	sync(buf)
+	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+		scroll.remember(win)
+	end
 end
 
 ---Rebuild, before a redraw, whatever changed in a buffer that is on screen. This is how edits,
@@ -375,6 +379,15 @@ local function ensure_autocmds()
 			end)
 		end,
 	})
+	api.nvim_create_autocmd("CursorMoved", {
+		group = group,
+		callback = function()
+			local buf = api.nvim_get_current_buf()
+			if states[buf] and states[buf].shown then
+				scroll.follow(api.nvim_get_current_win(), ns)
+			end
+		end,
+	})
 	api.nvim_create_autocmd("WinScrolled", {
 		group = group,
 		callback = function()
@@ -390,6 +403,7 @@ local function ensure_autocmds()
 		group = group,
 		callback = function(ev)
 			applied[tonumber(ev.match)] = nil
+			scroll.forget(tonumber(ev.match) --[[@as integer]])
 		end,
 	})
 end
