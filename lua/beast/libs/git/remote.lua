@@ -29,7 +29,11 @@ local PROVIDERS = { "github", "gitlab" }
 
 ---@type table<string, Beast.Git.Remote[]>
 local cache = {}
----@type table<string, fun()[]> callbacks waiting for a root whose `git config` is running
+---@class Beast.Git.RemoteLookup A `git config` that is running for a root
+---@field callbacks fun()[] Waiting for its answer
+---@field stale? boolean Invalidated while running: its output may predate the change
+
+---@type table<string, Beast.Git.RemoteLookup>
 local waiting = {}
 local watching = false
 
@@ -80,6 +84,11 @@ end
 
 ---@param root? string
 function M.invalidate(root)
+	for key, lookup in pairs(waiting) do
+		if not root or key == root then
+			lookup.stale = true
+		end
+	end
 	if root then
 		cache[root] = nil
 	else
@@ -129,6 +138,25 @@ local function store(root, res)
 	end
 	cache[root] = remotes
 	return remotes
+end
+
+--- Run `git config` for `lookup`, again if it was invalidated meanwhile, then answer its callbacks.
+---@param root string
+---@param lookup Beast.Git.RemoteLookup
+local function fetch(root, lookup)
+	vim.system(command(root), { text = true }, function(res)
+		if lookup.stale then
+			lookup.stale = false
+			return vim.schedule(function()
+				fetch(root, lookup)
+			end)
+		end
+		store(root, res)
+		waiting[root] = nil
+		for _, callback in ipairs(lookup.callbacks) do
+			callback()
+		end
+	end)
 end
 
 --- Every remote of the project with a parsable URL, in git config order.
@@ -196,19 +224,13 @@ function M.has_provider_async(name, root, cb)
 		return answer()
 	end
 	if waiting[root] then
-		table.insert(waiting[root], answer)
+		table.insert(waiting[root].callbacks, answer)
 		return
 	end
 	watch()
-	vim.system(command(root), { text = true }, function(res)
-		store(root, res)
-		local callbacks = waiting[root]
-		waiting[root] = nil
-		for _, callback in ipairs(callbacks) do
-			callback()
-		end
-	end)
-	waiting[root] = { answer }
+	local lookup = { callbacks = { answer } } ---@type Beast.Git.RemoteLookup
+	fetch(root, lookup)
+	waiting[root] = lookup
 end
 
 return M

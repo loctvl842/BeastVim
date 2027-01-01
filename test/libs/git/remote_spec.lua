@@ -298,6 +298,24 @@ t.describe("git remote providers", function()
 			)
 		end)
 
+		t.it("a lookup invalidated while git runs is asked again, not cached", function()
+			t.eq(
+				{ {}, 2, { true }, true },
+				n.exec_lua(function()
+					local rm = _G.rm
+					rm.ask("gitlab", "/proj")
+					rm.remote.invalidate("/proj")
+					rm.exits[1](rm.lines("remote.origin.url git@github.com:o/n.git"))
+					vim.wait(500, function()
+						return #rm.exits == 2
+					end, 5)
+					local before = vim.deepcopy(rm.answers)
+					rm.exits[2](rm.lines("remote.origin.url git@gitlab.com:o/n.git"))
+					return { before, rm.spawns, rm.answers, rm.remote.has_provider("gitlab", "/proj") }
+				end)
+			)
+		end)
+
 		t.it("a non-repo answers false", function()
 			t.eq(
 				{ false },
