@@ -114,26 +114,20 @@ If the regression is in *what loads* (rather than *how much each thing costs*), 
 
 ## What's a realistic startup floor for BeastVim?
 
-On Apple Silicon (M1+), wall-clock `nvim --headless +qa` warm:
+Measured on Apple Silicon, warm, Neovim 0.13.0 (2027-01-01):
 
-| Config | Mean |
-|---|---|
-| `nvim --clean` (no config at all) | ~30 ms |
-| LazyVim (default distro) | ~38 ms |
-| BeastVim (this repo) | **~75-80 ms** |
+| Start | BeastVim | LazyVim |
+|---|---|---|
+| `nvim --headless +qa!` (hyperfine, 80 runs) | ~40 ms | ~30 ms |
+| No file, first screen (real terminal, 30 runs) | ~26 ms | ~25 ms |
+| Lua file, first screen (real terminal, 30 runs) | ~39 ms | ~60 ms |
 
-The 35-40 ms gap between BeastVim and LazyVim is **structural, not a bug**. LazyVim's user `init.lua` is 4 lines (`vim.g.lazyvim_picker = "telescope"; require("config.lazy")`), and lazy.nvim defers every plugin to events that don't fire under `+qa`. BeastVim's `require("beast").setup()` does meaningful infrastructure work upfront — global modules, highlights, key system, notify/toast/confirm, statusline, starter, packer with 12+ `packer.lazy()` calls, explorer, git, finder, indent, etc.
+"First screen" is the `first screen update` line of `--startuptime` for an interactive start. Headless runs never attach a UI, so they skip work both configs do later: compare configs in a real terminal too.
 
-A/B test (run 2026-06-05, 30 hyperfine runs each):
+What keeps startup low, and is easy to undo by accident:
 
-| Disabled libs | Mean |
-|---|---|
-| Baseline | 84.7 ms |
-| −statusline | 77.7 ms |
-| −starter | 78.3 ms |
-| −notify+toast | 78.7 ms |
-| −all four | 74.8 ms |
+- `vim.loader.enable()` is the first line of `init.lua` (about 8 ms).
+- Nothing at startup waits on a process. A slow keymap `cond` takes the `done` callback form.
+- `vim.lsp` and `vim.diagnostic` are not loaded before the first screen (`test/libs/lsp/startup_spec.lua`).
 
-Savings don't stack linearly — these libs share infrastructure (`beast.libs.view`, key registration, highlight loads), so removing one doesn't fully eliminate that cost. Realistic gain from fully lazy-loading them: **~10 ms**, putting BeastVim at ~65 ms.
-
-**Treat <100 ms warm as the goal**, not parity with LazyVim. The current ~75 ms is excellent (~50% under the 150 ms warning threshold, and matches what an experienced user perceives as "instant"). Closing the last 35 ms would require gutting the eager infrastructure — not worth the architectural cost.
+The rest of the headless gap is mostly infrastructure BeastVim sets up eagerly (notify, toast, messages, input, select, confirm and the packer), which has to exist before the first message or prompt. **Treat <100 ms warm as the goal**, not headless parity with LazyVim.
