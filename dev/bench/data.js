@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798770599793,
+  "lastUpdate": 1798774031632,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5523,6 +5523,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 40.401652000000006,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e3c31a7ccf8c2cfcec0d74799b1a014204964924",
+          "message": "Merge pull request #48 from loctvl842/perf/startup\n\nperf: cut startup time",
+          "timestamp": "2027-01-01T10:26:49+07:00",
+          "tree_id": "0d05ceee6ef14e24d4a3ee06403dfcf4ff4b6cbc",
+          "url": "https://github.com/loctvl842/BeastVim/commit/e3c31a7ccf8c2cfcec0d74799b1a014204964924"
+        },
+        "date": 1798774030830,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 35.02696449999999,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 33.39575,
             "unit": "ms"
           }
         ]
