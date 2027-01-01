@@ -348,6 +348,15 @@ function M.is_animating(win)
 	return state ~= nil and state.timer ~= nil
 end
 
+--- Take the view of `win` as it is now: a change made to it just before is not animated.
+---@param win integer
+function M.settle(win)
+	local state = states[win]
+	if state and not state.timer then
+		state:update_current()
+	end
+end
+
 ---@return boolean
 function M.is_enabled()
 	return enabled

@@ -103,6 +103,7 @@ end
 
 --- Stop any running animation and restore window options.
 function State:stop()
+	local running = self.timer ~= nil
 	if self.timer then
 		self.timer:stop()
 		if not self.timer:is_closing() then
@@ -111,6 +112,14 @@ function State:stop()
 		self.timer = nil
 	end
 	self:wo()
+	if running then
+		-- whoever held back while the cursor was only passing through can look again. Scheduled: a
+		-- new animation may start right away, and `stop` also runs in the middle of other work.
+		local win = self.win
+		vim.schedule(function()
+			vim.api.nvim_exec_autocmds("User", { pattern = "BeastScrollStopped", data = { win = win } })
+		end)
+	end
 end
 
 return State

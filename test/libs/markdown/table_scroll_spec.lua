@@ -58,4 +58,37 @@ t.describe("markdown tall rows while a scroll is animated", function()
 			t.eq({ keys, true }, { keys, back <= 1 })
 		end
 	end)
+
+	--- Whether the cursor's row of the table is in the window with everything under it.
+	local function shown_whole()
+		return n.exec_lua(function()
+			vim.cmd("redraw!")
+			local lnum = vim.fn.line(".")
+			local ns = vim.api.nvim_get_namespaces()["beast.libs.markdown"]
+			local under = 0
+			for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, ns, { lnum - 1, 0 }, { lnum - 1, -1 }, { details = true })) do
+				if mark[4].virt_lines and not mark[4].virt_lines_above then
+					under = under + #mark[4].virt_lines
+				end
+			end
+			local row = vim.fn.screenpos(0, lnum, 1).row
+			return under > 0 and row > 0 and row + under <= vim.api.nvim_win_get_height(0)
+		end)
+	end
+
+	for _, last in ipairs({ "n", "j" }) do
+		t.it("shows the whole row after a jump and " .. last .. " made while a scroll is still running", function()
+			n.exec_lua("vim.o.scrolloff = 0")
+			n.feed("gg")
+			vim.uv.sleep(600)
+			-- the long rows of the table, one after the other
+			n.feed("/| r[1245] <CR>")
+			for _, key in ipairs({ "n", "n", last }) do
+				vim.uv.sleep(30)
+				n.feed(key)
+			end
+			vim.uv.sleep(900)
+			t.eq(true, shown_whole())
+		end)
+	end
 end)

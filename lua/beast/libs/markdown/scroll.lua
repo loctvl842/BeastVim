@@ -35,7 +35,8 @@ end
 ---The cursor of `win` moved: when it is on another line with rows under it, bring them in view.
 ---@param win integer
 ---@param ns integer
-function M.follow(win, ns)
+---@param stopped? boolean a smooth scroll has just ended: do not animate what this moves
+function M.follow(win, ns, stopped)
 	-- an animation walks the cursor to where the view is going: that was decided before it started
 	local smooth = package.loaded["beast.libs.scroll"]
 	-- stylua: ignore
@@ -72,6 +73,9 @@ function M.follow(win, ns)
 		api.nvim_win_call(win, function()
 			vim.fn.winrestview({ topline = top, topfill = fill })
 		end)
+		if stopped and smooth then
+			smooth.settle(win)
+		end
 	end
 end
 

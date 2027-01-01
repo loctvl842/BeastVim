@@ -388,6 +388,18 @@ local function ensure_autocmds()
 			end
 		end,
 	})
+	-- the cursor may have come to rest on a tall row while the view was being animated
+	api.nvim_create_autocmd("User", {
+		group = group,
+		pattern = "BeastScrollStopped",
+		callback = function(ev)
+			local win = ev.data.win
+			local state = api.nvim_win_is_valid(win) and states[api.nvim_win_get_buf(win)]
+			if state and state.shown then
+				scroll.follow(win, ns, true)
+			end
+		end,
+	})
 	api.nvim_create_autocmd("WinScrolled", {
 		group = group,
 		callback = function()
