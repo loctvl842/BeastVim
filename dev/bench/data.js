@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798774031632,
+  "lastUpdate": 1798782059585,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5557,6 +5557,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 33.39575,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "654b7bec4e58cbe84ccd3859c65fc4fe5da59b46",
+          "message": "Merge pull request #49 from loctvl842/feat/markdown-table-wrap\n\nfeat(markdown): wrap the cells of tables wider than the window",
+          "timestamp": "2027-01-01T12:40:35+07:00",
+          "tree_id": "b4707277289ff147201734154beaf19b3ace3bc2",
+          "url": "https://github.com/loctvl842/BeastVim/commit/654b7bec4e58cbe84ccd3859c65fc4fe5da59b46"
+        },
+        "date": 1798782059172,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 56.69676220000001,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 31.977931,
             "unit": "ms"
           }
         ]
