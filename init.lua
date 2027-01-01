@@ -1,3 +1,7 @@
+-- Load Lua modules from the bytecode cache instead of compiling them on every start. First, so
+-- that every require() below goes through it.
+vim.loader.enable()
+
 -- Disable built-in rtp plugins we don't use. Must run BEFORE Neovim sources
 -- $VIMRUNTIME/plugin/*.vim (i.e. before any require() that triggers init), so
 -- the guard `if exists("loaded_<name>")` short-circuits each script.
