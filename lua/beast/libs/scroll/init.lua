@@ -125,6 +125,14 @@ function M.check(win)
 		return
 	end
 
+	-- a step to the next line (`j`, `k`) is not animated, however far a tall line moves the view: the
+	-- animation walks the cursor, so the next press of a held key would start from the wrong line
+	if math.abs(state.view.lnum - state.current.lnum) == 1 then
+		state:stop()
+		state.current = vim.deepcopy(state.view)
+		return
+	end
+
 	state.target = vim.deepcopy(state.view)
 	state:stop()
 	state:wo({ scrolloff = 0, virtualedit = "all" })
