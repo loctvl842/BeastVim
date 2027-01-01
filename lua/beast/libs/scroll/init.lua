@@ -340,6 +340,14 @@ function M.toggle()
 	end
 end
 
+--- Whether `win` is being scrolled step by step right now: the cursor is only passing through.
+---@param win integer
+---@return boolean
+function M.is_animating(win)
+	local state = states[win]
+	return state ~= nil and state.timer ~= nil
+end
+
 ---@return boolean
 function M.is_enabled()
 	return enabled

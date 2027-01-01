@@ -36,6 +36,10 @@ end
 ---@param win integer
 ---@param ns integer
 function M.follow(win, ns)
+	-- an animation walks the cursor to where the view is going: that was decided before it started
+	local smooth = package.loaded["beast.libs.scroll"]
+	-- stylua: ignore
+	if smooth and smooth.is_animating(win) then return end
 	local before, lnum = seen[win], api.nvim_win_get_cursor(win)[1]
 	seen[win] = lnum
 	-- stylua: ignore
