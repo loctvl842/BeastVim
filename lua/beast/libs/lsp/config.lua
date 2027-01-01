@@ -13,12 +13,14 @@ local defaults = {
 			border = "rounded",
 			source = "if_many",
 		},
+		-- Keys are `vim.diagnostic.severity` numbers (ERROR, WARN, INFO, HINT): reading that table
+		-- would load `vim.diagnostic` at startup.
 		signs = {
 			text = {
-				[vim.diagnostic.severity.ERROR] = (Icon and Icon.diagnostics and Icon.diagnostics.error) or "E",
-				[vim.diagnostic.severity.WARN] = (Icon and Icon.diagnostics and Icon.diagnostics.warn) or "W",
-				[vim.diagnostic.severity.INFO] = (Icon and Icon.diagnostics and Icon.diagnostics.info) or "I",
-				[vim.diagnostic.severity.HINT] = (Icon and Icon.diagnostics and Icon.diagnostics.hint) or "H",
+				[1] = (Icon and Icon.diagnostics and Icon.diagnostics.error) or "E",
+				[2] = (Icon and Icon.diagnostics and Icon.diagnostics.warn) or "W",
+				[3] = (Icon and Icon.diagnostics and Icon.diagnostics.info) or "I",
+				[4] = (Icon and Icon.diagnostics and Icon.diagnostics.hint) or "H",
 			},
 		},
 	},

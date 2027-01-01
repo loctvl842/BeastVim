@@ -665,6 +665,13 @@ function M.has_provider(name, root)
 	return require("beast.libs.git.remote").has_provider(name, root)
 end
 
+---@param name string
+---@param root string?
+---@param cb fun(ok: boolean)
+function M.has_provider_async(name, root, cb)
+	require("beast.libs.git.remote").has_provider_async(name, root, cb)
+end
+
 ---@param opts? Beast.Git.Config
 function M.setup(opts)
 	config.setup(opts)

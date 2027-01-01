@@ -252,6 +252,83 @@ t.describe("git remote providers", function()
 		end)
 	end)
 
+	t.describe("has_provider_async", function()
+		-- Holds every `git config` open until the test answers it with rm.exit().
+		t.before_each(function()
+			n.exec_lua(function()
+				local rm = _G.rm
+				rm.exits, rm.answers = {}, {}
+				vim.system = function(_, _, on_exit)
+					rm.spawns = rm.spawns + 1
+					rm.exits[#rm.exits + 1] = on_exit
+					return {}
+				end
+				function rm.ask(provider, root)
+					rm.remote.has_provider_async(provider, root, function(ok)
+						rm.answers[#rm.answers + 1] = ok
+					end)
+				end
+			end)
+		end)
+
+		t.it("shares one spawn between callers and answers when git exits", function()
+			t.eq(
+				{ 1, {}, { true, false } },
+				n.exec_lua(function()
+					local rm = _G.rm
+					rm.ask("github", "/proj")
+					rm.ask("gitlab", "/proj")
+					local before = vim.deepcopy(rm.answers)
+					rm.exits[1](rm.lines("remote.origin.url git@github.com:o/n.git"))
+					return { rm.spawns, before, rm.answers }
+				end)
+			)
+		end)
+
+		t.it("answers at once from the cache, which the sync reads share", function()
+			t.eq(
+				{ 1, { true, true }, true },
+				n.exec_lua(function()
+					local rm = _G.rm
+					rm.ask("github", "/proj")
+					rm.exits[1](rm.lines("remote.origin.url git@github.com:o/n.git"))
+					rm.ask("github", "/proj")
+					return { rm.spawns, rm.answers, rm.remote.has_provider("github", "/proj") }
+				end)
+			)
+		end)
+
+		t.it("a lookup invalidated while git runs is asked again, not cached", function()
+			t.eq(
+				{ {}, 2, { true }, true },
+				n.exec_lua(function()
+					local rm = _G.rm
+					rm.ask("gitlab", "/proj")
+					rm.remote.invalidate("/proj")
+					rm.exits[1](rm.lines("remote.origin.url git@github.com:o/n.git"))
+					vim.wait(500, function()
+						return #rm.exits == 2
+					end, 5)
+					local before = vim.deepcopy(rm.answers)
+					rm.exits[2](rm.lines("remote.origin.url git@gitlab.com:o/n.git"))
+					return { before, rm.spawns, rm.answers, rm.remote.has_provider("gitlab", "/proj") }
+				end)
+			)
+		end)
+
+		t.it("a non-repo answers false", function()
+			t.eq(
+				{ false },
+				n.exec_lua(function()
+					local rm = _G.rm
+					rm.ask("github", "/nowhere")
+					rm.exits[1]({ code = 128, stdout = "", stderr = "not a repo" })
+					return rm.answers
+				end)
+			)
+		end)
+	end)
+
 	t.describe("Git facade", function()
 		t.before_each(function()
 			n.exec_lua(function()
