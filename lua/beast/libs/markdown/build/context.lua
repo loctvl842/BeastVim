@@ -15,6 +15,7 @@
 ---@field callouts { first: integer, last: integer, col: integer, hl: string }[]
 ---@field private by_row table<integer, integer[]> indexes in `marks` of the marks that change a row's width
 ---@field text_marks integer how many of the first marks come from the text inside blocks
+---@field inline_trees table<integer, TSTree> the trees of that text
 ---@field private lists table<string, Beast.Markdown.List>
 local Context = {}
 Context.__index = Context
@@ -32,6 +33,7 @@ function Context.new(buf, opts)
 		callouts = {},
 		by_row = {},
 		text_marks = 0,
+		inline_trees = {},
 		lists = {},
 	}, Context)
 end
@@ -81,6 +83,29 @@ function Context:highlight(row, col, end_row, end_col, hl, priority)
 	self:add(row, col, { end_row = end_row, end_col = end_col, hl_group = hl, priority = priority })
 end
 
+---Make the marks on the rows `first` to `last` hide nothing: each hidden character shows as a blank
+---(or the character the mark puts there) in its place. Neovim scrolls an unwrapped line sideways as if
+---hidden characters were still there, so a line that has to stay under others cannot hide any.
+---@param first integer
+---@param last integer
+function Context:keep_columns(first, last)
+	for row = first, last do
+		local line = self:line(row)
+		for _, index in ipairs(vim.list_extend({}, self.by_row[row] or {})) do
+			local _, col, opts = unpack(self.marks[index])
+			local chars = opts.conceal and vim.fn.split(line:sub(col + 1, opts.end_col), "\\zs") or {}
+			if #chars > 0 then
+				local at = col + #chars[1]
+				opts.end_col, opts.conceal = at, opts.conceal ~= "" and opts.conceal or " "
+				for i = 2, #chars do
+					self:conceal(row, at, at + #chars[i], " ")
+					at = at + #chars[i]
+				end
+			end
+		end
+	end
+end
+
 ---Display width of `[col, end_col)` of a row, as the marks added so far leave it.
 ---@param row integer
 ---@param col integer
@@ -104,16 +129,17 @@ function Context:width_of(row, col, end_col)
 	return width
 end
 
----Drop the marks of the text inside the rows `first` to `last`.
+---Take the marks of the text inside the rows `first` to `last` out: those rows are shown as written,
+---or drawn again from what is returned.
 ---@param first integer
 ---@param last integer
-function Context:show_as_written(first, last)
+---@return table<integer, Beast.Markdown.Mark[]> per row
+function Context:take_text(first, last)
+	local taken = {}
 	for row = first, last do
 		local kept = {}
 		for _, index in ipairs(self.by_row[row] or {}) do
-			if index <= self.text_marks then
-				self.marks[index] = false
-			else
+			if index > self.text_marks then
 				kept[#kept + 1] = index
 			end
 		end
@@ -122,9 +148,12 @@ function Context:show_as_written(first, last)
 	for index = 1, self.text_marks do
 		local mark = self.marks[index]
 		if mark and mark[1] >= first and mark[1] <= last then
+			taken[mark[1]] = taken[mark[1]] or {}
+			table.insert(taken[mark[1]], mark)
 			self.marks[index] = false
 		end
 	end
+	return taken
 end
 
 ---@class Beast.Markdown.List

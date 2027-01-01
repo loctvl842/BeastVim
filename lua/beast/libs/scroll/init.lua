@@ -125,6 +125,14 @@ function M.check(win)
 		return
 	end
 
+	-- a step to the next line (`j`, `k`) is not animated, however far a tall line moves the view: the
+	-- animation walks the cursor, so the next press of a held key would start from the wrong line
+	if math.abs(state.view.lnum - state.current.lnum) == 1 then
+		state:stop()
+		state.current = vim.deepcopy(state.view)
+		return
+	end
+
 	state.target = vim.deepcopy(state.view)
 	state:stop()
 	state:wo({ scrolloff = 0, virtualedit = "all" })
@@ -329,6 +337,23 @@ function M.toggle()
 		M.disable()
 	else
 		M.enable()
+	end
+end
+
+--- Whether `win` is being scrolled step by step right now: the cursor is only passing through.
+---@param win integer
+---@return boolean
+function M.is_animating(win)
+	local state = states[win]
+	return state ~= nil and state.timer ~= nil
+end
+
+--- Take the view of `win` as it is now: a change made to it just before is not animated.
+---@param win integer
+function M.settle(win)
+	local state = states[win]
+	if state and not state.timer then
+		state:update_current()
 	end
 end
 

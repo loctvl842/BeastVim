@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: wrapped tables</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1c1b19;--muted:#6b675f;--line:#dcd8cf;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#121214;--fg:#e6e3dc;--muted:#9a968d;--line:#34343a;--card:#1c1c20}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:24px 16px 80px}
+section{margin:36px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+.muted{color:var(--muted)}
+.term{background:#1a1a1a;color:#e0e0e0;border-radius:8px;border:1px solid #2a2a2e;padding:12px 14px;font:12.5px/1.35 "JetBrains Mono",Menlo,monospace;overflow-x:auto;white-space:pre;margin:6px 0}
+.mu{color:#777}.pr{color:#7aa2f7;font-weight:700}.wa{color:#e0af68}.cur{background:#e0e0e0;color:#1a1a1a}
+ul{padding-left:20px}
+</style>
+</head>
+<body>
+<main>
+<header data-spec="summary">
+<h1>Tables wider than the window</h1>
+<p>They are drawn anyway: columns are sized to the window and long text wraps inside its cell. Today they stay as raw source.</p>
+<p class="muted">Panels are mockups. A rough trial confirmed the editor can do this, including the cursor behaviour shown here. Click any block to leave a note.</p>
+</header>
+
+<section data-spec="problem"><h2>Today</h2>
+<div class="term">| Lib | Status | Scopes | Notes |
+|---|---|---|---|
+| async | done | async-nvim-013 (#42) | The lib is removed: the finder, its only
+user, scores on `vim.async` and takes source items in the callback (no loader t
+ask). It was stepped from a `uv_check` handle, which does not keep the loop awa
+| autopairs | todo | |  |</div>
+<p>You cannot tell which text belongs to which column, and the files where a table helps most are the ones where it is not drawn.</p></section>
+
+<section data-spec="target-behavior"><h2>Reading</h2>
+<div class="term">  1 <span class="pr">󰎨  Tracker</span>
+  2
+    <span class="mu">┌───────────┬────────┬────────────────┬──────────────────────────────┐</span>
+  3 <span class="mu">│</span> <span class="pr">Lib</span>       <span class="mu">│</span> <span class="pr">Status</span> <span class="mu">│</span> <span class="pr">Scopes</span>         <span class="mu">│</span> <span class="pr">Notes</span>                        <span class="mu">│</span>
+  4 <span class="mu">├───────────┼────────┼────────────────┼──────────────────────────────┤</span>
+  5 <span class="mu">│</span> async     <span class="mu">│</span> done   <span class="mu">│</span> async-nvim-013 <span class="mu">│</span> The lib is removed: the      <span class="mu">│</span>
+    <span class="mu">│           │        │</span> (#42)          <span class="mu">│</span> finder, its only user,       <span class="mu">│</span>
+    <span class="mu">│           │        │                │</span> scores on <span class="wa">vim.async</span> and      <span class="mu">│</span>
+    <span class="mu">│           │        │                │</span> takes source items in the    <span class="mu">│</span>
+    <span class="mu">│           │        │                │</span> callback.                    <span class="mu">│</span>
+    <span class="mu">├───────────┼────────┼────────────────┼──────────────────────────────┤</span>
+  6 <span class="mu">│</span> autopairs <span class="mu">│</span> todo   <span class="mu">│                │                              │</span>
+    <span class="mu">├───────────┼────────┼────────────────┼──────────────────────────────┤</span>
+  7 <span class="mu">│</span> bigfile   <span class="mu">│</span> done   <span class="mu">│</span> bigfile-nvim-  <span class="mu">│</span> Deferred: re-measure the     <span class="mu">│</span>
+    <span class="mu">│           │        │</span> 013 (#33)      <span class="mu">│</span> size limits under 0.13.      <span class="mu">│</span>
+    <span class="mu">└───────────┴────────┴────────────────┴──────────────────────────────┘</span></div>
+<ul><li>Never wider than the window.</li><li>One line number per source row, on its first screen row.</li><li>Bold, code, links and strikethrough look as they do elsewhere.</li><li>A line between all rows, as for tables that fit.</li></ul>
+</section>
+
+<section data-spec="cursor"><h2>The cursor on a tall row</h2>
+<div class="term">  4 <span class="mu">├───────────┼────────┼────────────────┼──────────────────────────────┤</span>
+  5 <span class="cur"> </span> async     <span class="mu">│</span> done   <span class="mu">│</span> async-nvim-013 <span class="mu">│</span> The lib is removed: the      <span class="mu">│</span>
+    <span class="mu">│           │        │</span> (#42)          <span class="mu">│</span> finder, its only user,       <span class="mu">│</span>
+    <span class="mu">├───────────┼────────┼────────────────┼──────────────────────────────┤</span>
+  6 <span class="mu">│</span> autopairs <span class="mu">│</span> todo   <span class="mu">│                │                              │</span></div>
+<p><b>This is the trade-off to accept.</b> The cursor sits at the left edge of the row. Moving left and right moves nothing you can see. <code>j</code> and <code>k</code> move one table row at a time.</p>
+</section>
+
+<section data-spec="typing"><h2>Typing or selecting</h2>
+<div class="term">  5 | async | done | async-nvim-013 (#42) | The lib is removed: the finder, its
+    only user, scores on `vim.async` and takes source items in the callback. |</div>
+<p>The whole file is raw, as today, with the cursor on the exact character it was on.</p>
+</section>
+
+<section data-spec="nowrap"><h2>Wrapping off (<code>:set nowrap</code>)</h2>
+<p>The table keeps its full width. Move the cursor sideways to read it: text and borders scroll together. Nothing in a row is hidden here: a blank shows where a backtick or bracket would disappear.</p>
+<div class="term">before moving:
+    <span class="mu">│</span> <span class="pr">Lib</span>   <span class="mu">│</span> <span class="pr">Status</span> <span class="mu">│</span> <span class="pr">Scopes</span>               <span class="mu">│</span> <span class="pr">Notes</span>
+ 20 <span class="mu">│</span> async <span class="mu">│</span> done   <span class="mu">│</span> async-nvim-013 (#42) <span class="mu">│</span> The lib is removed: the fin
+
+after moving right:
+      <span class="mu">│</span> <span class="pr">Notes</span>
+ 20   <span class="mu">│</span> The lib is removed: the finder, its only user, scores on <span class="wa">vim.asy</span></div>
+</section>
+
+<section data-spec="sizing"><h2>How columns are sized</h2>
+<ul>
+<li>A table that already fits is drawn exactly as today.</li>
+<li>Otherwise short columns keep their full width; wide ones share the rest by the square root of their longest cell.</li>
+<li>Text breaks between words; an over-long word (a path, an address) breaks inside.</li>
+<li>Alignment applies to every wrapped line.</li>
+<li>If some column would get fewer than 5 characters, the table stays as raw source.</li>
+</ul>
+</section>
+
+<section data-spec="scenarios"><h2>Scenarios</h2>
+<div class="card" data-spec="scenario-1"><b>1. Read a wide table.</b> Open the file: drawn and wrapped. <code>j</code>/<code>k</code> move one row, however tall.</div>
+<div class="card" data-spec="scenario-2"><b>2. Edit a cell.</b> <code>i</code> on the row: the file turns raw. Type, <code>Esc</code>: drawn again, re-wrapped.</div>
+<div class="card" data-spec="scenario-3"><b>3. Find text.</b> <code>/finder</code>: the cursor goes to that row, but the match is not highlighted inside the drawn table. <code>i</code> lands on the match.</div>
+<div class="card" data-spec="scenario-4"><b>4. Resize.</b> Narrower: columns shrink, cells wrap more. Too narrow: that table turns raw; widen and it comes back.</div>
+<div class="card" data-spec="scenario-5"><b>5. <code>:set nowrap</code>.</b> Full width; <code>l</code>, <code>w</code>, <code>$</code> or a search scroll the view. <code>:set wrap</code> fits it again.</div>
+</section>
+
+<section data-spec="behavior-rules"><h2>Rules</h2>
+<ul>
+<li>Only tables that do not fit change.</li>
+<li>The file is never changed; yank and delete act on the source line.</li>
+<li>Splits of one file share one layout, sized for the narrowest wrapping window.</li>
+<li>Tables in quotes and lists wrap too, keeping the bar or indent.</li>
+<li>Same in the pull request and issue preview.</li>
+</ul>
+</section>
+
+<section data-spec="success-criteria"><h2>Done when</h2>
+<ul>
+<li>☐ Every table in the tracker file is drawn, no wider than the window</li>
+<li>☐ No cell text is cut off or missing</li>
+<li>☐ With wrapping off, moving sideways reads every cell, borders aligned</li>
+<li>☐ <code>j</code>/<code>k</code> move one row; none is skipped</li>
+<li>☐ Wheel and <code>Ctrl-E</code> pass through a tall row line by line</li>
+<li>☐ <code>i</code> then <code>Esc</code> keeps the row and the screen does not jump</li>
+<li>☐ Opening and editing the tracker feels instant</li>
+</ul>
+</section>
+
+<section data-spec="out-of-scope"><h2>Not included</h2>
+<ul>
+<li>A visible cursor inside a wrapped cell (revisit if it annoys).</li>
+<li>Search highlight inside a wrapped table.</li>
+<li>A popup to read or edit one cell.</li>
+<li>A setting for column widths.</li>
+</ul>
+</section>
+</main>
+</body>
+</html>

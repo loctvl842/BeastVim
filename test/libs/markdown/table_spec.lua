@@ -73,21 +73,22 @@ t.describe("markdown tables", function()
 		t.eq({ "┌──────┐", "│ 漢字 │", "├──────┤", "│ ab   │", "└──────┘" }, m.rows())
 	end)
 
-	local WIDE = { "| Name | Description |", "|---|---|", "| one | a long description, too wide here |", "", "|s|", "|-|" }
+	-- too many columns for 40 cells, even wrapped
+	local WIDE = { "| Name | Description |" .. (" abcdef |"):rep(5), "|---|---|" .. ("---|"):rep(5), "| one | two |", "", "|s|", "|-|" }
 
-	t.it("leaves a table wider than the window as written, and draws the narrow ones", function()
+	t.it("leaves a table that cannot be wrapped as written, and draws the others", function()
 		m.open(WIDE)
 		local rows = m.rows()
-		t.eq("| Name | Description |", rows[1])
+		t.eq("| Name | Description |", rows[1]:sub(1, 22))
 		t.eq("┌───┐", rows[#rows - 3])
 	end)
 
 	t.it("redraws it when the window gets wide enough or stops wrapping", function()
 		m.open(WIDE)
-		m.screen:try_resize(60, 14)
-		t.eq("│ Name │ Description                       │", m.rows()[2])
+		m.screen:try_resize(100, 14)
+		t.eq("│ Name │ Description │ abcdef │", m.rows()[2]:sub(1, #"│ Name │ Description │ abcdef │"))
 		m.screen:try_resize(40, 14)
-		t.eq("| Name | Description |", m.rows()[1])
+		t.eq("| Name | Description |", m.rows()[1]:sub(1, 22))
 		n.exec_lua("vim.cmd('set nowrap')")
 		t.eq("│ Name │ Description", m.rows()[2]:sub(1, #"│ Name │ Description"))
 	end)
@@ -114,5 +115,12 @@ t.describe("markdown tables", function()
 			{ "┌───┬───┐", "│ a │ b │", "├───┼───┤", "│ c │ d │", "└───┴───┘" },
 			m.rows()
 		)
+	end)
+
+	t.it("draws rows indented less than the header where the table is", function()
+		m.open({ "   | Identifier | Notes |", "|---|---|", " | a | b |", "| c | d |" })
+		for _, row in ipairs(m.rows()) do
+			t.eq(true, row:sub(1, 3) == "   " and row:sub(4, 4) ~= " ")
+		end
 	end)
 end)

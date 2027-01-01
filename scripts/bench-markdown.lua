@@ -59,6 +59,14 @@ for i = 1, 500 do
 	lines[#lines + 1] = i .. ". item"
 end
 
+-- a table wider than the window, shaped like `nvim-0.13/TRACKER.md` (30 rows, 18,000 characters, the
+-- longest row about 3,000): long cells are wrapped
+local TRACKER = { "| Lib | Status | Scopes | Notes |", "|---|---|---|---|" }
+for i = 1, 30 do
+	local note = ("measured `vim.api` calls: **faster** by 2x, see [the spec](docs/spec.md); "):rep(i % 6 == 0 and 30 or 4)
+	TRACKER[#TRACKER + 1] = ("| lib%d | done | lib%d-cleanup (#%d) merged | %s |"):format(i, i, i, note)
+end
+
 local ok, markdown = pcall(require, "beast.libs.markdown")
 if not ok then
 	io.stderr:write("BENCH ERROR could not load beast.libs.markdown: " .. tostring(markdown) .. "\n")
@@ -93,8 +101,29 @@ end
 table.sort(samples)
 local p50 = samples[math.ceil(#samples / 2)]
 
-local pass = p50 <= FAIL_THRESHOLD_MS
+vim.api.nvim_buf_set_lines(0, 0, -1, false, TRACKER)
+vim.wo.wrap = true
+local wrapped = {}
+for i = 1, RUNS do
+	collectgarbage("collect")
+	vim.api.nvim_buf_set_lines(0, 2, 3, false, { "| lib | todo | | edited " .. i .. " |" })
+	local t0 = vim.uv.hrtime()
+	vim.api.nvim_feedkeys("i\27", "x", false)
+	wrapped[#wrapped + 1] = (vim.uv.hrtime() - t0) / 1e6
+end
+local drawn = vim.api.nvim_buf_get_extmarks(0, ns, 0, -1, { details = true })
+if not vim.iter(drawn):any(function(mark)
+	return mark[4].virt_text_pos == "overlay"
+end) then
+	io.stderr:write("BENCH ERROR the wide table was not wrapped\n")
+	os.exit(2)
+end
+table.sort(wrapped)
+local table_p50 = wrapped[math.ceil(#wrapped / 2)]
+
+local pass = p50 <= FAIL_THRESHOLD_MS and table_p50 <= FAIL_THRESHOLD_MS
 io.stdout:write(
 	("BENCH name=markdown lines=%d marks=%d p50=%.2fms threshold=%dms %s\n"):format(#lines, marks, p50, FAIL_THRESHOLD_MS, pass and "PASS" or "FAIL")
 )
+io.stdout:write(("BENCH name=markdown-wide-table rows=30 p50=%.2fms threshold=%dms\n"):format(table_p50, FAIL_THRESHOLD_MS))
 os.exit(pass and 0 or 1)

@@ -185,7 +185,8 @@ t.describe("explorer async operations", function()
 			t.eq(true, n.exec_lua("return _G.res.cancelled"))
 			t.eq(true, n.exec_lua("return _G.fx.state.op == nil"))
 			t.eq(1, n.exec_lua("return #_G.fx.logged('operation cancelled', 'info')"))
-			t.eq("0", vim.trim(vim.fn.system("pgrep -f 'sleep 30' | grep -v $$ | wc -l")))
+			-- only the child's own: other programs on the machine sleep too
+			t.eq("0", vim.trim(vim.fn.system("pgrep -P " .. n.fn.getpid() .. " sleep | wc -l")))
 		end)
 
 		t.it("cancel with nothing running does nothing", function()
