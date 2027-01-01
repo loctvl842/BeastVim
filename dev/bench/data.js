@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798730024812,
+  "lastUpdate": 1798770599793,
   "repoUrl": "https://github.com/loctvl842/BeastVim",
   "entries": {
     "BeastVim Startup": [
@@ -5489,6 +5489,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "BeastVim startup (warm) min",
             "value": 38.799559,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "loclepnvx@gmail.com",
+            "name": "ON NO",
+            "username": "loctvl842"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a90f71ab5529e566fcca0c1c0d654193432426fc",
+          "message": "Merge pull request #47 from loctvl842/feat/markdown\n\nfeat(markdown)!: draw markdown with beast.libs.markdown, replacing markview.nvim",
+          "timestamp": "2027-01-01T09:29:38+07:00",
+          "tree_id": "97e13fc6fdd9fc21de7bb85f2b34e61deff817ba",
+          "url": "https://github.com/loctvl842/BeastVim/commit/a90f71ab5529e566fcca0c1c0d654193432426fc"
+        },
+        "date": 1798770599125,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BeastVim startup (warm) mean",
+            "value": 41.8912301,
+            "unit": "ms"
+          },
+          {
+            "name": "BeastVim startup (warm) min",
+            "value": 40.401652000000006,
             "unit": "ms"
           }
         ]
