@@ -60,4 +60,17 @@ t.describe("lsp startup cost", function()
 			end)
 		)
 	end)
+
+	t.it("keeps the diagnostic options of a setup that follows a registration", function()
+		t.eq(
+			false,
+			n.exec_lua(function()
+				package.loaded["beast.libs.lsp"] = nil
+				local Lsp = require("beast.libs.lsp")
+				Lsp.register("early", { cmd = { "/bin/true" }, filetypes = { "x_early" } })
+				Lsp.setup({ diagnostics = { severity_sort = false } })
+				return vim.diagnostic.config().severity_sort
+			end)
+		)
+	end)
 end)

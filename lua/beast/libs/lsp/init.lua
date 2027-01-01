@@ -136,6 +136,11 @@ function M.setup(opts)
 
 	config.setup(opts)
 	require("beast.libs.lsp.attach").setup()
+	-- A server registered before this call activated with the default options: apply these.
+	if activated then
+		activated = false
+		activate()
+	end
 	-- Created here, so it runs before any FileType handler added later, `vim.lsp.enable`'s included.
 	-- Special buffers (panels, popups) set file types too and do not count.
 	vim.api.nvim_create_autocmd("FileType", {
