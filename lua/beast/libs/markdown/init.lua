@@ -101,12 +101,24 @@ local function show_top(win)
 	end)
 end
 
+---Tell whoever shows a copy of the text (the sticky context header) that the marks changed.
+---Scheduled: marks are also built during a redraw, where autocommands must not run.
+---@param buf integer
+local function announce(buf)
+	vim.schedule(function()
+		if api.nvim_buf_is_valid(buf) then
+			api.nvim_exec_autocmds("User", { pattern = "BeastMarkdownDrawn", data = { buf = buf } })
+		end
+	end)
+end
+
 ---@param buf integer
 ---@param width? integer
 local function render(buf, width)
 	local state = states[buf]
 	clear(buf)
 	state.dirty, state.width, state.shown = false, width, true
+	announce(buf)
 	local ok, marks, spots = pcall(build, buf, { width = width })
 	if not ok then
 		-- once per change: `dirty` is only set again by the next one
@@ -142,6 +154,7 @@ local function sync(buf)
 	if raw then
 		if states[buf].shown then
 			clear(buf)
+			announce(buf)
 		end
 	elseif is_stale(buf) then
 		render(buf, wrap_width(buf))
