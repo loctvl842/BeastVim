@@ -116,4 +116,11 @@ t.describe("markdown tables", function()
 			m.rows()
 		)
 	end)
+
+	t.it("draws rows indented less than the header where the table is", function()
+		m.open({ "   | Identifier | Notes |", "|---|---|", " | a | b |", "| c | d |" })
+		for _, row in ipairs(m.rows()) do
+			t.eq(true, row:sub(1, 3) == "   " and row:sub(4, 4) ~= " ")
+		end
+	end)
 end)

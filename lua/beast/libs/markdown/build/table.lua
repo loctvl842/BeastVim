@@ -103,15 +103,19 @@ local function border(widths, left, middle, right)
 	return left .. table.concat(parts, middle) .. right
 end
 
---- Hide the blanks that indent a row further than the table: they would push it off the borders.
+--- Make a row start where the table does: hide the blanks that indent it further, which would push it
+--- off the borders, or add those it is short of.
 ---@param ctx Beast.Markdown.Context
 ---@param row integer
 ---@param col integer where the table starts
 ---@param first integer where the row's first mark or text is
-local function hide_indent(ctx, row, col, first)
+local function align_indent(ctx, row, col, first)
 	local from = math.max(#ctx:line(row):sub(1, first):match("^(.-)[ \t]*$"), math.min(col, first))
 	if first > from then
 		ctx:conceal(row, from, first)
+	end
+	if first < col then
+		ctx:inline(row, first, { { (" "):rep(col - first) } })
 	end
 end
 
@@ -149,7 +153,7 @@ local function draw_row(ctx, row, col, widths, align)
 	local line = ctx:line(row.row)
 	local stop = #(line:match("^(.-)%s*$"))
 	local bar = { "│", "BeastMarkdownBorder" }
-	hide_indent(ctx, row.row, col, row.open and row.cells[1].from - 1 or row.cells[1].from)
+	align_indent(ctx, row.row, col, row.open and row.cells[1].from - 1 or row.cells[1].from)
 	-- before the first cell's padding, which starts at the same byte
 	if not row.open then
 		ctx:inline(row.row, row.cells[1].from, { bar })
@@ -304,7 +308,7 @@ return function(ctx, node)
 		ctx:highlight(header.row, cell.start, header.row, cell.stop, "BeastMarkdownHeading", 150)
 	end
 	local from = delimiter.open and delimiter.cells[1].from - 1 or delimiter.cells[1].from
-	hide_indent(ctx, delimiter.row, col, from)
+	align_indent(ctx, delimiter.row, col, from)
 	draw_delimiter(ctx, delimiter.row, from, border(widths, "├", "┼", "┤"), kept)
 
 	local function virtual(row, above, text)
