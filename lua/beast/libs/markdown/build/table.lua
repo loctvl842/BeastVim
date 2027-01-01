@@ -41,8 +41,9 @@ end
 ---@param row integer
 ---@param col integer where the row starts, after the marks of its quote or list
 ---@param columns? integer cells beyond this count stay in the last one, pipes and all
+---@param keep_at? integer where the table starts, for a row that may not hide anything
 ---@return Beast.Markdown.Row
-local function read_row(ctx, row, col, columns)
+local function read_row(ctx, row, col, columns, keep_at)
 	local line = ctx:line(row)
 	local stop = #(line:match("^(.-)%s*$"))
 	local first = (line:find("%S", col + 1) or col + 1) - 1
@@ -50,6 +51,14 @@ local function read_row(ctx, row, col, columns)
 	local open = pipes[1] == first
 	local close = #pipes > (open and 1 or 0) and pipes[#pipes] == stop - 1
 	local edges = { open and table.remove(pipes, 1) or first - 1 }
+	-- Indentation that may not be hidden goes into the first cell: the bar stands where the table
+	-- starts, and the pipe that was written shows as a blank.
+	if keep_at and first > keep_at then
+		if open then
+			ctx:conceal(row, first, first + 1, " ")
+		end
+		edges[1] = open and keep_at or keep_at - 1
+	end
 	local last = close and table.remove(pipes) or stop
 	if columns then
 		while #pipes >= columns do
@@ -76,7 +85,8 @@ end
 ---@param cell Beast.Markdown.Cell
 ---@return "left"|"right"|"center"
 local function alignment(ctx, row, cell)
-	local text = ctx:line(row):sub(cell.start + 1, cell.stop)
+	-- a pipe taken into the cell is not part of what it says
+	local text = ctx:line(row):sub(cell.start + 1, cell.stop):gsub("^|%s*", "")
 	local left, right = text:sub(1, 1) == ":", text:sub(-1) == ":"
 	return left and right and "center" or right and "right" or "left"
 end
@@ -237,11 +247,12 @@ return function(ctx, node)
 		ctx:keep_columns(starts[1][1], starts[#starts][1])
 	end
 
-	local header = read_row(ctx, starts[1][1], starts[1][2])
-	local delimiter = read_row(ctx, starts[2][1], starts[2][2])
+	local keep_at = kept and starts[1][2] or nil
+	local header = read_row(ctx, starts[1][1], starts[1][2], nil, keep_at)
+	local delimiter = read_row(ctx, starts[2][1], starts[2][2], nil, keep_at)
 	local rows = { header }
 	for i = 3, #starts do
-		rows[#rows + 1] = read_row(ctx, starts[i][1], starts[i][2], #header.cells)
+		rows[#rows + 1] = read_row(ctx, starts[i][1], starts[i][2], #header.cells, keep_at)
 	end
 
 	local widths, align = {}, {}

@@ -46,13 +46,19 @@ end
 ---@param ctx Beast.Markdown.Context
 ---@param row Beast.Markdown.Row
 ---@param col integer where the table starts
+---@param prefix string what stands left of the table
 ---@param first Beast.Markdown.Chunk[] what is drawn in place of the line
 ---@param below Beast.Markdown.Chunk[][] whole screen rows under it
-local function replace(ctx, row, col, first, below)
+local function replace(ctx, row, col, prefix, first, below)
 	local line = ctx:line(row.row)
 	-- a row indented more than the table starts where the table does
 	local from = math.max(#line:sub(1, row.col):match("^(.-)[ \t]*$"), math.min(col, row.col))
 	ctx:conceal(row.row, from, #line)
+	-- one indented less than the table is moved over to it
+	local short = vim.fn.strdisplaywidth(prefix) - vim.fn.strdisplaywidth(line:sub(1, from))
+	if short > 0 then
+		first = vim.list_extend({ { (" "):rep(short) } }, first)
+	end
 	ctx:add(row.row, from, { virt_text = first, virt_text_pos = "overlay", hl_mode = "combine" })
 	if #below > 0 then
 		ctx:add(row.row, 0, { virt_lines = below, virt_lines_overflow = "scroll" })
@@ -90,7 +96,7 @@ return function(ctx, rows, delimiter, widths, align, col, prefix, border)
 		elseif i > 1 then
 			below[#below + 1] = separator
 		end
-		replace(ctx, row, col, drawn[1], below)
+		replace(ctx, row, col, prefix, drawn[1], below)
 	end
-	replace(ctx, delimiter, col, { { border("├", "┼", "┤"), BORDER } }, #rows == 1 and { bottom } or {})
+	replace(ctx, delimiter, col, prefix, { { border("├", "┼", "┤"), BORDER } }, #rows == 1 and { bottom } or {})
 end

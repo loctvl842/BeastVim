@@ -222,4 +222,11 @@ t.describe("markdown tables wider than the window", function()
 			t.eq({ 24, 24, 0 }, view())
 		end)
 	end)
+
+	t.it("draws a row indented less than the header where the table is", function()
+		m.open({ "   | Id | Notes |", "|---|---|", " | a | the quick brown fox jumps over the lazy dog |" })
+		for _, row in ipairs(m.rows()) do
+			t.eq(true, row:sub(1, 3) == "   " and row:sub(4, 4) ~= " ")
+		end
+	end)
 end)
