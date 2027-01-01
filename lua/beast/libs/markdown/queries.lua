@@ -31,6 +31,12 @@ local function undrawn(_, _, source)
 	return type(source) ~= "number" or not vim.b[source].beast_markdown
 end
 
+--- A single tilde is plain text (`~5`, `~/file`) where the lib draws.
+local function struck(match, _, source, pred)
+	local node = match[pred[2]] and match[pred[2]][1]
+	return undrawn(match, _, source) or (node ~= nil and vim.treesitter.get_node_text(node, source):sub(1, 2) == "~~")
+end
+
 --- The highlight query of `lang` as found on the runtimepath, with conceal made conditional.
 ---@param lang string
 ---@return string
@@ -42,8 +48,7 @@ function M.rewrite(lang)
 	local text = table.concat(parts, "\n")
 	text = text:gsub("%(#set!(%s+)(conceal[%w_]*)", "(#beast-conceal!%1%2")
 	text = text:gsub("%(#set!(%s+@[%w%._]+%s+)(conceal[%w_]*)", "(#beast-conceal!%1%2")
-	-- a single tilde is plain text (`~5`, `~/file`)
-	text = text:gsub("%(strikethrough%) @markup%.strikethrough", '((strikethrough) @markup.strikethrough (#lua-match? @markup.strikethrough "^~~"))')
+	text = text:gsub("%(strikethrough%) @markup%.strikethrough", "((strikethrough) @markup.strikethrough (#beast-struck? @markup.strikethrough))")
 	for pattern, replacement in pairs(BLOCKS) do
 		text = text:gsub(pattern, replacement)
 	end
@@ -59,6 +64,7 @@ end
 function M.setup()
 	vim.treesitter.query.add_directive("beast-conceal!", directive, { force = true })
 	vim.treesitter.query.add_predicate("beast-undrawn?", undrawn, { force = true })
+	vim.treesitter.query.add_predicate("beast-struck?", struck, { force = true })
 	override()
 	-- queries installed later (the treesitter lib) arrive with a runtimepath change
 	vim.api.nvim_create_autocmd("OptionSet", {

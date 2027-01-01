@@ -43,8 +43,8 @@ function handlers.heading(ctx, node)
 	-- stylua: ignore
 	if not marks then return end
 	local start = col + #marks + #spaces
-	-- an optional closing run of `#`
-	local stop = (line:find("[ \t]+#+[ \t]*$", start + 1) or #line + 1) - 1
+	-- an optional closing run of `#`; in an empty heading the blank before it is the opening one
+	local stop = math.max(start, (line:find("[ \t]+#+[ \t]*$", col + #marks + 1) or #line + 1) - 1)
 	local hl = heading_icon(ctx, row, col, #marks)
 	ctx:conceal(row, col, start)
 	if stop < #line then

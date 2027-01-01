@@ -114,4 +114,27 @@ t.describe("markdown drawing by mode", function()
 		]])
 		t.eq({ "# Title" }, m.rows())
 	end)
+
+	for _, width in ipairs({ 20, 24, 30 }) do
+		t.it("keeps the cursor's row inside a wrapped line with hidden marks, width " .. width, function()
+			m.clear(width, 12)
+			m.open({ "top", "", "**aaaa** **bbbb** **cccc** **dddd** **eeee** **ffff** target end", "", "z" })
+			n.feed("3G0ft")
+			local function row()
+				return n.exec_lua(function()
+					vim.cmd("redraw!")
+					local cursor = vim.api.nvim_win_get_cursor(0)
+					return vim.fn.screenpos(0, cursor[1], cursor[2] + 1).row
+				end)
+			end
+			local before = row()
+			n.feed("i")
+			t.eq(before, row())
+			-- `<Esc>` steps one character back: step forward first, to end on the same one
+			n.feed("<Right><Esc>")
+			t.eq(before, row())
+			n.feed("v")
+			t.eq(before, row())
+		end)
+	end
 end)

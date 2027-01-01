@@ -76,4 +76,27 @@ t.describe("markdown conceal ownership", function()
 		end)
 		t.eq({}, left)
 	end)
+
+	t.it("reads a single tilde as plain text in a drawn buffer only", function()
+		local function struck(drawn)
+			return n.exec_lua(function(is_drawn)
+				require("beast.libs.markdown.queries").setup()
+				local buf = vim.api.nvim_create_buf(false, true)
+				vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "~one~ ~~two~~" })
+				vim.b[buf].beast_markdown = is_drawn
+				vim.treesitter.start(buf, "markdown")
+				vim.treesitter.get_parser(buf):parse(true)
+				return vim.tbl_map(function(col)
+					return vim.tbl_contains(
+						vim.tbl_map(function(capture)
+							return capture.capture
+						end, vim.treesitter.get_captures(buf, { 0, col }, { 0, col + 1 })),
+						"markup.strikethrough"
+					)
+				end, { 2, 9 })
+			end, drawn)
+		end
+		t.eq({ false, true }, struck(true))
+		t.eq({ true, true }, struck(false))
+	end)
 end)

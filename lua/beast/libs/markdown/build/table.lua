@@ -89,18 +89,28 @@ local function border(widths, left, middle, right)
 	return left .. table.concat(parts, middle) .. right
 end
 
+--- Hide the blanks that indent a row further than the table: they would push it off the borders.
+---@param ctx Beast.Markdown.Context
+---@param row integer
+---@param col integer where the table starts
+---@param first integer where the row's first mark or text is
+local function hide_indent(ctx, row, col, first)
+	local from = math.max(#ctx:line(row):sub(1, first):match("^(.-)[ \t]*$"), math.min(col, first))
+	if first > from then
+		ctx:conceal(row, from, first)
+	end
+end
+
 ---@param ctx Beast.Markdown.Context
 ---@param row Beast.Markdown.Row
+---@param col integer where the table starts
 ---@param widths integer[]
 ---@param align string[]
-local function draw_row(ctx, row, widths, align)
+local function draw_row(ctx, row, col, widths, align)
 	local line = ctx:line(row.row)
+	local stop = #(line:match("^(.-)%s*$"))
 	local bar = { "│", "BeastMarkdownBorder" }
-	-- blanks between where the row starts and its first mark would push it off the borders
-	local first = row.open and row.cells[1].from - 1 or row.cells[1].from
-	if first > row.col then
-		ctx:conceal(row.row, row.col, first)
-	end
+	hide_indent(ctx, row.row, col, row.open and row.cells[1].from - 1 or row.cells[1].from)
 	-- before the first cell's padding, which starts at the same byte
 	if not row.open then
 		ctx:inline(row.row, row.cells[1].from, { bar })
@@ -147,8 +157,12 @@ local function draw_row(ctx, row, widths, align)
 		tail[#tail + 1] = { (" "):rep(widths[i] + 2) }
 		tail[#tail + 1] = bar
 	end
+	-- trailing blanks would stand between the last cell and its bar, or wrap the row
+	if #line > stop then
+		ctx:conceal(row.row, stop, #line)
+	end
 	if #tail > 0 then
-		ctx:inline(row.row, #line, tail)
+		ctx:inline(row.row, stop, tail)
 	end
 end
 
@@ -198,13 +212,14 @@ return function(ctx, node)
 	end
 
 	for _, row in ipairs(rows) do
-		draw_row(ctx, row, widths, align)
+		draw_row(ctx, row, col, widths, align)
 	end
 	for _, cell in ipairs(header.cells) do
 		ctx:highlight(header.row, cell.start, header.row, cell.stop, "BeastMarkdownHeading", 150)
 	end
 	local rule = ctx:line(delimiter.row)
 	local from = delimiter.open and delimiter.cells[1].from - 1 or delimiter.cells[1].from
+	hide_indent(ctx, delimiter.row, col, from)
 	ctx:conceal(delimiter.row, from, #rule)
 	ctx:inline(delimiter.row, from, { { border(widths, "├", "┼", "┤"), "BeastMarkdownBorder" } })
 

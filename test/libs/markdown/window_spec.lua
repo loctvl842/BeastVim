@@ -54,4 +54,23 @@ t.describe("markdown window options", function()
 		exec("set filetype=text")
 		t.eq(before, n.exec_lua("return vim.bo.formatlistpat"))
 	end)
+
+	t.it("are remembered per window: one does not get another's back", function()
+		local got = n.exec_lua(function(path)
+			vim.cmd("noautocmd edit " .. path)
+			local a = vim.api.nvim_get_current_win()
+			vim.cmd("noautocmd vsplit")
+			local b = vim.api.nvim_get_current_win()
+			vim.wo[a][0].linebreak, vim.wo[a][0].conceallevel = false, 0
+			vim.wo[b][0].linebreak, vim.wo[b][0].conceallevel = true, 1
+			local function read()
+				return { vim.wo[a].linebreak, vim.wo[a].conceallevel, vim.wo[b].linebreak, vim.wo[b].conceallevel }
+			end
+			local before = read()
+			vim.bo.filetype = "markdown"
+			vim.bo.filetype = "text"
+			return { before, read() }
+		end, file)
+		t.eq(got[1], got[2])
+	end)
 end)

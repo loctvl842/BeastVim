@@ -13,20 +13,15 @@ return function(buf, opts)
 	parser:parse(true)
 
 	local ctx = Context.new(buf, opts)
-	local trees = { markdown = {}, markdown_inline = {} }
-	parser:for_each_tree(function(tree, ltree)
-		local list = trees[ltree:lang()]
-		if list then
-			list[#list + 1] = tree:root()
-		end
-	end)
+	-- Only the file's own trees: markdown in a code fence is a child tree of its own, and is code.
+	local text = parser:children().markdown_inline
 	-- inline first: tables measure what these marks leave visible
-	for _, root in ipairs(trees.markdown_inline) do
-		inline(ctx, root)
+	for _, tree in pairs(text and text:trees() or {}) do
+		inline(ctx, tree:root())
 	end
 	ctx.text_marks = #ctx.marks
-	for _, root in ipairs(trees.markdown) do
-		block(ctx, root)
+	for _, tree in pairs(parser:trees()) do
+		block(ctx, tree:root())
 	end
 	return vim.tbl_filter(function(mark)
 		return mark ~= false

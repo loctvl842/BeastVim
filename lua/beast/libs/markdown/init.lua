@@ -29,8 +29,9 @@ local states = {}
 ---@type table<integer, table<integer, table<string, any>>>
 local applied = {}
 
--- the leading quote marks and list marker: wrapped rows are indented by their width
-local LISTPAT = [[^\s*\%(\%(>\s*\)\|\%([-*+]\|\d\+[.)]\)\s\+\)\+]]
+-- The leading quote marks and list marker: wrapped rows are indented by their width. A task's box is
+-- drawn two columns narrower than it is written, so the match ends that much early (`\ze`).
+local LISTPAT = [[^\s*\%(\%(>\s*\)\|\%([-*+]\|\d\+[.)]\)\s\+\)\+\%(\[[ xX]\ze\]\s\)\=]]
 
 local WIN_OPTS = {
 	wrap = true,
@@ -38,7 +39,9 @@ local WIN_OPTS = {
 	breakindent = true,
 	breakindentopt = "list:-1",
 	conceallevel = 2,
-	concealcursor = "nc",
+	-- every mode: the raw ones set `conceallevel` to 0 themselves, and until then the cursor's line
+	-- must not move, so that its screen row can be read
+	concealcursor = "nvic",
 }
 
 ---@param win integer
@@ -169,23 +172,33 @@ local function sync(buf)
 	end
 end
 
----Run `change`, then scroll so the cursor's line starts on the same screen row as before.
+---@param win integer
+---@return integer row the screen row of the cursor, 0 when it is not on screen
+local function cursor_row(win)
+	local cursor = api.nvim_win_get_cursor(win)
+	return vim.fn.screenpos(win, cursor[1], cursor[2] + 1).row
+end
+
+---Run `change`, then scroll so the cursor is on the same screen row as before.
 ---@param change fun()
 local function keep_row(change)
 	local win = api.nvim_get_current_win()
-	local lnum = api.nvim_win_get_cursor(win)[1]
-	local before = vim.fn.screenpos(win, lnum, 1).row
+	local before = cursor_row(win)
 	change()
 	-- stylua: ignore
-	if before == 0 or vim.fn.screenpos(win, lnum, 1).row == before then return end
+	if before == 0 or cursor_row(win) == before then return end
 
 	local info = vim.fn.getwininfo(win)[1]
-	-- screen rows the window has to show above the line
-	local want = before - info.winrow - info.winbar
+	local lnum = api.nvim_win_get_cursor(win)[1]
 	---Virtual rows drawn above line `l` (table borders).
 	local function fill(l)
 		return api.nvim_win_text_height(win, { start_row = l - 1, end_row = l - 1 }).fill
 	end
+	-- rows of the cursor's line above the cursor, when it wraps
+	local upto = api.nvim_win_text_height(win, { start_row = lnum - 1, end_row = lnum - 1, end_vcol = vim.fn.virtcol(".") })
+	local within = math.max(0, upto.all - upto.fill - 1)
+	-- screen rows the window has to show above the line
+	local want = math.max(0, before - info.winrow - info.winbar - within)
 	---Rows from the first of line `top`, its filler included, to the text of the cursor's line.
 	local function rows_from(top)
 		local above = top < lnum and api.nvim_win_text_height(win, { start_row = top - 1, end_row = lnum - 2 }).all or 0
@@ -228,6 +241,12 @@ local function apply_window(win)
 			end
 		end
 	end
+	-- `wrap` and `conceallevel` change while a buffer is drawn: the others tell whether this window
+	-- got its options from a drawn one
+	local inherited = saved ~= nil
+	for name, value in pairs(WIN_OPTS) do
+		inherited = inherited and (name == "wrap" or name == "conceallevel" or get_opt(win, name) == value)
+	end
 	local originals = {}
 	for name, value in pairs(WIN_OPTS) do
 		originals[name] = get_opt(win, name)
@@ -237,7 +256,7 @@ local function apply_window(win)
 		api.nvim_set_option_value(name, value, { scope = "local", win = win })
 	end
 	applied[win] = applied[win] or {}
-	applied[win][buf] = saved or originals
+	applied[win][buf] = inherited and saved or originals
 end
 
 ---@param buf integer

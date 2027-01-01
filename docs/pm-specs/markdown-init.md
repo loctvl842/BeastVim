@@ -499,7 +499,7 @@ you see:
 
 ### Code blocks
 
-Fence rows become the label row and bottom row:
+Fence rows become the label row and bottom row. What is inside is code and stays as written, markdown too:
 
 ~~~~text
 you write:

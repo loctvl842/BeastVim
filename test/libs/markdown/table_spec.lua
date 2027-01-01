@@ -99,4 +99,20 @@ t.describe("markdown tables", function()
 		n.exec_lua("vim.cmd('30vsplit')")
 		t.eq("| Name |", m.rows()[1]:sub(1, 8))
 	end)
+
+	t.it("keeps the right border in place when a row has trailing blanks and no closing pipe", function()
+		m.open({ "a | b", "--|--", "x | y      " })
+		t.eq(
+			{ "┌───┬───┐", "│ a │ b │", "├───┼───┤", "│ x │ y │", "└───┴───┘" },
+			m.rows()
+		)
+	end)
+
+	t.it("hides the indentation of a row that is indented more than the table", function()
+		m.open({ "|a|b|", " |--|--|", "  |c|d|" })
+		t.eq(
+			{ "┌───┬───┐", "│ a │ b │", "├───┼───┤", "│ c │ d │", "└───┴───┘" },
+			m.rows()
+		)
+	end)
 end)
